@@ -448,6 +448,15 @@ function ccmyApplyLook(modelChanged) {
   ccmyRender();
 }
 const ccmyGo = (id) => { CCMY.done = CCMY.done.filter((d) => d.id !== id); openSession(id); ccmyRender(); }; // the panel stays: the briefing is read next to the session
+// how long a session has been waiting: since its last message (the question itself)
+const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || Date.now())) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분째` : m < 1440 ? `${Math.floor(m / 60)}시간째` : `${Math.floor(m / 1440)}일째`; };
+// the waiting sessions, the one that has waited longest first — for the 세션 tab and the "가장 오래 기다린 세션" shortcut
+const ccmyWaiting = () => S.sessions.filter(needsInput).sort((a, b) => (a.lastActivity || 0) - (b.lastActivity || 0));
+function ccmyNextWaiting() { // each press: the longest-waiting session that is not the one on screen
+  const w = ccmyWaiting().filter((s) => s.live), next = w.find((s) => s.sessionId !== S.sel) || w[0];
+  if (!next) return ccmyPeek('입력을 기다리는 실행 중인 세션이 없습니다', 3000);
+  S.tab = 'terminal'; openSession(next.sessionId); ccmyRender();
+}
 const ccmyAgo = (at) => { const m = Math.floor((Date.now() - at) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`; };
 // 세션 tab: a reply goes in as typed text + Enter through the session's attach client (same path as the chat tab). Only offered
 // when the session asked a question (job.needs): a bare "blocked" may be a permission menu, where typed text would pick an option.
@@ -466,7 +475,7 @@ function ccmyRender() {
   ccmyPlace();
   const byId = new Map(S.sessions.map((s) => [s.sessionId, s]));
   const rank = (x) => (S.tabs.includes(x.sessionId) ? 2 : 0) + (x.live ? 1 : 0);
-  const needs = S.sessions.filter(needsInput).sort((a, b) => rank(b) - rank(a)); // open tabs first, then running sessions: stopped ones keep an old question
+  const needs = ccmyWaiting().sort((a, b) => rank(b) - rank(a)); // open tabs first, then running sessions (stopped ones keep an old question); the longest wait first within each
   // a done card goes away once the session is gone, working again, asking for input, or on screen in the focused window
   CCMY.done = CCMY.done.filter((d) => { const s = byId.get(d.id); return s && activity(s) !== 'working' && !needsInput(s) && !(document.hasFocus() && S.view === 'sessions' && d.id === S.sel); });
   for (const id of [...CCMY.sent.keys()]) if (!needs.some((s) => s.sessionId === id)) CCMY.sent.delete(id);
@@ -486,7 +495,8 @@ function ccmyRender() {
   const typed = new Map([...ccmyList.querySelectorAll('input')].map((i) => [i.dataset.id, i.value]));
   const active = document.activeElement?.closest?.('.ccmy-list') ? document.activeElement.dataset.id : null;
   const card = (s, kind, body, ...extra) => el('div', { class: 'ccmy-card ' + kind, 'data-key': kind + s.sessionId },
-    el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: kind === 'done' ? '작업 완료' : kind === 'stall' ? '진전 없음' : kind === 'work' ? '작업 중' : kind === 'recent' ? '최근 작업' : s.live ? '입력 대기' : '입력 대기 · 중지됨' }), el('b', { text: s.name })),
+    el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: kind === 'done' ? '작업 완료' : kind === 'stall' ? '진전 없음' : kind === 'work' ? '작업 중' : kind === 'recent' ? '최근 작업' : s.live ? `입력 대기 · ${ccmyWait(s)}` : '입력 대기 · 중지됨' }), el('b', { text: s.name })),
+    kind === 'needs' && s.lastPrompt ? el('div', { class: 'ccmy-mine', 'data-tip': s.lastPrompt.slice(0, 600) }, el('span', { text: '내 요청' }), s.lastPrompt.replace(/\s+/g, ' ').slice(0, 140)) : null, // what was asked of it: the question alone often does not say
     el('div', { class: 'ccmy-body' }, body ? mdBody(body) : null), ...extra); // questions and job details are markdown
   const open = (id) => el('button', { text: '세션 열기', onclick: () => ccmyGo(id) });
   const needCard = (s) => {

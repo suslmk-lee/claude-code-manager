@@ -1141,6 +1141,7 @@ api.onShortcut(({ action, arg }) => {
   else if (action === 'splitFocus') focusSplit(arg);
   else if (action === 'splitSwap') swapSplit();
   else if (action === 'splitLayout') { if (groupShown() && S.group.length === 3) toggleLayout(); }
+  else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') showKeys();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
 });
