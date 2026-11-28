@@ -316,20 +316,20 @@ function watch(dir, opts, event, filter) {
 // Accelerators per platform. Off mac, menu accelerators fire before the page, so Ctrl+N/K/W (and the stock Edit
 // menu's Ctrl+C/V/…) would steal keys from the xterm terminal (^C interrupt, ^W/^K line editing): use Ctrl+Shift+… there.
 const ACC = isMac
-  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+J', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
-  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+J', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
+  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
+  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
 // non-mac Edit menu: roles stay (items work) but registerAccelerator:false leaves the keys to Chromium / xterm
 const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll'].map((r) => r === 'separator' ? { type: 'separator' } : { role: r, registerAccelerator: false }) };
 
 // the one shortcut that works from any app: bring the window forward on the session that has waited longest for an answer
-const NEEDS_GLOBAL = 'Ctrl+Alt+J'; // not ⌘⌥J: that one opens the browser's developer console
+const NEEDS_GLOBAL = 'Ctrl+Alt+]'; // J clashed with other apps (⌘⌥J is the browser console, ⌃⌥J was taken too)
 // App menu: keeps Edit (clipboard shortcuts) and adds tab shortcuts as accelerators, so they work even
 // while the embedded terminal has focus. The default menu's ⌘W (close window) is replaced by "탭 닫기".
 // The 탭 menu and the in-app 단축키 안내 (톱니 메뉴) are drawn from this one table: [group, label, accelerator, action, arg]
 const SHORTCUTS = [
   ['세션 · 탭', '새 세션…', ACC.new, 'new'],
   ['세션 · 탭', '세션 목록 · 대화 검색', ACC.search, 'search'],
-  ['세션 · 탭', `가장 오래 기다린 세션으로 (다른 앱에서는 ${isMac ? '⌃⌥J' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
+  ['세션 · 탭', `가장 오래 기다린 세션으로 (다른 앱에서는 ${isMac ? '⌃⌥]' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['세션 · 탭', `${n}번째 탭`, `CmdOrCtrl+${n}`, 'tab', n]),
   ['세션 · 탭', '마지막 탭', 'CmdOrCtrl+0', 'tab', 0],
   ['세션 · 탭', '다음 탭', 'Ctrl+Tab', 'next'],
