@@ -259,6 +259,7 @@ ipcMain.handle('ccmy:journal', (_e, req) => ccmy.journal(req));
 ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
   send: sendToSession,
+  transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
 }));

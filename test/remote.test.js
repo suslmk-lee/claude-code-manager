@@ -56,3 +56,25 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   remote.setEnabled(false);
   assert.equal(remote.alert('done', { id: 'aaaa1111' }), null); // 꺼 두면 보내지 않는다
 });
+
+test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 1500 chars per turn', () => {
+  const { viewItems, mask } = remote;
+  for (const s of ['sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz12', 'qmo_abcdefghijklmnop', 'AKIAABCDEFGHIJKLMNOP', 'glpat-abcdefghijklmnopqr']) {
+    assert.equal(mask(`key ${s} end`), 'key •••• end', s);
+  }
+  assert.equal(mask('PASSWORD=hunter2hunter2'), 'PASSWORD=••••');
+  assert.equal(mask('-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----'), '••••');
+  assert.equal(mask('평범한 문장 token 이라는 단어'), '평범한 문장 token 이라는 단어');
+
+  const turns = [];
+  for (let i = 0; i < 12; i++) turns.push({ role: 'user', text: `지시 ${i}` }, { role: 'assistant', text: `답 ${i}` });
+  turns.push({ role: 'tool', name: 'Bash', text: 'go test ./...\nsecond line' }, { role: 'result', text: 'FAIL: 비밀 출력 sk-ant-xxxxxxxxxxxxxxxxxxxx', isError: true });
+  turns.push({ role: 'assistant', text: 'x'.repeat(2000) });
+  const v = viewItems(turns);
+  assert.equal(v[0].text, '지시 2'); // 끝에서 10번째 지시부터
+  assert.equal(v.filter((x) => x.k === 'me').length, 10);
+  const tool = v.find((x) => x.k === 'tool');
+  assert.deepEqual({ name: tool.name, text: tool.text, ok: tool.ok }, { name: 'Bash', text: 'go test ./...', ok: false });
+  assert.ok(!JSON.stringify(v).includes('비밀 출력')); // 도구 출력은 올리지 않음
+  assert.equal(v.at(-1).text.length, 1501); // 1500자 + …
+});
