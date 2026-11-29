@@ -31,6 +31,24 @@ const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').spli
   needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, lastActivity: s.lastActivity,
   branch: s.branch || null, since: s.since || null }); // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
 
+// 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
+// 서버는 요청 후 10분이 지나면 지운다 (quantum-mate api/ccm_view.go)
+const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,}|qm[a-z]_[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g;
+const mask = (t) => String(t || '').replace(SECRET, '••••').replace(/((?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*)["']?[^\s"',]{6,}/gi, '$1••••');
+const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
+function viewItems(turns, maxTurns = 10) {
+  const items = [];
+  for (const t of turns) {
+    if (t.role === 'user') items.push({ k: 'me', text: cut(mask(t.text), 1500), ts: t.ts });
+    else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 1500), ts: t.ts });
+    else if (t.role === 'tool') items.push({ k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
+    else if (t.role === 'result') { const open = items.find((x) => x.k === 'tool' && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만
+  }
+  let n = 0, start = 0; // 끝에서 10번째 내 지시부터
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].k === 'me' && ++n === maxTurns) { start = i; break; }
+  return items.slice(start).slice(-150);
+}
+
 async function tick() {
   if (busy || !deps) return;
   busy = true;
@@ -51,6 +69,11 @@ async function tick() {
         deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
       } catch (e) { done.push({ id: c.id, ok: false, note: String(e.message || e).slice(0, 200) }); }
     }
+    for (const short of res?.views || []) { // 폰이 보고 있는 세션의 대화
+      const s = sessions.find((x) => x.id === short);
+      const tr = s?.sessionId && await deps.transcript?.(s.sessionId).catch(() => null);
+      if (tr) await post('/ccm/view', { session: short, items: viewItems(tr.turns || []) }).catch(() => {});
+    }
   } catch { /* 창이 아직 없음 등 :: 다음 틱 */ } finally { busy = false; }
 }
 
@@ -67,4 +90,4 @@ function alert(kind, s) {
   return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
 }
 
-module.exports = { setEnabled, alert, tick, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
+module.exports = { setEnabled, alert, tick, viewItems, mask, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
