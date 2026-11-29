@@ -35,11 +35,14 @@ const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').spli
 // 서버는 요청 후 10분이 지나면 지운다 (quantum-mate api/ccm_view.go)
 const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,}|qm[a-z]_[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g;
 const mask = (t) => String(t || '').replace(SECRET, '••••').replace(/((?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*)["']?[^\s"',]{6,}/gi, '$1••••');
+// 사람이 쓰지 않은 글 :: 하네스가 세션에 넣는 알림 · 시스템 안내 · 슬래시 명령 기록 (폰 상세에서 내 지시처럼 보이던 것)
+const SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
+const human = (t) => String(t || '').replace(SYS, '').trim();
 const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
 function viewItems(turns, maxTurns = 10) {
   const items = [];
   for (const t of turns) {
-    if (t.role === 'user') items.push({ k: 'me', text: cut(mask(t.text), 1500), ts: t.ts });
+    if (t.role === 'user') { const tx = human(t.text); if (tx) items.push({ k: 'me', text: cut(mask(tx), 1500), ts: t.ts }); }
     else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 1500), ts: t.ts });
     else if (t.role === 'tool') items.push({ k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
     else if (t.role === 'result') { const open = items.find((x) => x.k === 'tool' && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만

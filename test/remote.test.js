@@ -78,3 +78,13 @@ test('remote view: secrets masked, tool output dropped (ok only), last 10 turns,
   assert.ok(!JSON.stringify(v).includes('비밀 출력')); // 도구 출력은 올리지 않음
   assert.equal(v.at(-1).text.length, 1501); // 1500자 + …
 });
+
+test('remote view: harness-injected text (task-notification, system-reminder, command records) is not shown as my instruction', () => {
+  const v = remote.viewItems([
+    { role: 'user', text: '<task-notification>\n<task-id>x</task-id>\n<status>completed</status>\n</task-notification>' },
+    { role: 'user', text: '<command-name>/clear</command-name>\n<command-message>clear</command-message>' },
+    { role: 'user', text: '<system-reminder>잊지 말 것</system-reminder>\n테스트 돌려줘' },
+    { role: 'assistant', text: '돌렸습니다' },
+  ]);
+  assert.deepEqual(v.map((x) => [x.k, x.text]), [['me', '테스트 돌려줘'], ['ai', '돌렸습니다']]);
+});
