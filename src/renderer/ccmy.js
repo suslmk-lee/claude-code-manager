@@ -417,6 +417,7 @@ function ccmySnapshot() {
   const day = Date.now() - 24 * 3600000;
   return S.sessions.filter((s) => S.tabs.includes(s.sessionId) || s.live || needsInput(s) || s.lastActivity > day).sort((a, b) => b.lastActivity - a.lastActivity).slice(0, 40)
     .map((s) => ({ id: s.short, sessionId: s.sessionId, profile: s.profile, name: s.name, cwd: s.cwd, state: activity(s), needs: needsInput(s) ? (s.job?.needs || '입력 대기') : null, detail: s.job?.detail || null,
+      branch: s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : null, since: workingSince.get(s.sessionId) || null, // 폰 원격 (remote.js) :: 브랜치 · 작업 시작 시각
       openTab: S.tabs.includes(s.sessionId), onScreen: s.sessionId === S.sel, stalledMin: CCMY.stall.has(s.sessionId) ? Math.floor((Date.now() - CCMY.stall.get(s.sessionId)) / 60000) : null, live: !!s.live, bg: s.kind === 'background', canSend: !!(s.live && s.kind === 'background'), lastActivity: s.lastActivity ? ccmyAgo(s.lastActivity) : null }));
 }
 // for start_session: the options the user last used in the new-session dialog (model, effort, permission mode, profile)

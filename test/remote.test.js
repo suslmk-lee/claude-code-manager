@@ -22,17 +22,20 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   });
   const sent = [];
   const sessions = [
-    { id: 'aaaa1111', name: 'A', cwd: '/Users/me/work/repo-a', state: 'idle', canSend: true, profile: undefined },
+    { id: 'aaaa1111', name: 'A', cwd: '/Users/me/work/repo-a', state: 'idle', canSend: true, profile: undefined, branch: 'feat/x', since: 1700000000000 },
     { id: 'bbbb2222', name: 'B', cwd: '/x/b', state: 'idle', canSend: false },
   ];
-  remote.setEnabled(true, { snapshot: async () => sessions, send: async (r) => { sent.push(r); } });
+  remote.setEnabled(true, { snapshot: async () => sessions, send: async (r) => { sent.push(r); }, mac: async () => ({ host: 'mbp', usage: { fiveHour: { pct: 42 } } }) });
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
   const first = calls.shift();
   assert.equal(first.url, 'http://qm.test/ccm/sync');
   assert.equal(first.auth, 'Bearer qmo_x');
   assert.equal(first.body.sessions[0].folder, 'repo-a');
+  assert.equal(first.body.sessions[0].branch, 'feat/x');
+  assert.equal(first.body.sessions[0].since, 1700000000000);
   assert.equal(first.body.sessions[0].cwd, undefined); // 전체 경로는 올리지 않는다
+  assert.deepEqual(first.body.mac, { host: 'mbp', usage: { fiveHour: { pct: 42 } } });
   assert.deepEqual(sent, [{ short: 'aaaa1111', cwd: '/Users/me/work/repo-a', text: '테스트 돌려줘', profile: undefined }]);
 
   await remote.tick();
