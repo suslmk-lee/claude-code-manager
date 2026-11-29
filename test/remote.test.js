@@ -99,6 +99,43 @@ test('remote: 켜기 · 끄기 · 새 세션 :: 꺼진 세션만 켜고, 실행 
   remote.setEnabled(false);
 });
 
+test('remote: CCM 탭 세션 (터미널 탭 · 대화 탭) 에도 넣고, Mac 일반 터미널 · 꺼진 세션은 이유를 알린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  let commands = [
+    { id: 1, session: 'aaaa1111', body: '탭에 넣어' }, { id: 2, session: 'bbbb2222', body: '터미널' },
+    { id: 3, session: 'cccc3333', body: '꺼짐' }, { id: 4, kind: 'stop', session: 'aaaa1111' },
+  ];
+  remote.setFetcher(async (url, opt) => {
+    calls.push(JSON.parse(opt.body));
+    const c = commands; commands = [];
+    return { ok: true, status: 200, json: async () => ({ commands: url.endsWith('/ccm/sync') ? c : [] }) };
+  });
+  const tabSent = [], attached = [];
+  const sessions = [
+    { id: 'aaaa1111', sessionId: 'S-A', name: 'A', live: true, bg: false, canSend: false, tab: 'tab' },
+    { id: 'bbbb2222', sessionId: 'S-B', name: 'B', live: true, bg: false, canSend: false, tab: null },
+    { id: 'cccc3333', sessionId: 'S-C', name: 'C', live: false, bg: false, canSend: false, tab: null },
+  ];
+  remote.setEnabled(true, { snapshot: async () => sessions, send: async (r) => attached.push(r), tabSend: async (id, text) => tabSent.push([id, text]), stop: async () => ({ ok: true }) });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const up = calls[0].sessions;
+  assert.deepEqual(up.map((x) => [x.canSend, x.outside]), [[true, false], [false, true], [false, false]]); // 폰 :: 탭 세션은 보낼 수 있음, 일반 터미널은 이유
+  assert.deepEqual(tabSent, [['S-A', '탭에 넣어']]);
+  assert.equal(attached.length, 0);
+  await remote.tick();
+  const done = calls.at(-1).done;
+  assert.deepEqual(done.map((d) => [d.id, d.ok]), [[1, true], [2, false], [3, false], [4, false]]); // 탭 세션은 끄지 않는다 (백그라운드만)
+  assert.match(done[1].note, /Mac 일반 터미널/);
+  assert.match(done[2].note, /꺼진 세션/);
+  remote.setEnabled(false);
+});
+
 test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 1500 chars per turn', () => {
   const { viewItems, mask } = remote;
   for (const s of ['sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz12', 'qmo_abcdefghijklmnop', 'AKIAABCDEFGHIJKLMNOP', 'glpat-abcdefghijklmnopqr']) {
