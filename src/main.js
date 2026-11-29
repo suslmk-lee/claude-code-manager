@@ -262,6 +262,21 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
+  // 켜기 · 끄기 · 새 세션 :: CCMy 의 stop · resume · start_session 과 같은 호출 (src/ccmy.js)
+  stop: async (s) => { const r = await data.agentAction('stop', s.id, s.profile); await ccmyDeps.changed(); return { ok: r.ok, note: r.ok ? '' : r.output }; },
+  resume: async (s) => {
+    // 멈춘 백그라운드 세션은 그 자리에서 (respawn), 아니면 --bg --resume
+    const r = s.bg ? await data.agentAction('respawn', s.id, s.profile) : await data.resumeInBackground({ sessionId: s.sessionId, cwd: s.cwd, name: s.name, profile: s.profile });
+    await ccmyDeps.changed(r.id);
+    return { ok: r.ok, note: r.ok ? (r.copy ? '원래 세션이 다른 곳에서 쓰이고 있어 사본으로 켜졌습니다' : '') : r.output };
+  },
+  start: async ({ from, name, prompt, handoff }) => {
+    if (!ccmy.isDir(from.cwd)) return { ok: false, note: '폴더를 찾지 못했습니다' };
+    const o = await ccmyDeps.newOpts(), r = await data.newSession({ ...o, cwd: from.cwd, name, prompt: ccmy.withHandoff(prompt, from.cwd, handoff), profile: from.profile || o.profile });
+    if (!r.ok) return { ok: false, note: r.untrusted ? '아직 Claude Code 가 신뢰하지 않는 폴더입니다. Mac 에서 새 세션(+)으로 한 번 열어 주세요' : r.output };
+    await ccmyDeps.changed(r.id);
+    return { ok: true, note: r.id ? `새 세션 ${r.id}` : '' };
+  },
 }));
 ipcMain.handle('remote:alert', (_e, { kind, s }) => remote.alert(kind, s));
 // 자리 비움 알림: one line to the user's webhook ({ text }, the Slack incoming-webhook shape), only after idleMin without keyboard or mouse

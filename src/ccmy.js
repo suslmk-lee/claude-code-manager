@@ -326,4 +326,4 @@ function close(key) { // one conversation ("새 대화", a model change), or all
   }
   return true;
 }
-module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, SYSTEM, FORBID };
+module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, SYSTEM, FORBID };
