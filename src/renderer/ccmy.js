@@ -60,12 +60,14 @@ const ccmyList = el('div', { class: 'ccmy-list' });
 const ccmyThread = el('div', { class: 'ccmy-thread' });
 const ccmyInput = el('textarea', { rows: '1', placeholder: '세션 상태를 묻거나, 세션에 시킬 일을 말해 주세요', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
   oninput: () => { ccmyInput.style.height = 'auto'; ccmyInput.style.height = Math.min(ccmyInput.scrollHeight, 120) + 'px'; } });
-const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyThread, el('div', { class: 'ccmy-ask' }, ccmyInput, el('button', { class: 'primary', text: '↑', 'aria-label': '보내기', onclick: () => ccmyAsk() })));
+const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyThread);
 const ccmyCount = el('span', { class: 'pill', hidden: '' });
 const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (모양 › CCMy에서 바꿉니다)' });
 const ccmySeg = el('div', { class: 'ccmy-seg' }, ...[['chat', '대화'], ['list', '세션']].map(([v, t]) => el('button', { 'data-v': v, onclick: () => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); } }, t, v === 'list' ? ccmyCount : null)));
 const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
-ccmyChat.insertBefore(ccmyQuick, ccmyChat.lastChild);
+// one box: the text on top, quick questions and send on the row below
+ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button')) ccmyInput.focus(); } }, ccmyInput,
+  el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', text: '↑', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
 const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); ccmyToggle(false); } } },
   el('div', { class: 'ccmy-head' },
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
@@ -99,11 +101,17 @@ ccmyFab.onpointerdown = (e) => { // drag to move, plain click to open
   };
 };
 function ccmyToggle(open = !CCMY.open) {
+  if (open === CCMY.open) return;
   CCMY.open = open;
-  ccmyPanel.hidden = !open;
+  clearTimeout(CCMY.hideTimer);
+  ccmyPanel.classList.toggle('closing', !open);
+  if (open) ccmyPanel.hidden = false;
+  else CCMY.hideTimer = setTimeout(() => { ccmyPanel.hidden = true; ccmyPanel.classList.remove('closing'); }, 200); // lets the fade-out play
   ccmyRoot.classList.toggle('open', open);
   if (open) { ccmyPeekEl.hidden = true; CCMY.stick = true; CCMY.listHtml = ''; ccmyRender(); ccmyThreadRender(); if (CCMY.view === 'chat') ccmyInput.focus(); }
 }
+// a click anywhere outside CCMy puts the panel away
+document.addEventListener('pointerdown', (e) => { if (CCMY.open && !ccmyRoot.contains(e.target)) ccmyToggle(false); }, true);
 // one line beside the bubble for a few seconds; the panel stays closed until the user asks
 function ccmyPeek(text, ms = 6000) {
   if (CCMY.open || ccmyRoot.hidden) return;
@@ -538,7 +546,7 @@ function ccmyApplyLook(modelChanged) {
   if (modelChanged) ccmyReset();
   ccmyRender();
 }
-const ccmyGo = (id) => { CCMY.done = CCMY.done.filter((d) => d.id !== id); openSession(id); ccmyRender(); }; // the panel stays: the briefing is read next to the session
+const ccmyGo = (id) => { CCMY.done = CCMY.done.filter((d) => d.id !== id); openSession(id); ccmyToggle(false); ccmyRender(); }; // the panel steps aside for the session
 // how long a session has been waiting: since its last message (the question itself)
 const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || Date.now())) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분째` : m < 1440 ? `${Math.floor(m / 60)}시간째` : `${Math.floor(m / 1440)}일째`; };
 // the waiting sessions, the one that has waited longest first — for the 세션 tab and the "가장 오래 기다린 세션" shortcut

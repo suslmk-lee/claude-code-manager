@@ -787,6 +787,8 @@ html .ccmy-fab:focus-visible { outline:2px solid var(--acc); outline-offset:5px;
 html .ccmy-fab.ring { animation:ccmy-ring 1.5s var(--ease-spring); } .ccmy-fab.ring::before { opacity:1; animation:ccmy-spin 1.5s linear; }
 @keyframes ccmy-ring { 0%, 100% { transform:scale(1); } 18% { transform:scale(1.7) rotate(-8deg); } 36% { transform:scale(1.15); } 54% { transform:scale(1.55) rotate(8deg); } 76% { transform:scale(.95); } }
 @keyframes ccmy-pop { from { opacity:0; transform:scale(.55); } }
+@keyframes ccmy-away { to { opacity:0; transform:scale(.8) translateY(10px); } }
+html .ccmy-panel.closing { animation:ccmy-away .2s ease-in forwards; pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .ccmy-fab::before, .ccmy-fab::after, .ccmy-fab .ccmy-ico, .ccmy-panel { animation:none !important; } }
 .ccmy-peek { position:absolute; right:62px; bottom:8px; max-width:340px; padding:8px 12px; border-radius:14px 14px 3px 14px; background:var(--raised); border:1px solid var(--line2); box-shadow:0 6px 18px rgba(0,0,0,.45); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; font-size:12.5px; }
 #ccmy.toR .ccmy-peek { right:auto; left:62px; border-radius:14px 14px 14px 3px; }
@@ -821,10 +823,12 @@ html .ccmy-think button { all:unset; width:22px; height:22px; border-radius:50%;
 @keyframes ccmy-dot { 0%, 60%, 100% { transform:translateY(0); opacity:.45; } 30% { transform:translateY(-5px); opacity:1; } }
 @keyframes ccmy-shimmer { from { background-position:100% 0; } to { background-position:-150% 0; } }
 @media (prefers-reduced-motion: reduce) { .ccmy-think > .ccmy-ico, .ccmy-dots i, .ccmy-think-text { animation:none; } .ccmy-think-text { color:var(--dim); background:none; } }
-.ccmy-chips { display:flex; gap:6px; padding:0 16px 10px; overflow-x:auto; scrollbar-width:none; } .ccmy-chips::-webkit-scrollbar { display:none; } html #ccmy .ccmy-chips button { flex:none; font-size:11.5px; color:var(--dim); }
-.ccmy-ask { display:flex; gap:8px; align-items:flex-end; margin:0 14px 14px; padding:6px 6px 6px 16px; border-radius:22px; background:var(--panel); border:1px solid var(--line2); } .ccmy-ask:focus-within { border-color:color-mix(in srgb, var(--acc) 60%, var(--line2)); }
-html .ccmy-ask textarea { all:unset; flex:1; min-width:0; max-height:120px; padding:6px 0; font:inherit; font-size:13px; color:var(--fg); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; cursor:text; } .ccmy-ask textarea::placeholder { color:var(--dim); opacity:.7; }
-html .ccmy-ask button { all:unset; flex:none; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg, color-mix(in srgb, var(--acc) 75%, #fff), var(--acc)); color:#1a1210; font-weight:700; cursor:pointer; }
+.ccmy-ask { display:flex; flex-direction:column; margin:0 14px 14px; border-radius:16px; background:var(--panel); border:1px solid var(--line2); cursor:text; transition:border-color .15s, box-shadow .15s; } .ccmy-ask:focus-within { border-color:color-mix(in srgb, var(--ok) 55%, var(--line2)); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 12%, transparent); }
+html .ccmy-ask textarea { all:unset; display:block; min-height:20px; max-height:120px; padding:11px 14px 6px; font:inherit; font-size:13px; line-height:1.5; color:var(--fg); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; cursor:text; } .ccmy-ask textarea::placeholder { color:var(--dim); opacity:.7; }
+.ccmy-ask-row { display:flex; align-items:center; gap:8px; padding:4px 6px 6px 8px; }
+.ccmy-chips { flex:1; min-width:0; display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; } .ccmy-chips::-webkit-scrollbar { display:none; }
+html #ccmy .ccmy-chips button { flex:none; padding:3px 8px; border:none; border-radius:8px; background:none; font-size:11.5px; color:var(--dim); } html #ccmy .ccmy-chips button:hover { background:color-mix(in srgb, var(--fg) 9%, transparent); color:var(--fg); }
+html .ccmy-go { all:unset; flex:none; width:28px; height:28px; border-radius:9px; display:grid; place-items:center; background:linear-gradient(135deg, color-mix(in srgb, var(--acc) 75%, #fff), var(--acc)); color:#1a1210; font-weight:700; cursor:pointer; } html .ccmy-go:focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
 /* 세션 tab: plain cards */
 .ccmy-card { padding:10px 14px; border-radius:16px; background:var(--raised); border:1px solid var(--line); }
 .ccmy-mine { margin:6px 0 0; font-size:11.5px; color:var(--dim); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; } .ccmy-mine span { margin-right:6px; padding:0 5px; border:1px solid var(--line2); border-radius:6px; font-size:10px; }
