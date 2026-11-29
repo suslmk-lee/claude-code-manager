@@ -19,4 +19,5 @@ function append(id, entries, at = new Date()) {
   const hm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   fs.appendFileSync(file(id), entries.map((e) => `## ${hm} · ${String(e.name).replace(/\s+/g, ' ')} · ${e.kind}\n${e.text || '(내용 없음)'}\n\n`).join(''));
 }
-module.exports = { parse, file, start, append };
+const tail = (id, n = 2500) => { try { return fs.readFileSync(file(id), 'utf8').slice(-n); } catch { return ''; } };
+module.exports = { parse, file, start, append, tail };

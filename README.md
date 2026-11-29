@@ -155,6 +155,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   chat; usage past its reset time neither warns nor stops 이어서 진행; `list_tasks` / `end_task` switch 이어서 진행 ·
   연결 · 협업 off by voice; restored 이어서 진행 waits a minute before acting; one journal line per piece of work
   (10 min merge); phone commands (`src/remote.js`) are refused when they touch the forbidden list.
+- **CCMy 조율 협업** — `coordinate_sessions` (card): a link with `lead: true`. The two sessions do not talk to each
+  other; a coordinator conversation (`lead`, the 이어서 진행 decision model) is called whenever one of them stops, reads
+  both (`read_session`, `check_repo`) and gives the next piece of work with `direct` — no confirmation, within a
+  directive count (12), a time limit, the usage limit, only to a running idle session, never on the forbidden list —
+  or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
+- **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (모양 › CCMy › 실험 기능;
+  only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
+  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`).
 - **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 모양 › 기억. `notes.md`:
   지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder (이어서 진행
   included); saved from the conversation only after a 저장 click, never from an 이어서 진행 decision, and they cannot lift

@@ -11,3 +11,7 @@ test('journal reply: three labelled lines → 한 일 / 남은 일 / 막힌 점,
   assert.deepEqual(journalParse('한 일: 로그인 오류 수정\n남은 일: 배포 확인\n막힌 점: 없음'), { did: '로그인 오류 수정', left: '배포 확인', blocked: '' });
   assert.deepEqual(journalParse('README 정리'), { did: 'README 정리', left: '', blocked: '' });
 });
+test('agent options are not lost behind a mid-line comment (tools: [] / mcpServers / strictMcpConfig once were: CCMy ran with every user tool and none of its own)', () => {
+  const fs = require('fs'), path = require('path');
+  for (const f of ['ccmy.js', 'chat.js']) fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').split('\n').forEach((l, i) => assert.ok(!/\/\/[^'"`]*\b(tools|mcpServers|strictMcpConfig|allowedTools|canUseTool)\s*:/.test(l), `${f}:${i + 1}`));
+});

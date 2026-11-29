@@ -43,7 +43,7 @@ try {
   const st = JSON.parse(localStorage.getItem('ccmyState') || '{}');
   for (const [id, a] of st.auto || []) if (a.until > Date.now() && a.count < a.max) CCMY.auto.set(id, a);
   for (const [id, c] of st.chains || []) if (c.until > Date.now()) CCMY.chains.set(id, c);
-  for (const [id, l] of st.links || []) if (l.until > Date.now() && l.count < l.max) CCMY.links.set(id, l);
+  for (const [id, l] of st.links || []) if (l.until > Date.now() && l.count < l.max) CCMY.links.set(id, { ...l, busy: false, again: null });
   CCMY.restored = CCMY.auto.size + CCMY.chains.size + CCMY.links.size > 0;
 } catch { /* start empty */ }
 // the thread too (the last 60 messages; what was on screen, not the agent's memory). A card left unanswered counts as cancelled.
@@ -275,7 +275,64 @@ function ccmyLinkScan(l, i, s) {
     ccmySave(); ccmyRender(); ccmyLinkPump();
   }).catch(() => { me.scanned = 0; });
 }
+// ---- 조율 협업 (coordinate_sessions / direct in src/ccmy.js): a link with lead: true. The sessions do not talk to each other;
+// a coordinator conversation looks at both whenever one of them stops and gives the next piece of work. The same limits as
+// 이어서 진행: a directive count, a time limit, usage, only a running idle session, never a bare wait, the forbidden list.
+function ccmyLeadStep(l, why) {
+  if (!CCMY.links.has(l.id)) return;
+  if (ccmyUsageFull()) return ccmyLinkOff(l.id, `5시간 사용량이 ${CCMY_AUTO_USAGE}%를 넘었습니다`);
+  if (l.busy) { l.again = why; return; } // one look at a time; what happened meanwhile is looked at next
+  l.busy = true;
+  api.ccmyLinkTail(l.id).catch(() => '').then((tail) => {
+    if (!CCMY.links.has(l.id)) return;
+    const side = (x) => { const s = S.sessions.find((y) => y.sessionId === x.sessionId); return `"${x.name}" (id ${s?.short || '?'}, ${s ? activity(s) : '찾지 못함'})`; };
+    ccmyPrompt(`[조율] 협업 ${l.id}\n목표 :: ${l.goal}\n세션 :: ${l.sides.map(side).join(' / ')}\n방금 :: ${why}\n지시 ${l.count}/${l.max}회 사용.\n\n기록 (최근)\n${tail || '(없음)'}`, { cap: `조율 · ${l.sides[0].name} ↔ ${l.sides[1].name}`, kind: 'auto', lead: true, link: l.id });
+  });
+}
+function ccmyLeadFree(id) { const l = CCMY.links.get(id); if (!l) return; l.busy = false; if (l.again) { const w = l.again; l.again = null; ccmyLeadStep(l, w); } }
+function ccmyLeadWatch(l) { // from the pump: a side that stopped since the coordinator last looked
+  for (const me of l.sides) {
+    const s = S.sessions.find((x) => x.sessionId === me.sessionId);
+    if (!s || activity(s) === 'working' || Date.now() - (me.sentAt || 0) < 20000) continue; // 20 s: the list has to catch up with a directive just sent
+    if (me.stepped === undefined) { me.stepped = s.mtime; continue; }
+    if (s.mtime === me.stepped) continue;
+    me.stepped = s.mtime;
+    ccmyLeadStep(l, `"${me.name}" 세션이 멈췄습니다${needsInput(s) ? ` · 질문: ${s.job?.needs || '(문구 없음: 권한 승인 메뉴일 수 있음)'}` : ''}`);
+  }
+}
+// for the direct tool: may the coordinator type into this session right now?
+function ccmyLeadCheck(id, sessionId) {
+  const l = CCMY.links.get(id), s = S.sessions.find((x) => x.sessionId === sessionId);
+  if (!l?.lead) return { ok: false, reason: '그런 조율 협업이 없습니다 (끝났거나 번호가 다릅니다).' };
+  if (!s || !l.sides.some((x) => x.sessionId === sessionId)) return { ok: false, reason: '이 협업에 속한 세션이 아닙니다.' };
+  if (l.count >= l.max || Date.now() > l.until || ccmyUsageFull()) return { ok: false, user: true, reason: '지시 횟수 · 시간 · 사용량 한도를 넘었습니다.' };
+  if (!(s.live && s.kind === 'background')) return { ok: false, user: true, reason: `"${s.name}" 세션이 실행 중이 아닙니다.` };
+  if (activity(s) === 'working') return { ok: false, reason: `"${s.name}" 세션은 작업 중입니다. 끝나면 다시 알림이 옵니다.` };
+  if (s.state === 'blocked' && !s.job?.needs && needsInput(s)) return { ok: false, user: true, reason: `"${s.name}" 세션이 질문 문구 없이 막혀 있습니다 (권한 승인 메뉴일 수 있음).` };
+  return { ok: true, count: l.count, max: l.max, needs: s.job?.needs || null };
+}
+function ccmyLeadSent(id, sessionId, text) {
+  const l = CCMY.links.get(id), me = l?.sides.find((x) => x.sessionId === sessionId); if (!me) return;
+  l.count++; me.sentAt = Date.now(); ccmySave();
+  CCMY.msgs.push({ who: 'auto', name: me.name, sessionId, text, n: l.count, max: l.max, lead: true }); ccmyRender(); ccmyThreadRender();
+}
+function ccmyLeadAsk(id, question) {
+  const l = CCMY.links.get(id); if (!l) return false;
+  const cap = `조율 · 사용자 확인 필요 · ${l.sides[0].name} ↔ ${l.sides[1].name}`;
+  CCMY.msgs.push({ who: 'bot', text: question, cap, kind: 'needs', sessionId: l.sides[0].sessionId, at: Date.now() });
+  ccmyRing(); ccmyPeek(cap, 12000); ccmyAway(cap, question); ccmyThreadRender();
+  return true;
+}
+function ccmyLeadOff(id, why) { const has = CCMY.links.has(id); ccmyLinkOff(id, why); return has; }
 function ccmyLinkAdd(l) {
+  if (l.lead) {
+    const mt = (x) => S.sessions.find((s) => s.sessionId === x.sessionId)?.mtime;
+    const made = { ...l, count: 0, busy: false, again: null, until: Date.now() + l.hours * 3600000, sides: l.sides.map((x) => ({ ...x, stepped: mt(x), sentAt: 0 })) };
+    CCMY.links.set(l.id, made); ccmySave();
+    CCMY.msgs.push({ who: 'note', text: `조율 시작 · ${l.sides[0].name} ↔ ${l.sides[1].name} :: ${l.goal}` }); ccmyRender(); ccmyThreadRender();
+    ccmyLeadStep(made, '조율을 시작합니다. 두 세션의 지금 상태를 읽고 첫 지시를 정하세요.');
+    return l.id;
+  }
   CCMY.links.set(l.id, { ...l, count: 0, until: Date.now() + l.hours * 3600000, sides: l.sides.map((x) => ({ ...x, todo: 'intro', inbox: [], keys: [], based: false, scanned: 0, done: false, sentAt: 0 })) });
   ccmySave();
   CCMY.msgs.push({ who: 'note', text: `협업 시작 · ${l.sides[0].name} ↔ ${l.sides[1].name} :: ${l.goal}` }); ccmyRender(); ccmyThreadRender(); ccmyLinkPump();
@@ -284,12 +341,13 @@ function ccmyLinkAdd(l) {
 function ccmyLinkOff(id, why) {
   const l = CCMY.links.get(id); if (!l) return;
   CCMY.links.delete(id); ccmySave();
-  const t = `협업 끝 · ${l.sides[0].name} ↔ ${l.sides[1].name}`;
+  const t = `${l.lead ? '조율' : '협업'} 끝 · ${l.sides[0].name} ↔ ${l.sides[1].name}`;
   CCMY.msgs.push({ who: 'note', text: `${t} :: ${why}` }); ccmyRing(); ccmyPeek(t); ccmyAway(t, why); ccmyRender(); ccmyThreadRender();
 }
 function ccmyLinkPump() { // every poll: read what a stopped side said, deliver what is waiting to a side that can take it now
   for (const [id, l] of [...CCMY.links]) {
     if (Date.now() > l.until) { ccmyLinkOff(id, `${l.hours}시간이 지났습니다`); continue; }
+    if (l.lead) { ccmyLeadWatch(l); continue; }
     for (const [i, me] of l.sides.entries()) {
       const s = S.sessions.find((x) => x.sessionId === me.sessionId);
       if (!s || activity(s) === 'working') continue;
@@ -307,7 +365,7 @@ function ccmyLinkPump() { // every poll: read what a stopped side said, deliver 
 // for list_tasks / end_task (src/ccmy.js): what is switched on right now, and switching one off by voice
 const ccmyTasks = () => [...[...CCMY.auto].map(([id, a]) => ({ kind: 'auto', id, what: `이어서 진행 · ${a.name} (${a.count}/${a.max}) :: ${a.goal}` })),
   ...[...CCMY.chains].map(([id, c]) => ({ kind: 'chain', id, what: `연결 · ${c.watchName} 이 끝나면 ${c.targetName} 에 :: ${c.text.slice(0, 120)}` })),
-  ...[...CCMY.links].map(([id, l]) => ({ kind: 'link', id, what: `협업 · ${l.sides[0].name} ↔ ${l.sides[1].name} (${l.count}/${l.max}) :: ${l.goal}` }))];
+  ...[...CCMY.links].map(([id, l]) => ({ kind: 'link', id, what: `${l.lead ? '조율 협업' : '협업'} · ${l.sides[0].name} ↔ ${l.sides[1].name} (${l.count}/${l.max}) :: ${l.goal}` }))];
 function ccmyTaskEnd(kind, id) {
   const has = (kind === 'auto' ? CCMY.auto : kind === 'chain' ? CCMY.chains : CCMY.links).has(id);
   if (has) kind === 'auto' ? ccmyAutoOff(id, '사용자가 CCMy에게 끄라고 했습니다') : kind === 'chain' ? ccmyChainOff(id) : ccmyLinkOff(id, '사용자가 CCMy에게 끝내라고 했습니다');
@@ -323,6 +381,7 @@ function ccmyTick() {
     setTimeout(() => {
       for (const [id] of [...CCMY.auto]) { const s = S.sessions.find((x) => x.sessionId === id); if (s && activity(s) !== 'working') ccmyAutoStep(s, needsInput(s) ? '입력 대기' : '대기 중'); }
       for (const [, c] of CCMY.chains) { const s = S.sessions.find((x) => x.sessionId === c.watch); if (s && !c.fired && activity(s) !== 'working' && !needsInput(s)) ccmyChainFire(s); }
+      for (const [, l] of CCMY.links) if (l.lead) ccmyLeadStep(l, '앱을 다시 켰습니다. 두 세션의 지금 상태를 읽고 이어서 조율하세요.');
     }, 60000);
     ccmyRender(); ccmyThreadRender();
   }
@@ -368,11 +427,11 @@ async function ccmyChanged(short) {
   ccmyRender();
 }
 function ccmyPrompt(text, turn = {}) {
-  turn.conv = turn.kind === 'auto' ? 'auto' : turn.event ? 'event' : 'chat'; // 이어서 진행 decisions and alert briefings each run in their own conversation
+  turn.conv = turn.lead ? 'lead' : turn.kind === 'auto' ? 'auto' : turn.event ? 'event' : 'chat'; // 이어서 진행 decisions and alert briefings each run in their own conversation
   if (turn.event) CCMY.eventN++;
   CCMY.turns.push(turn); CCMY.status = '생각 중…';
   ccmyThreadRender();
-  api.ccmySend(text, turn.conv === 'auto' ? ccmyAutoModel() : ccmyModel(), turn.conv).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
+  api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
 }
 function ccmyAsk(text = ccmyInput.value.trim()) {
   if (!text) return;
@@ -382,19 +441,19 @@ function ccmyAsk(text = ccmyInput.value.trim()) {
   ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text);
 }
 function ccmyReset() { api.ccmyClose('chat'); CCMY.msgs = []; CCMY.turns = CCMY.turns.filter((t) => t.conv !== 'chat'); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; ccmyThreadRender(); }
-const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…' };
+const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', coordinate_sessions: '조율 시작 확인을 기다리는 중…', direct: '세션에 지시하는 중…', lead_ask: '사용자에게 넘기는 중…', lead_done: '조율 마무리 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…' };
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     const c = m.message?.content || [], text = c.filter((b) => b.type === 'text').map((b) => b.text).join('').trim(), use = c.find((b) => b.type === 'tool_use');
     if (text) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${text.replace(CCMY_SUGGEST, '').replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(text.replace(CCMY_SUGGEST, '').replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
     if (use) CCMY.status = CCMY_TOOL[use.name.replace('mcp__ccm__', '')] || '작업 중…';
   } else if (m.type === 'result') {
-    { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) CCMY.turns.splice(i, 1); } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
+    { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) { const [t] = CCMY.turns.splice(i, 1); if (t.link) ccmyLeadFree(t.link); } } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
     if (m.is_error) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
   } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask' });
   else if (m.type === 'confirm_cancelled') { const c = CCMY.msgs.find((x) => x.who === 'confirm' && x.id === m.id); if (c) c.state = 'no'; }
-  else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); CCMY.turns = CCMY.turns.filter((t) => t.conv !== m.conv); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; }
+  else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const gone = CCMY.turns.filter((t) => t.conv === m.conv); CCMY.turns = CCMY.turns.filter((t) => t.conv !== m.conv); for (const t of gone) if (t.link) { const l = CCMY.links.get(t.link); if (l) { l.busy = false; l.again = null; } } } CCMY.status = CCMY.turns.length ? '생각 중…' : ''; }
   else return;
   ccmyThreadRender();
 });
@@ -408,7 +467,7 @@ function ccmySuggest(short, text) {
   ccmyThreadRender();
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (모양 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'] };
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (모양 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
@@ -430,7 +489,7 @@ function ccmyThreadRender() {
   ccmyThread.replaceChildren(...(CCMY.msgs.length ? CCMY.msgs.map((m) => m.who === 'me' ? el('div', { class: 'ccmy-msg me', text: m.text })
     : m.who === 'error' ? el('div', { class: 'ccmy-msg error', text: m.text })
     : m.who === 'note' ? el('div', { class: 'ccmy-msg note', text: m.text })
-    : m.who === 'auto' ? el('div', { class: 'ccmy-msg confirm auto' }, el('div', { class: 'ccmy-confirm-head' }, el('b', { text: m.name }), m.chain ? ` 세션에 연결 전송 (${m.chain} 완료)` : ` 세션에 자동 전송 (${m.n}/${m.max})`), el('pre', { text: m.text }), el('div', { class: 'ccmy-acts' }, go(m.sessionId), CCMY.auto.has(m.sessionId) ? el('button', { text: '이어서 진행 끄기', onclick: () => ccmyAutoOff(m.sessionId, '사용자가 껐습니다') }) : null))
+    : m.who === 'auto' ? el('div', { class: 'ccmy-msg confirm auto' }, el('div', { class: 'ccmy-confirm-head' }, el('b', { text: m.name }), m.lead ? ` 세션에 조율 지시 (${m.n}/${m.max})` : m.chain ? ` 세션에 연결 전송 (${m.chain} 완료)` : ` 세션에 자동 전송 (${m.n}/${m.max})`), el('pre', { text: m.text }), el('div', { class: 'ccmy-acts' }, go(m.sessionId), CCMY.auto.has(m.sessionId) ? el('button', { text: '이어서 진행 끄기', onclick: () => ccmyAutoOff(m.sessionId, '사용자가 껐습니다') }) : null))
     : m.who === 'confirm' ? el('div', { class: 'ccmy-msg confirm' }, el('div', { class: 'ccmy-confirm-head' }, CCMY_CARD[m.kind]?.[0] || '', el('b', { text: m.kind === 'remember' ? m.name.split('/').pop() : m.name }), (CCMY_CARD[m.kind] || CCMY_CARD.send)[1]), el('pre', { text: m.text }),
       m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => answer(m, false) }), el('button', { class: 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }))
         : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }))
@@ -514,8 +573,8 @@ function ccmyRender() {
     el('div', { class: 'ccmy-body' }, `목표 :: ${a.goal}`), el('div', { class: 'ccmy-acts' }, el('button', { text: '끄기', onclick: () => ccmyAutoOff(id, '사용자가 껐습니다') }), open(id))));
   const chains = [...CCMY.chains].map(([id, c]) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: c.fired ? '연결 · 전달 중' : '연결 · 대기' }), el('b', { text: `${c.watchName} → ${c.targetName}` })),
     el('div', { class: 'ccmy-body' }, c.text), el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => ccmyChainOff(id) }), open(c.watch))));
-  const links = [...CCMY.links].map(([id, l]) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: `협업 ${l.count}/${l.max}` }), el('b', { text: `${l.sides[0].name} ↔ ${l.sides[1].name}` })),
-    el('div', { class: 'ccmy-body' }, `목표 :: ${l.goal}${l.sides.some((x) => x.todo || x.inbox.length) ? `\n전달 대기 :: ${l.sides.filter((x) => x.todo || x.inbox.length).map((x) => x.name).join(', ')} (쉬는 때에 전달합니다)` : ''}`),
+  const links = [...CCMY.links].map(([id, l]) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: `${l.lead ? '조율' : '협업'} ${l.count}/${l.max}` }), el('b', { text: `${l.sides[0].name} ↔ ${l.sides[1].name}` })),
+    el('div', { class: 'ccmy-body' }, `목표 :: ${l.goal}${l.sides.some((x) => x.todo || x.inbox?.length) ? `\n전달 대기 :: ${l.sides.filter((x) => x.todo || x.inbox?.length).map((x) => x.name).join(', ')} (쉬는 때에 전달합니다)` : ''}`),
     el('div', { class: 'ccmy-acts' }, el('button', { text: '끝내기', onclick: () => ccmyLinkOff(id, '사용자가 끝냈습니다') }), el('button', { text: '기록 열기', onclick: () => api.ccmyLinkOpen(id) }), open(l.sides[0].sessionId))));
   const cards = [...autos, ...chains, ...links, stale.length > 1 ? el('button', { class: 'ccmy-bulk', text: `중지된 세션의 입력 대기 ${stale.length}건 모두 해제`, onclick: () => setNeedsOff(stale.map((s) => s.sessionId)) }) : null, ...needs.filter(inTab).map(needCard), ...CCMY.done.map((d) => { const s = byId.get(d.id);
     return card(s, 'done', `${s.job?.detail || '세션이 작업을 마쳤습니다'} · ${ccmyAgo(d.at)}`,

@@ -1,0 +1,21 @@
+'use strict';
+// 실험 기능: features that ship in the app but stay off until their code is entered (모양 › CCMy › 실험 기능). Only the SHA-256
+// of a code is kept here, so reading the app does not give it away; what is switched on is remembered per computer in
+// <userData>/lab.json. This keeps an unfinished feature out of everyone's way — it is not a security boundary.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+let CODES = { // sha256(code, trimmed and upper-cased) → feature
+  'c2c0fe2173150c2beee645816d7e105408e255c16df83e69c263a8f1600aaadc': 'lead', // CCMy 조율 협업 (coordinate_sessions)
+};
+const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시' };
+let file = null, on = new Set();
+const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
+const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };
+function init(dir) { file = path.join(dir, 'lab.json'); try { on = new Set(JSON.parse(fs.readFileSync(file, 'utf8')).filter((f) => NAMES[f])); } catch { on = new Set(); } }
+function unlock(code) { const f = CODES[sha(code)]; if (!f) return null; on.add(f); save(); return f; } // → the feature it switched on
+function lock(feature) { const had = on.delete(feature); save(); return had; }
+const enabled = (feature) => on.has(feature);
+const list = () => [...on].map((id) => ({ id, name: NAMES[id] || id }));
+module.exports = { init, unlock, lock, enabled, list, sha, setCodes: (c) => { CODES = c; } };

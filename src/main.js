@@ -8,6 +8,8 @@ const chat = require('./chat');
 const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
 const ccmylink = require('./ccmylink');
+const lab = require('./lab');
+lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
 const appusage = require('./appusage'); // 사내 앱 사용 기록 (QuantumMate)
 const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
 
@@ -232,6 +234,10 @@ const ccmyDeps = {
   usage: () => win.webContents.executeJavaScript('getUsage()'),
   tasks: () => win.webContents.executeJavaScript('ccmyTasks()'),
   taskEnd: (kind, id) => win.webContents.executeJavaScript(`ccmyTaskEnd(${JSON.stringify(kind)}, ${JSON.stringify(id)})`),
+  leadCheck: (id, sessionId) => win.webContents.executeJavaScript(`ccmyLeadCheck(${JSON.stringify(id)}, ${JSON.stringify(sessionId)})`),
+  leadSent: (id, sessionId, text) => win.webContents.executeJavaScript(`ccmyLeadSent(${JSON.stringify(id)}, ${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`),
+  leadAsk: (id, q) => win.webContents.executeJavaScript(`ccmyLeadAsk(${JSON.stringify(id)}, ${JSON.stringify(q)})`),
+  leadOff: (id, why) => win.webContents.executeJavaScript(`ccmyLeadOff(${JSON.stringify(id)}, ${JSON.stringify(why)})`),
   linkAdd: (l) => win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
   chainAdd: (c) => win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
   chainCheck: (id) => win.webContents.executeJavaScript(`ccmyChainCheck(${JSON.stringify(id)})`),
@@ -240,7 +246,7 @@ const ccmyDeps = {
   changed: (short) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)})`),
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
 };
-ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'event'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model));
+ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model));
 ipcMain.handle('ccmy:confirm', (_e, { id, ok }) => ccmy.confirm(id, ok));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
@@ -267,6 +273,11 @@ ipcMain.handle('ccmy:away', async (_e, { url, idleMin, text, force }) => {
 ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript(sessionId, { limit: 30 }))?.turns || []).filter((u) => u.role === 'assistant')
   .flatMap((u) => ccmylink.parse(u.text).map((b) => ({ ...b, key: `${u.ts || u.i}:${b.kind}:${b.text.slice(0, 60)}` }))));
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
+// 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
+ipcMain.handle('lab:list', () => lab.list());
+ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); return { ok: !!f, list: lab.list() }; });
+ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); return lab.list(); });
+ipcMain.handle('ccmy:linkTail', (_e, id) => ccmylink.tail(id));
 ipcMain.handle('ccmy:linkOpen', (_e, id) => shell.openPath(ccmylink.file(id)));
 ipcMain.handle('ccmy:openHome', () => { fs.mkdirSync(ccmymem.home(), { recursive: true }); return shell.openPath(ccmymem.home()); });
 

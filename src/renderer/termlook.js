@@ -204,6 +204,14 @@ function openLook() {
       el('label', { class: 'look-field' }, '모델', el('select', { onchange: (e) => { LOOK.ccmyModel = e.target.value; applyLook(); ccmyApplyLook(true); } }, // a <select>, not a datalist: select.js themes its list
         ...[...new Set(['haiku', 'sonnet', 'opus', 'fable', ccmyModel()])].map((m) => el('option', { value: m, text: m === 'haiku' ? 'haiku (기본)' : m, selected: m === ccmyModel() ? '' : null })))),
       el('p', { class: 'hint', text: '기본은 haiku 입니다. sonnet · opus · fable 은 판단이 낫지만 알림 요약마다 드는 토큰이 늘어납니다. 바꾸면 CCMy와의 대화가 새로 시작됩니다.' }),
+      el('div', { class: 'look-label', text: '실험 기능' }),
+      (() => { // features still being verified: off until their code is entered (src/lab.js)
+        const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
+        const fill = (items) => list.replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
+        const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
+        api.labList().then(fill);
+        return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
+          el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' })); })(),
       el('div', { class: 'look-label', text: '캐릭터' }),
       el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) x.classList.toggle('sel', x === b); } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; })))],
     ['ccmyAuto', '이어서 진행', () => { const num = lookNum;
