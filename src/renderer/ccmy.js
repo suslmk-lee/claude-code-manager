@@ -52,6 +52,7 @@ try {
   CCMY.msgs = JSON.parse(localStorage.getItem('ccmyMsgs') || '[]').map((m) => m.who === 'confirm' && (m.state === 'ask' || m.state === 'wait') ? { ...m, state: 'no' } : m);
   if (CCMY.msgs.length && CCMY.msgs[CCMY.msgs.length - 1].text !== CCMY_RESTART) CCMY.msgs.push({ who: 'note', text: CCMY_RESTART });
 } catch { CCMY.msgs = []; }
+CCMY.lastSeen = CCMY.msgs[CCMY.msgs.length - 1] || null; // what was on screen before the restart counts as read
 
 const ccmyRoot = el('div', { id: 'ccmy', hidden: '' });
 const ccmyBadge = el('span', { class: 'pill', hidden: '' });
@@ -60,14 +61,20 @@ const ccmyList = el('div', { class: 'ccmy-list' });
 const ccmyThread = el('div', { class: 'ccmy-thread' });
 const ccmyInput = el('textarea', { rows: '1', placeholder: '세션 상태를 묻거나, 세션에 시킬 일을 말해 주세요', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
   oninput: () => { ccmyInput.style.height = 'auto'; ccmyInput.style.height = Math.min(ccmyInput.scrollHeight, 120) + 'px'; } });
-const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyThread);
+// like a chat app: the panel opens on the latest message, and a pill says how many unread ones sit above it
+const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
+  el('button', { onclick: () => { const d = ccmyThread.querySelector('.ccmy-newline'); if (d) ccmyThread.scrollTo({ top: d.offsetTop - ccmyThread.offsetTop - 8, behavior: 'smooth' }); } }),
+  el('button', { class: 'x', text: '×', 'aria-label': '새 메시지 알림 닫기', onclick: () => { ccmyNewPill.hidden = true; } }));
+const ccmyNewCheck = () => { const d = ccmyThread.querySelector('.ccmy-newline'); if (!d || d.offsetTop - ccmyThread.offsetTop >= ccmyThread.scrollTop) ccmyNewPill.hidden = true; }; // the first unread one came into view
+ccmyThread.addEventListener('scroll', ccmyNewCheck);
+const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyNewPill, ccmyThread);
 const ccmyCount = el('span', { class: 'pill', hidden: '' });
 const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (모양 › CCMy에서 바꿉니다)' });
 const ccmySeg = el('div', { class: 'ccmy-seg' }, ...[['chat', '대화'], ['list', '세션']].map(([v, t]) => el('button', { 'data-v': v, onclick: () => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); } }, t, v === 'list' ? ccmyCount : null)));
 const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
 // one box: the text on top, quick questions and send on the row below
 ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button')) ccmyInput.focus(); } }, ccmyInput,
-  el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', text: '↑', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
+  el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
 const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); ccmyToggle(false); } } },
   el('div', { class: 'ccmy-head' },
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
@@ -108,7 +115,14 @@ function ccmyToggle(open = !CCMY.open) {
   if (open) ccmyPanel.hidden = false;
   else CCMY.hideTimer = setTimeout(() => { ccmyPanel.hidden = true; ccmyPanel.classList.remove('closing'); }, 200); // lets the fade-out play
   ccmyRoot.classList.toggle('open', open);
-  if (open) { ccmyPeekEl.hidden = true; CCMY.stick = true; CCMY.listHtml = ''; ccmyRender(); ccmyThreadRender(); if (CCMY.view === 'chat') ccmyInput.focus(); }
+  if (open) { const i = CCMY.msgs.indexOf(CCMY.lastSeen) + 1; CCMY.newFrom = i < CCMY.msgs.length ? CCMY.msgs[i] : null; CCMY.newN = CCMY.msgs.length - i; }
+  else { CCMY.lastSeen = CCMY.msgs[CCMY.msgs.length - 1] || null; CCMY.newFrom = null; ccmyNewPill.hidden = true; }
+  if (open) { ccmyPeekEl.hidden = true; CCMY.stick = true; CCMY.listHtml = ''; ccmyRender(); ccmyThreadRender(); ccmyNewShow(); if (CCMY.view === 'chat') ccmyInput.focus(); }
+}
+function ccmyNewShow() { // only when the first unread message is above what the panel shows
+  const d = ccmyThread.querySelector('.ccmy-newline');
+  ccmyNewPill.hidden = !d || d.offsetTop - ccmyThread.offsetTop >= ccmyThread.scrollTop;
+  ccmyNewPill.firstChild.textContent = `↑ 새 메시지 ${CCMY.newN}개`;
 }
 // a click anywhere outside CCMy puts the panel away
 document.addEventListener('pointerdown', (e) => { if (CCMY.open && !ccmyRoot.contains(e.target)) ccmyToggle(false); }, true);
@@ -538,6 +552,8 @@ function ccmyThreadRender() {
   // working: the character with three bouncing dots and what it is doing, as the last bubble of the thread
   if (CCMY.status) ccmyThread.append(el('div', { class: 'ccmy-think' }, ccmyIcon(), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: CCMY.status.replace(/…$/, '') }),
     el('button', { 'aria-label': '중지', 'data-tip': '중지', onclick: () => api.ccmyInterrupt() }))));
+  const first = CCMY.newFrom ? ccmyThread.children[CCMY.msgs.indexOf(CCMY.newFrom)] : null;
+  if (first) first.before(el('div', { class: 'ccmy-newline' }, el('span', { text: '새 메시지' })));
   ccmyThread.scrollTop = stick ? ccmyThread.scrollHeight : was;
 }
 // after a change under 모양 › CCMy: redraw the character everywhere; a new model starts a new conversation
