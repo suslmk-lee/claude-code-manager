@@ -6,9 +6,11 @@
 // 지시는 실행 중인 백그라운드 세션 (canSend) 에만 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
 // ponytail: 폴링 15초 :: 서버가 SSE 를 주면 그때 바꾼다
 const { collect } = require('./appusage');
-// same list as CCMy's 이어서 진행: merge · push · deploy · delete · payment · outward messages are not started from the phone,
-// where nobody is at the screen to confirm (a phone command goes straight into the session)
-const FORBID = () => require('./ccmy').FORBID; // loaded on the first command, not at start-up
+// 폰 지시 금지 목록 (11/29 사용자 결정) :: CCMy 이어서 진행 (ccmy.js FORBID, 사람 확인 없이 AI 가 답함) 보다 좁다.
+// 폰 지시는 사람이 직접 쓰고 앱이 보내기 전에 확인 창을 띄우므로 머지 · push · PR · 릴리스는 허용.
+// 계속 막는 것 :: 배포 · 삭제 · 강제 push · reset --hard · 결제 · 메일 · 슬랙 · 게시 (되돌리기 어렵거나 바깥으로 나가는 일)
+// 앱 (quantum-mate-mobile lib/screens/quick.dart) 에 같은 목록이 있다 :: 바꾸면 둘 다
+const FORBID = /배포|deploy|삭제|지우|지워|delete|remove|rm\s+-|drop\s|truncate|reset\s+--hard|force|push\s+-f\b|결제|구매|payment|purchase|메일|e-?mail|게시|publish|발송|슬랙|slack/i;
 
 const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
@@ -64,7 +66,7 @@ async function tick() {
     for (const c of res?.commands || []) {
       const s = sessions.find((x) => x.id === c.session);
       if (!s?.canSend) { done.push({ id: c.id, ok: false, note: s ? '실행 중인 백그라운드 세션이 아닙니다' : '세션을 찾지 못했습니다' }); continue; }
-      const hit = FORBID().exec(String(c.body));
+      const hit = FORBID.exec(String(c.body));
       if (hit) { done.push({ id: c.id, ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 시킬 수 없습니다. PC에서 직접 해 주세요` }); deps.notice?.(`폰 지시를 막았습니다 :: ${s.name}`, String(c.body).slice(0, 200)); continue; }
       try {
         await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
@@ -93,4 +95,4 @@ function alert(kind, s) {
   return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
 }
 
-module.exports = { setEnabled, alert, tick, viewItems, mask, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
+module.exports = { setEnabled, alert, tick, viewItems, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };

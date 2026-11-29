@@ -45,10 +45,10 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   await remote.alert('needs', { id: 'aaaa1111', name: 'A', body: '진행할까요?' });
   assert.deepEqual(calls.shift(), { url: 'http://qm.test/ccm/alert', auth: 'Bearer qmo_x', body: { kind: 'needs', session: 'aaaa1111', name: 'A', body: '진행할까요?' } });
 
-  // 되돌리기 어려운 일은 폰에서 시작하지 않는다 (CCMy 이어서 진행과 같은 금지 목록)
-  commands = [{ id: 4, session: 'aaaa1111', body: 'main 에 머지하고 푸시해줘' }, { id: 5, session: 'aaaa1111', body: '다음 단계 진행해줘' }];
+  // 되돌리기 어려운 일은 폰에서 시작하지 않는다 (폰 전용 목록 :: 머지 · push 는 허용, 배포 · 삭제 등은 막음)
+  commands = [{ id: 4, session: 'aaaa1111', body: '운영에 배포해줘' }, { id: 5, session: 'aaaa1111', body: 'PR 머지하고 푸시해줘' }];
   sent.length = 0; await remote.tick(); calls.shift();
-  assert.deepEqual(sent.map((x) => x.text), ['다음 단계 진행해줘']);
+  assert.deepEqual(sent.map((x) => x.text), ['PR 머지하고 푸시해줘']);
   await remote.tick();
   const third = calls.shift().body.done;
   assert.deepEqual(third.map((d) => [d.id, d.ok]), [[4, false], [5, true]]); assert.match(third[0].note, /폰에서 시킬 수 없습니다/);
@@ -87,4 +87,17 @@ test('remote view: harness-injected text (task-notification, system-reminder, co
     { role: 'assistant', text: '돌렸습니다' },
   ]);
   assert.deepEqual(v.map((x) => [x.k, x.text]), [['me', '테스트 돌려줘'], ['ai', '돌렸습니다']]);
+});
+
+test('remote forbid: phone list is narrower than CCMy auto-continue (merge · push · PR · release allowed)', () => {
+  const { FORBID } = remote;
+  const ccmy = require('../src/ccmy').FORBID;
+  for (const ok of ['PR 머지해', 'dev 에 merge 해줘', '커밋하고 push 해줘', '푸시해', 'PR 올려줘', '릴리스 노트 써줘']) {
+    assert.ok(!FORBID.test(ok), ok);
+  }
+  for (const no of ['운영 배포해', 'deploy to prod', '브랜치 삭제해', 'rm -rf build', 'git push --force', 'git push -f origin', 'git reset --hard', 'DROP TABLE x', '메일 보내줘', 'Slack 에 올려', '결제해줘', 'Confluence 에 게시해']) {
+    assert.ok(FORBID.test(no), no);
+    assert.ok(ccmy.test(no), `CCMy 도 막아야 함 :: ${no}`);
+  }
+  assert.ok(ccmy.test('PR 머지해')); // CCMy 이어서 진행은 그대로 막는다
 });
