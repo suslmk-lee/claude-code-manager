@@ -262,6 +262,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
+  tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
   // 켜기 · 끄기 · 새 세션 :: CCMy 의 stop · resume · start_session 과 같은 호출 (src/ccmy.js)
   stop: async (s) => { const r = await data.agentAction('stop', s.id, s.profile); await ccmyDeps.changed(); return { ok: r.ok, note: r.ok ? '' : r.output }; },
   resume: async (s) => {

@@ -412,13 +412,40 @@ function ccmyBrief() {
   if (b.length === 1) ccmyPrompt(`[이벤트] ${line(b[0])}`, { sessionId: b[0].s.sessionId, cap: `${b[0].what} · ${b[0].s.name}`, kind: b[0].what === '작업 완료' ? 'done' : 'needs', event: true });
   else ccmyPrompt(`[이벤트] 알림 ${b.length}건이 함께 왔습니다. 세션마다 한두 줄씩, 사용자가 정해야 할 것이 있는 세션을 먼저 알려 주세요.\n${b.map((x) => '- ' + line(x)).join('\n')}`, { cap: `알림 ${b.length}건 · ${b.map((x) => x.s.name).join(', ')}`, kind: 'needs', event: true });
 }
+// 폰 원격 (remote.js, 11/30) :: 백그라운드가 아니어도 CCM 탭이 가진 세션에는 직접 넣는다
+//   tab :: CCM 터미널 탭이 띄운 claude (그 pty 에 키 입력), chat :: SDK 대화 탭 (sendChat). Mac 일반 터미널에서 띄운 세션은 null (닿을 길 없음)
+function ccmyTabVia(s) {
+  if (!s.live || s.kind === 'background') return null;
+  const t = S.terms.get(s.sessionId);
+  if (t?.ptyId && !t.logMode) return 'tab';
+  if (typeof CH !== 'undefined' && CH.get(s.sessionId)?.started) return 'chat';
+  return null;
+}
+async function ccmyTabSend(sessionId, text) {
+  const s = S.sessions.find((x) => x.sessionId === sessionId);
+  const via = s && ccmyTabVia(s);
+  if (via === 'tab') {
+    const t = S.terms.get(sessionId);
+    api.ptyWrite(t.ptyId, '\x1b[200~' + text + '\x1b[201~'); // 붙여넣기로 넣고 Enter (main.js sendToSession 과 같음)
+    await new Promise((r) => setTimeout(r, 120));
+    api.ptyWrite(t.ptyId, '\r');
+    return true;
+  }
+  if (via === 'chat') {
+    const st = CH.get(sessionId);
+    if (st.busy) throw new Error('대화 탭이 응답하는 중입니다. 끝난 뒤 다시 보내 주세요');
+    await sendChat(st, text);
+    return true;
+  }
+  throw new Error('CCM 탭에 열려 있는 세션이 아닙니다');
+}
 // what the agent's tools see (src/main.js asks for it): open tabs, running, waiting, or moved in the last 24 h — newest first
-function ccmySnapshot() {
+function ccmySnapshot() { // tab :: 폰 원격만 쓴다 (CCMy 전송은 canSend 그대로)
   const day = Date.now() - 24 * 3600000;
   return S.sessions.filter((s) => S.tabs.includes(s.sessionId) || s.live || needsInput(s) || s.lastActivity > day).sort((a, b) => b.lastActivity - a.lastActivity).slice(0, 40)
     .map((s) => ({ id: s.short, sessionId: s.sessionId, profile: s.profile, name: s.name, cwd: s.cwd, state: activity(s), needs: needsInput(s) ? (s.job?.needs || '입력 대기') : null, detail: s.job?.detail || null,
       branch: s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : null, since: workingSince.get(s.sessionId) || null, // 폰 원격 (remote.js) :: 브랜치 · 작업 시작 시각
-      openTab: S.tabs.includes(s.sessionId), onScreen: s.sessionId === S.sel, stalledMin: CCMY.stall.has(s.sessionId) ? Math.floor((Date.now() - CCMY.stall.get(s.sessionId)) / 60000) : null, live: !!s.live, bg: s.kind === 'background', canSend: !!(s.live && s.kind === 'background'), lastActivity: s.lastActivity ? ccmyAgo(s.lastActivity) : null }));
+      openTab: S.tabs.includes(s.sessionId), onScreen: s.sessionId === S.sel, stalledMin: CCMY.stall.has(s.sessionId) ? Math.floor((Date.now() - CCMY.stall.get(s.sessionId)) / 60000) : null, live: !!s.live, bg: s.kind === 'background', canSend: !!(s.live && s.kind === 'background'), tab: ccmyTabVia(s), lastActivity: s.lastActivity ? ccmyAgo(s.lastActivity) : null }));
 }
 // for start_session: the options the user last used in the new-session dialog (model, effort, permission mode, profile)
 function ccmyNewOpts() { try { const { mode, ...o } = JSON.parse(localStorage.getItem('newSessionOpts') || '{}'); return o; } catch { return {}; } }

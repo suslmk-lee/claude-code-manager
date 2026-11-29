@@ -4,7 +4,7 @@
 //   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
-// 지시는 실행 중인 백그라운드 세션 (canSend) 에만 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
+// 지시는 실행 중인 백그라운드 세션 (canSend, attach) 과 CCM 탭이 가진 세션 (tab :: 터미널 탭 · 대화 탭, 11/30) 에 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
 // ponytail: 폴링 15초 :: 서버가 SSE 를 주면 그때 바꾼다
 const { collect } = require('./appusage');
 // 폰 지시 금지 목록 (11/29 사용자 결정) :: CCMy 이어서 진행 (ccmy.js FORBID, 사람 확인 없이 AI 가 답함) 보다 좁다.
@@ -32,7 +32,7 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, live: !!s.live, lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기)
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab), lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
   branch: s.branch || null, since: s.since || null }); // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
 
 // 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
@@ -65,7 +65,7 @@ async function run(c, s) {
     if (hit) { deps.notice?.(`폰 지시를 막았습니다 :: ${s.name}`, String(c.body).slice(0, 200)); return { ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 시킬 수 없습니다. PC에서 직접 해 주세요` }; }
   }
   if (kind === 'stop') {
-    if (!s.canSend) return { ok: false, note: '실행 중인 백그라운드 세션이 아닙니다' };
+    if (!s.canSend) return { ok: false, note: '실행 중인 백그라운드 세션이 아닙니다' }; // 끄기는 백그라운드만 (탭 세션은 Mac 에서 탭을 닫는다)
     const r = await deps.stop(s);
     if (r.ok) deps.notice?.(`폰에서 세션을 껐습니다 :: ${s.name}`, '');
     return r;
@@ -82,8 +82,9 @@ async function run(c, s) {
     return r;
   }
   if (kind !== 'send') return { ok: false, note: `모르는 지시 종류 (${kind}) :: CCM 을 업데이트해 주세요` };
-  if (!s.canSend) return { ok: false, note: '실행 중인 백그라운드 세션이 아닙니다' };
-  await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
+  if (s.tab) await deps.tabSend(s.sessionId, c.body); // CCM 터미널 탭 · 대화 탭
+  else if (s.canSend) await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
+  else return { ok: false, note: s.live ? 'Mac 일반 터미널에서 실행 중인 세션이라 폰에서 보낼 수 없습니다. CCM 에서 열면 보낼 수 있습니다' : '꺼진 세션입니다. 켜기로 켠 뒤 보내 주세요' };
   deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
   return { ok: true, note: '' };
 }
