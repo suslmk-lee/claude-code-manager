@@ -1,7 +1,8 @@
 'use strict';
 // 폰 원격 (QuantumMate 모바일, 2026-11-28) :: 세션 목록을 QuantumMate 서버에 올리고, 폰에서 보낸 지시를 받아 세션에 입력한다.
 // 서버 :: quantum-mate server/internal/api/ccm.go. 인증은 팀앱이 둔 collect.json 의 수집 토큰 (appusage.js 와 같음)
-//   POST /ccm/sync {sessions, done} → {commands: [{id, session, body}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
+//   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
+//     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
 // 지시는 실행 중인 백그라운드 세션 (canSend) 에만 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
 // ponytail: 폴링 15초 :: 서버가 SSE 를 주면 그때 바꾼다
@@ -14,7 +15,8 @@ const FORBID = /배포|deploy|삭제|지우|지워|delete|remove|rm\s+-|drop\s|t
 
 const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
-let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}> }
+let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
+//   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}> }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
@@ -30,7 +32,7 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, lastActivity: s.lastActivity,
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, live: !!s.live, lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기)
   branch: s.branch || null, since: s.since || null }); // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
 
 // 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
@@ -54,6 +56,38 @@ function viewItems(turns, maxTurns = 10) {
   return items.slice(start).slice(-150);
 }
 
+// 지시 하나 :: {ok, note}
+async function run(c, s) {
+  if (!s) return { ok: false, note: '세션을 찾지 못했습니다' };
+  const kind = c.kind || 'send';
+  if (kind === 'send' || kind === 'start') {
+    const hit = FORBID.exec(String(c.body));
+    if (hit) { deps.notice?.(`폰 지시를 막았습니다 :: ${s.name}`, String(c.body).slice(0, 200)); return { ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 시킬 수 없습니다. PC에서 직접 해 주세요` }; }
+  }
+  if (kind === 'stop') {
+    if (!s.canSend) return { ok: false, note: '실행 중인 백그라운드 세션이 아닙니다' };
+    const r = await deps.stop(s);
+    if (r.ok) deps.notice?.(`폰에서 세션을 껐습니다 :: ${s.name}`, '');
+    return r;
+  }
+  if (kind === 'resume') {
+    if (s.live) return { ok: true, note: '이미 실행 중입니다' };
+    const r = await deps.resume(s);
+    if (r.ok) deps.notice?.(`폰에서 세션을 켰습니다 :: ${s.name}`, '');
+    return r;
+  }
+  if (kind === 'start') {
+    const r = await deps.start({ from: s, name: c.name, prompt: c.body, handoff: c.handoff !== false });
+    if (r.ok) deps.notice?.(`폰에서 새 세션 :: ${c.name}`, String(c.body).slice(0, 200));
+    return r;
+  }
+  if (kind !== 'send') return { ok: false, note: `모르는 지시 종류 (${kind}) :: CCM 을 업데이트해 주세요` };
+  if (!s.canSend) return { ok: false, note: '실행 중인 백그라운드 세션이 아닙니다' };
+  await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
+  deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
+  return { ok: true, note: '' };
+}
+
 async function tick() {
   if (busy || !deps) return;
   busy = true;
@@ -64,15 +98,8 @@ async function tick() {
     const mac = await deps.mac?.().catch(() => null) || null; // 이름 · 사용량 (폰 머리)
     try { res = await post('/ccm/sync', { sessions: sessions.map(brief), mac, done: out }); } catch { done.unshift(...out); return; }
     for (const c of res?.commands || []) {
-      const s = sessions.find((x) => x.id === c.session);
-      if (!s?.canSend) { done.push({ id: c.id, ok: false, note: s ? '실행 중인 백그라운드 세션이 아닙니다' : '세션을 찾지 못했습니다' }); continue; }
-      const hit = FORBID.exec(String(c.body));
-      if (hit) { done.push({ id: c.id, ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 시킬 수 없습니다. PC에서 직접 해 주세요` }); deps.notice?.(`폰 지시를 막았습니다 :: ${s.name}`, String(c.body).slice(0, 200)); continue; }
-      try {
-        await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
-        done.push({ id: c.id, ok: true, note: '' });
-        deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
-      } catch (e) { done.push({ id: c.id, ok: false, note: String(e.message || e).slice(0, 200) }); }
+      const r = await run(c, sessions.find((x) => x.id === c.session)).catch((e) => ({ ok: false, note: String(e.message || e) }));
+      done.push({ id: c.id, ok: !!r.ok, note: String(r.note || '').slice(0, 200) });
     }
     for (const short of res?.views || []) { // 폰이 보고 있는 세션의 대화
       const s = sessions.find((x) => x.id === short);

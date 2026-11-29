@@ -57,6 +57,48 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   assert.equal(remote.alert('done', { id: 'aaaa1111' }), null); // 꺼 두면 보내지 않는다
 });
 
+test('remote: 켜기 · 끄기 · 새 세션 :: 꺼진 세션만 켜고, 실행 중인 백그라운드만 끄고, 새 세션 첫 지시도 금지 목록', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  let commands = [
+    { id: 1, kind: 'stop', session: 'aaaa1111' }, { id: 2, kind: 'stop', session: 'bbbb2222' },
+    { id: 3, kind: 'resume', session: 'bbbb2222' }, { id: 4, kind: 'resume', session: 'aaaa1111' },
+    { id: 5, kind: 'start', session: 'aaaa1111', name: '위젯', body: '시안 만들어 줘', handoff: false },
+    { id: 6, kind: 'start', session: 'aaaa1111', name: '정리', body: '옛 브랜치 삭제해줘' },
+    { id: 7, kind: 'rm', session: 'aaaa1111' },
+  ];
+  remote.setFetcher(async (url, opt) => {
+    calls.push(JSON.parse(opt.body));
+    const c = commands; commands = [];
+    return { ok: true, status: 200, json: async () => ({ commands: url.endsWith('/ccm/sync') ? c : [] }) };
+  });
+  const did = [];
+  const sessions = [
+    { id: 'aaaa1111', name: 'A', cwd: '/x/a', canSend: true, live: true },
+    { id: 'bbbb2222', name: 'B', cwd: '/x/b', canSend: false, live: false },
+  ];
+  remote.setEnabled(true, {
+    snapshot: async () => sessions, send: async () => {},
+    stop: async (s) => { did.push(['stop', s.id]); return { ok: true }; },
+    resume: async (s) => { did.push(['resume', s.id]); return { ok: true }; },
+    start: async (o) => { did.push(['start', o.from.id, o.name, o.prompt, o.handoff]); return { ok: true, note: '새 세션 cccc3333' }; },
+  });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls[0].sessions[1].live, false); // 폰이 꺼짐을 안다
+  assert.deepEqual(did, [['stop', 'aaaa1111'], ['resume', 'bbbb2222'], ['start', 'aaaa1111', '위젯', '시안 만들어 줘', false]]);
+  await remote.tick();
+  const done = calls.at(-1).done;
+  assert.deepEqual(done.map((d) => [d.id, d.ok]), [[1, true], [2, false], [3, true], [4, true], [5, true], [6, false], [7, false]]);
+  assert.equal(done[3].note, '이미 실행 중입니다');
+  assert.match(done[5].note, /폰에서 시킬 수 없습니다/);
+  remote.setEnabled(false);
+});
+
 test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 1500 chars per turn', () => {
   const { viewItems, mask } = remote;
   for (const s of ['sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz12', 'qmo_abcdefghijklmnop', 'AKIAABCDEFGHIJKLMNOP', 'glpat-abcdefghijklmnopqr']) {
