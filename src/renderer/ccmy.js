@@ -34,7 +34,7 @@ const ccmyChar = () => (typeof LOOK !== 'undefined' && CCMY_CHARS[LOOK.ccmyChar]
 const ccmyModel = () => (typeof LOOK !== 'undefined' && LOOK.ccmyModel) || 'haiku';
 const ccmyIcon = () => { const w = document.createElement('span'); w.className = 'ccmy-ico'; w.innerHTML = ccmyCharSvg(ccmyChar()); return w; };
 const CCMY_RECENT_H = 6; // open tabs that moved within this many hours are listed under the alerts
-const CCMY = { done: [], open: false, sent: new Map(), peekTimer: 0, dropped: new Map(), auto: new Map(), chains: new Map(), links: new Map(), batch: [], batchTimer: 0, briefs: [], eventN: 0, rangAt: 0, listHtml: '', stick: false, restored: false, stall: new Map(), usage: null, usageSeen: new Map(), view: 'chat', msgs: [], turns: [], status: '' }; // msgs: the thread · turns: prompts in flight, oldest first ({ sessionId } for an alert) // dropped: sessionId → lastActivity when the user cleared its 최근 card // done: [{ id, at }] newest first · sent: sessionId → status line after a reply
+const CCMY = { done: [], open: false, sent: new Map(), peekTimer: 0, dropped: new Map(), auto: new Map(), chains: new Map(), links: new Map(), closing: {}, batch: [], batchTimer: 0, briefs: [], eventN: 0, rangAt: 0, listHtml: '', stick: false, restored: false, stall: new Map(), usage: null, usageSeen: new Map(), view: 'chat', msgs: [], turns: [], status: '' }; // msgs: the thread · turns: prompts in flight, oldest first ({ sessionId } for an alert) // dropped: sessionId → lastActivity when the user cleared its 최근 card // done: [{ id, at }] newest first · sent: sessionId → status line after a reply
 const ccmyPos = (() => { try { const p = JSON.parse(localStorage.getItem('ccmyPos')); if (p.r >= 0 && p.b >= 0) return p; } catch { /* default */ } return { r: 20, b: 20 }; })();
 
 // 이어서 진행 and 연결 outlive a restart (an update install included): localStorage 'ccmyState', expired ones dropped on load
@@ -176,7 +176,8 @@ function ccmyRing() {
   if (!ccmySoundOn() || Date.now() - CCMY.rangAt < 3000) return; // several alerts at once: one chime
   CCMY.rangAt = Date.now();
   try {
-    const ac = ccmyAudio || (ccmyAudio = new AudioContext()), t0 = ac.currentTime;
+    const ac = ccmyAudio || (ccmyAudio = new AudioContext()); if (ac.state === 'suspended') ac.resume().catch(() => {});
+    const t0 = ac.currentTime;
     for (const [f, at] of [[880, 0], [1318.5, 0.16]]) { // A5 → E6
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.22, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.5);
@@ -282,6 +283,7 @@ function ccmyLeadStep(l, why) {
   if (!CCMY.links.has(l.id)) return;
   if (ccmyUsageFull()) return ccmyLinkOff(l.id, `5시간 사용량이 ${CCMY_AUTO_USAGE}%를 넘었습니다`);
   if (l.busy) { l.again = why; return; } // one look at a time; what happened meanwhile is looked at next
+  if ((l.steps = (l.steps || 0) + 1) > l.max * 4) return ccmyLinkOff(l.id, `조율 판단을 ${l.max * 4}회 했습니다 (한도)`); // looks cost tokens even when nothing is sent
   l.busy = true;
   api.ccmyLinkTail(l.id).catch(() => '').then((tail) => {
     if (!CCMY.links.has(l.id)) return;
@@ -429,9 +431,10 @@ async function ccmyChanged(short) {
 function ccmyPrompt(text, turn = {}) {
   turn.conv = turn.lead ? 'lead' : turn.kind === 'auto' ? 'auto' : turn.event ? 'event' : 'chat'; // 이어서 진행 decisions and alert briefings each run in their own conversation
   if (turn.event) CCMY.eventN++;
+  turn.at = Date.now();
   CCMY.turns.push(turn); CCMY.status = '생각 중…';
   ccmyThreadRender();
-  api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
+  api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; if (turn.link) { const l = CCMY.links.get(turn.link); if (l) { l.busy = false; l.again = null; } } CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
 }
 function ccmyAsk(text = ccmyInput.value.trim()) {
   if (!text) return;
@@ -440,7 +443,7 @@ function ccmyAsk(text = ccmyInput.value.trim()) {
   const briefs = CCMY.briefs.splice(0);
   ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text);
 }
-function ccmyReset() { api.ccmyClose('chat'); CCMY.msgs = []; CCMY.turns = CCMY.turns.filter((t) => t.conv !== 'chat'); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; ccmyThreadRender(); }
+function ccmyReset() { CCMY.closing.chat = Date.now(); api.ccmyClose('chat'); CCMY.msgs = []; CCMY.turns = CCMY.turns.filter((t) => t.conv !== 'chat'); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; ccmyThreadRender(); }
 const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', coordinate_sessions: '조율 시작 확인을 기다리는 중…', direct: '세션에 지시하는 중…', lead_ask: '사용자에게 넘기는 중…', lead_done: '조율 마무리 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…' };
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
@@ -453,7 +456,8 @@ api.onCcmyEvent((m) => {
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
   } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask' });
   else if (m.type === 'confirm_cancelled') { const c = CCMY.msgs.find((x) => x.who === 'confirm' && x.id === m.id); if (c) c.state = 'no'; }
-  else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const gone = CCMY.turns.filter((t) => t.conv === m.conv); CCMY.turns = CCMY.turns.filter((t) => t.conv !== m.conv); for (const t of gone) if (t.link) { const l = CCMY.links.get(t.link); if (l) { l.busy = false; l.again = null; } } } CCMY.status = CCMY.turns.length ? '생각 중…' : ''; }
+  else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const req = m.type === 'closed' ? CCMY.closing[m.conv] : 0, cut = req && Date.now() - req < 10000 ? req : 0; delete CCMY.closing[m.conv]; const old = (t) => t.conv === m.conv && !(cut && t.at > cut); // asked after a reset: belongs to the new conversation
+    const gone = CCMY.turns.filter(old); CCMY.turns = CCMY.turns.filter((t) => !old(t)); for (const t of gone) if (t.link) { const l = CCMY.links.get(t.link); if (l) { l.busy = false; l.again = null; } } } CCMY.status = CCMY.turns.length ? '생각 중…' : ''; }
   else return;
   ccmyThreadRender();
 });
@@ -586,7 +590,7 @@ function ccmyRender() {
   // the poll comes every few seconds: redraw only when something on the cards changed, and then keep what was scrolled
   // (a long question being read must not jump back to its top); typed text is not part of the comparison
   const html = cards.map((c) => c.outerHTML).join('');
-  if (html === CCMY.listHtml && ccmyList.childElementCount) return;
+  if ((html === CCMY.listHtml || active) && ccmyList.childElementCount) return; // also not while a reply is being typed: replacing the input would break a syllable being composed
   CCMY.listHtml = html;
   const scrolled = new Map([...ccmyList.querySelectorAll('.ccmy-card[data-key]')].map((c) => [c.dataset.key, c.querySelector('.ccmy-body')?.scrollTop || 0]));
   ccmyList.replaceChildren(...cards);
