@@ -12,7 +12,7 @@ const FORBID = () => require('./ccmy').FORBID; // loaded on the first command, n
 
 const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
-let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void }
+let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}> }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
@@ -28,7 +28,8 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, lastActivity: s.lastActivity });
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!s.canSend, lastActivity: s.lastActivity,
+  branch: s.branch || null, since: s.since || null }); // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
 
 async function tick() {
   if (busy || !deps) return;
@@ -37,7 +38,8 @@ async function tick() {
     const sessions = await deps.snapshot();
     const out = done.splice(0);
     let res;
-    try { res = await post('/ccm/sync', { sessions: sessions.map(brief), done: out }); } catch { done.unshift(...out); return; }
+    const mac = await deps.mac?.().catch(() => null) || null; // 이름 · 사용량 (폰 머리)
+    try { res = await post('/ccm/sync', { sessions: sessions.map(brief), mac, done: out }); } catch { done.unshift(...out); return; }
     for (const c of res?.commands || []) {
       const s = sessions.find((x) => x.id === c.session);
       if (!s?.canSend) { done.push({ id: c.id, ok: false, note: s ? '실행 중인 백그라운드 세션이 아닙니다' : '세션을 찾지 못했습니다' }); continue; }

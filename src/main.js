@@ -260,6 +260,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
   send: sendToSession,
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
+  mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
 }));
 ipcMain.handle('remote:alert', (_e, { kind, s }) => remote.alert(kind, s));
 // 자리 비움 알림: one line to the user's webhook ({ text }, the Slack incoming-webhook shape), only after idleMin without keyboard or mouse
