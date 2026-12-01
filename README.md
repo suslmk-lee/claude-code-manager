@@ -177,6 +177,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   closing paragraph plus an adjacent option list, at most 600 chars, secrets masked; read from the transcript's last 256 KB
   and cached by size/mtime) and its PR links (`prs`, https only), so the phone can offer 머지해 · 진행해 · 1번 buttons.
   Replies that are not questions are not uploaded. An alert syncs first, so the phone reads the fresh question.
+  Besides the 15 s tick, a held request (`POST /ccm/wait`, up to 25 s) wakes the app as soon as the phone sends an
+  instruction or opens a session, so those land in 1–2 s; a server without that route (404) is retried every 10 min.
   Server side: quantum-mate `server/internal/api/ccm.go`.
 - **사내 앱 사용 기록** — the packaged app posts `{ app: "claude-code-manager", version, minutes }` to the QuantumMate
   server (`{endpoint}/apps/usage`, bearer token from `~/Library/Application Support/ai.quantumcns.quantummate/collect.json`,

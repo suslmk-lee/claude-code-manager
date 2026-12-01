@@ -229,3 +229,45 @@ test('remote: sync 에 질문 (ask) · PR 을 싣는다 :: 보낼 수 있고 일
   assert.equal(s[3].ask, null);
   remote.setEnabled(false);
 });
+
+test('remote: 깨우기 :: 깨면 곧장 sync, 바로 다시 묻지 않음 (2초), 서버가 모르면 (404) 쉬고, 끄면 멈춤', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  const waits = [{ status: 200, wake: true }, { status: 404 }];
+  remote.setFetcher(async (url) => {
+    const p = url.replace('http://qm.test', '');
+    calls.push(p);
+    if (p === '/ccm/wait') { const w = waits.shift() || { status: 200, wake: false }; return { ok: w.status === 200, status: w.status, json: async () => ({ wake: !!w.wake }) }; }
+    return { ok: true, status: 200, json: async () => ({ commands: [] }) };
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const n = (p) => calls.filter((c) => c === p).length;
+  remote.setEnabled(true, { snapshot: async () => [], send: async () => {}, wait: true });
+  for (let i = 0; i < 100 && n('/ccm/sync') < 2; i++) await sleep(10);
+  assert.equal(n('/ccm/sync'), 2); // 켤 때 한 번 + 깨서 한 번
+  assert.equal(n('/ccm/wait'), 1);
+  await sleep(300);
+  assert.equal(n('/ccm/wait'), 1); // 바로 다시 묻지 않음
+  for (let i = 0; i < 300 && n('/ccm/wait') < 2; i++) await sleep(10);
+  assert.equal(n('/ccm/wait'), 2); // 2초 뒤 다시 :: 이번엔 404
+  await sleep(300);
+  assert.equal(n('/ccm/wait'), 2); // 모르는 서버 :: 10분 쉼
+  assert.equal(n('/ccm/sync'), 2);
+  remote.setEnabled(false); // 쉬던 것도 바로 멈춤 (테스트가 10분을 기다리지 않음)
+  await sleep(50);
+  assert.equal(calls.length, 4);
+});
+
+test('remote: 깨우기는 main 이 켤 때만 (wait: true)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const calls = [];
+  remote.setFetcher(async (url) => { calls.push(url); return { ok: true, status: 200, json: async () => ({ commands: [] }) }; });
+  remote.setEnabled(true, { snapshot: async () => [], send: async () => {} });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(calls.length >= 1 && calls.every((u) => !u.endsWith('/ccm/wait')));
+  remote.setEnabled(false);
+});
