@@ -474,6 +474,7 @@ function buildHead(s) {
     ...(s.local ? [] : statusLine(s)));
 }
 function renderDetail() {
+  if (typeof treeSync === 'function') treeSync();
   const s = cur();
   const sec = $('#session-detail');
   if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
@@ -710,7 +711,7 @@ function toggleShell(id = S.sel) {
   if (groupShown() && S.group.includes(id)) { // this pane's shell only
     const on = !S.paneShells.delete(id);
     if (on) { S.paneShells.add(id); S.focusShell = id; }
-    if (id !== S.sel) { S.sel = id; renderTabs(); }
+    if (id !== S.sel) { S.sel = id; renderTabs(); if (typeof treeSync === 'function') treeSync(); }
     saveTabs(); renderDetail();
     return;
   }
@@ -1143,6 +1144,7 @@ api.onShortcut(({ action, arg }) => {
   else if (action === 'splitLayout') { if (groupShown() && S.group.length === 3) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') showKeys();
+  else if (action === 'tree') $('#btn-tree').click();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
 });
 document.addEventListener('keydown', (e) => {

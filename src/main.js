@@ -80,6 +80,10 @@ ipcMain.handle('cli:version', () => data.cliVersion());
 ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
 ipcMain.handle('git:info', (_e, cwd) => data.gitInfo(cwd));
+// folder tree: one level per call; a link counts as a folder when it points at one
+ipcMain.handle('tree:list', async (_e, dir) => Promise.all((await fs.promises.readdir(dir, { withFileTypes: true })).map(async (d) => ({ name: d.name,
+  dir: d.isDirectory() || (d.isSymbolicLink() && await fs.promises.stat(path.join(dir, d.name)).then((st) => st.isDirectory(), () => false)) }))));
+ipcMain.handle('tree:reveal', (_e, p) => shell.showItemInFolder(p));
 ipcMain.handle('agents:respawnAll', () => data.respawnAll());
 ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
@@ -345,8 +349,8 @@ function watch(dir, opts, event, filter) {
 // Accelerators per platform. Off mac, menu accelerators fire before the page, so Ctrl+N/K/W (and the stock Edit
 // menu's Ctrl+C/V/…) would steal keys from the xterm terminal (^C interrupt, ^W/^K line editing): use Ctrl+Shift+… there.
 const ACC = isMac
-  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
-  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
+  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', tree: 'CmdOrCtrl+B', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
+  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', tree: 'Ctrl+Shift+B', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
 // non-mac Edit menu: roles stay (items work) but registerAccelerator:false leaves the keys to Chromium / xterm
 const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll'].map((r) => r === 'separator' ? { type: 'separator' } : { role: r, registerAccelerator: false }) };
 
@@ -374,6 +378,7 @@ const SHORTCUTS = [
   ['세션 화면', '통계', ACC.sub(3), 'sub', 'stats'],
   ['세션 화면', '메모리', ACC.sub(4), 'sub', 'memory'],
   ['세션 화면', '셸 패널 보이기/숨기기', 'Ctrl+`', 'shell'],
+  ['세션 화면', '폴더 트리 보이기/숨기기', ACC.tree, 'tree'],
 ];
 ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc]) => ({ group, label, acc })); });
 function buildMenu() {

@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('api', {
   usage: () => ipcRenderer.invoke('usage:get'),
   account: () => ipcRenderer.invoke('account:get'),
   gitInfo: (cwd) => ipcRenderer.invoke('git:info', cwd),
+  treeList: (dir) => ipcRenderer.invoke('tree:list', dir),
+  treeReveal: (p) => ipcRenderer.invoke('tree:reveal', p),
   respawnAll: () => ipcRenderer.invoke('agents:respawnAll'),
   renameSession: (req) => ipcRenderer.invoke('session:rename', req),
   deleteTranscript: (req) => ipcRenderer.invoke('session:deleteTranscript', req),
