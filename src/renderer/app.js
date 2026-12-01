@@ -208,10 +208,12 @@ function renderTabs() {
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   saveTabs();
   const all = [...S.local, ...S.sessions];
+  if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
+  const fresh = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   $('#tabs').replaceChildren(...S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean).map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (fresh ? ' just' : '') : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: () => openSession(s.sessionId), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
@@ -473,6 +475,24 @@ function buildHead(s) {
     el('span', { class: 'actions' }, ...actions),
     ...(s.local ? [] : statusLine(s)));
 }
+// Motion on a switch. The page is rebuilt on every render, so nothing can transition by itself: the sub-tab marker is a separate
+// element that slides from where it was, and the pane comes in from the side the new tab or sub-tab lies on.
+const SUBTABS = ['terminal', 'transcript', 'stats', 'memory'];
+function moveIn(seg, pane, s) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ease = 'cubic-bezier(.16,1,.3,1)', was = moveIn.was || {};
+  const b = seg?.querySelector('button.active');
+  if (b) {
+    const cs = getComputedStyle(b), ind = el('i', { class: 'seg-ind' }), to = { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' };
+    Object.assign(ind.style, { background: cs.background, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius, top: b.offsetTop + 'px', height: b.offsetHeight + 'px', ...to });
+    seg.classList.add('has-ind'); seg.prepend(ind);
+    if (!calm && was.ind && was.ind.left !== to.left) ind.animate([was.ind, to], { duration: 240, easing: ease });
+    moveIn.ind = to;
+  }
+  const now = { id: s.sessionId, tab: S.tab, ind: moveIn.ind };
+  const dir = was.id && was.id !== now.id ? Math.sign(S.tabs.indexOf(now.id) - S.tabs.indexOf(was.id)) || 1 : was.tab !== now.tab && was.id ? Math.sign(SUBTABS.indexOf(now.tab) - SUBTABS.indexOf(was.tab)) : 0;
+  if (!calm && dir) pane.animate([{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: ease });
+  moveIn.was = now;
+}
 // the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
 const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스페이스' };
 function renderAddr() {
@@ -480,6 +500,7 @@ function renderAddr() {
   if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
   const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '' });
   if (!s.local) api.gitInfo(s.workCwd || s.cwd).then((g) => { if (!g || !branch.isConnected) return; branch.textContent = g.branch + (g.dirty ? '*' : ''); branch.classList.toggle('dirty', g.dirty); });
+  a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
   a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
   a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,
     el('span', { class: 'badge' + (s.live ? ' live' : ''), text: s.live ? `live · ${s.status || s.state || ''}`.replace(/ · $/, '') : (s.kind || 'transcript') }),
@@ -505,6 +526,7 @@ function renderDetail() {
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
   sec.replaceChildren(tabs, pane); // the session head lives in the tool row now (renderAddr)
+  moveIn(tabs.querySelector('.seg'), pane, s);
   renderShellPanel();
   if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
   const group = S.tab === 'terminal' ? groupSessions() : null;

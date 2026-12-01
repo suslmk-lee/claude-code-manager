@@ -914,3 +914,11 @@ html.smoked :is(#view-sessions, #session-detail, .view) { background:transparent
 html.smoked #tree-pane, html.smoked #browser-pane { background:color-mix(in srgb, var(--panel) 46%, transparent); }
 html.smoked #addr { background:rgb(0 0 0 / .28); }
 html.smoked #tabs .tab.tab:not(.active) { color:color-mix(in srgb, var(--fg) 72%, transparent); }
+
+/* ---- motion on a switch (app.js moveIn) ---- */
+.seg { position:relative; } .seg > button { position:relative; z-index:1; } .seg-ind { position:absolute; z-index:0; pointer-events:none; }
+html .seg.has-ind button.active { background:transparent; box-shadow:none; }
+html #tabs .tab.tab.active.just { animation:tab-on .22s var(--ease-out); } html #tabs .tab.tab.active.just::before, html #tabs .tab.tab.active.just::after { animation:tab-curl .22s var(--ease-out); }
+@keyframes tab-on { from { background-color:transparent; } } @keyframes tab-curl { from { opacity:0; } }
+html #addr.swap > * { animation:addr-in .2s var(--ease-out); } @keyframes addr-in { from { opacity:0; transform:translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { html #tabs .tab.tab.active.just, html #tabs .tab.tab.active.just::before, html #tabs .tab.tab.active.just::after, html #addr > * { animation:none; } }
