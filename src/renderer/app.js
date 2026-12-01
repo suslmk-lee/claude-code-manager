@@ -485,7 +485,13 @@ function moveIn(seg, pane, s) {
     const cs = getComputedStyle(b), ind = el('i', { class: 'seg-ind' }), to = { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' };
     Object.assign(ind.style, { background: cs.background, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius, top: b.offsetTop + 'px', height: b.offsetHeight + 'px', ...to });
     seg.classList.add('has-ind'); seg.prepend(ind);
-    if (!calm && was.ind && was.ind.left !== to.left) ind.animate([was.ind, to], { duration: 240, easing: ease });
+    if (!calm && was.ind && was.ind.left !== to.left) {
+      const glide = { duration: 260, easing: 'cubic-bezier(.4,0,.2,1)' }, dim = getComputedStyle(seg.querySelector('button:not(.active)')).color, lit = cs.color; // lit is read now: cs is live and turns dim once the label starts fading in
+      // even pace: an ease-out jumps most of the way in the first frames
+      ind.animate([was.ind, to], glide);
+      b.animate([{ color: dim }, { color: lit }], glide); // the labels trade brightness while the marker travels
+      seg.querySelectorAll('button')[SUBTABS.indexOf(was.tab)]?.animate([{ color: lit }, { color: dim }], glide);
+    }
     moveIn.ind = to;
   }
   const now = { id: s.sessionId, tab: S.tab, ind: moveIn.ind };
