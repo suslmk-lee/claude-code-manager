@@ -876,3 +876,33 @@ html #ccmy .ccmy-bulk { all:unset; align-self:stretch; text-align:center; paddin
 .ccmy-notes { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
 .ccmy-note { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; font-size:13px; } .ccmy-note > span:nth-child(2) { flex:1; overflow-wrap:anywhere; } .ccmy-note .ccmy-tag { flex:none; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ccmy-note-add { display:flex; gap:8px; margin:8px 0 4px; } .ccmy-note-add select { width:130px; flex:none; } .ccmy-note-add input { flex:1; }
+
+/* ---- browser-style chrome: the tab strip on top, under it a tool row whose long pill is the shown session ---- */
+:root { --chrome:color-mix(in srgb, var(--bg) 72%, #000); }
+header { align-items:flex-end; padding:6px 12px 0; min-height:42px; border-bottom:none; background:var(--chrome); }
+header > * { margin-bottom:6px; }
+header > #tabs { margin-bottom:0; gap:0; padding:0 10px; height:34px; align-items:flex-end; }
+header > .tab-arrow { margin-bottom:5px; }
+html #tabs .tab.tab { position:relative; height:34px; padding:0 8px 0 12px; border:none; border-radius:10px 10px 0 0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; overflow:visible; isolation:auto; transition:none; transform:none; color:var(--dim); min-width:110px; max-width:220px; flex:0 1 200px; }
+html #tabs .tab.tab:hover { background:color-mix(in srgb, var(--fg) 6%, transparent); color:var(--fg); }
+html #tabs .tab.tab.active { background:var(--panel); color:var(--fg); } html #tabs .tab.tab.active .label { color:var(--fg); }
+html #tabs .tab.tab::before, html #tabs .tab.tab::after { content:''; display:none; position:absolute; inset:auto; bottom:0; width:10px; height:10px; padding:0; border-radius:0; opacity:1; z-index:0; -webkit-mask:none; mask:none; background:none; transition:none; pointer-events:none; }
+html #tabs .tab.tab.active::before { display:block; left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--panel) 10px); }
+html #tabs .tab.tab.active::after { display:block; right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--panel) 10px); }
+html #tabs .tab.tab:not(.active):not(:hover) + .tab.tab:not(.active):not(:hover)::before { display:block; left:0; top:9px; bottom:9px; width:1px; height:auto; background:var(--line); } /* a hairline between two resting tabs */
+html #tabs .tab.tab.drop-before { box-shadow:-3px 0 0 var(--acc); } html #tabs .tab.tab.drop-after { box-shadow:3px 0 0 var(--acc); }
+html header #btn-new { border-color:transparent; background:transparent; box-shadow:none; border-radius:50%; color:var(--dim); margin-bottom:4px; } html header #btn-new:hover { background:color-mix(in srgb, var(--fg) 9%, transparent); color:var(--fg); }
+#toolbar { display:flex; align-items:center; gap:6px; padding:5px 12px; min-height:42px; background:var(--panel); border-bottom:1px solid var(--line); position:relative; z-index:29; }
+html #toolbar button.icon { padding:6px 8px; border-color:transparent; background:transparent; box-shadow:none; color:var(--dim); } html #toolbar button.icon svg { width:15px; height:15px; } html #toolbar button.sq { width:30px; height:30px; padding:0; }
+html #toolbar button.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); } html #toolbar button.icon.active { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
+#addr-wrap { flex:1; min-width:0; position:relative; }
+html #addr { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 12px 0 14px; border-radius:15px; background:var(--bg); border:1px solid transparent; font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap; overflow:hidden; }
+html #addr:hover:not(:disabled) { border-color:var(--line2); } html #addr.open { border-color:var(--acc); } html #addr:focus-visible { outline:2px solid var(--acc); outline-offset:1px; } html #addr:disabled { cursor:default; }
+#addr .ap { min-width:60px; overflow:hidden; text-overflow:ellipsis; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab { font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab.dirty { color:var(--warn); } #addr .ab:empty { display:none; }
+#addr .badge { flex:none; } #addr .ar { margin-left:auto; display:flex; gap:12px; flex:none; font:11.5px ui-monospace, Menlo, Consolas, monospace; } #addr .ar .warn { color:var(--warn); } #addr .ar .auto { color:var(--warn); } #addr .ac { flex:none; font-size:11px; }
+@media (max-width:1150px) { #addr .ar { display:none; } }
+#addr-acts { display:flex; gap:6px; } #addr-acts:empty { display:none; } #addr-acts button { padding:5px 11px; font-size:12px; white-space:nowrap; }
+#addr-pop { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:40; background:var(--panel); border:1px solid var(--line2); border-radius:12px; box-shadow:0 16px 40px rgba(0,0,0,.55); overflow:hidden; animation:addr-drop .16s var(--ease-out); } #addr-pop .detail-head { border-bottom:none; padding:12px 16px; }
+@keyframes addr-drop { from { opacity:0; transform:translateY(-6px); } }
+html.mac #toolbar { -webkit-app-region:no-drag; }
+header > .dev-pill { margin-bottom:12px; }

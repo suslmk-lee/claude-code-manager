@@ -54,9 +54,10 @@ function setView(v) {
   if (v === 'stats') loadStats();
   if (v === 'workspace' && typeof loadWorkspace === 'function') loadWorkspace();
   if (v === 'sessions') fitCurrent();
+  if (typeof renderAddr === 'function') renderAddr();
 }
 $('#btn-memory').onclick = () => setView(S.view === 'memory' ? 'sessions' : 'memory');
-if (api.dev) { document.title += ' DEV'; $('#sessions-menu').after(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
+if (api.dev) { document.title += ' DEV'; $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
 $('#btn-workspace').onclick = () => setView(S.view === 'workspace' ? 'sessions' : 'workspace');
 // every full-screen view (워크스페이스 · 통계 · 메모리) carries a way back: this button, Esc, or any session tab
 const viewCloseBtn = () => el('button', { class: 'view-close', text: '× 세션으로', 'data-tip': '세션 화면으로 돌아가기 (Esc)', onclick: () => setView('sessions') });
@@ -94,8 +95,7 @@ async function loadSessions() {
   if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id)); if (S.group.length < 2) S.group = null; }
   renderSessionList();
   renderTabs();
-  const head = $('#detail-head'), s = cur();
-  if (head && s) head.replaceWith(buildHead(s)); // live refresh touches the header only, so the terminal keeps focus
+  const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
   // worker came up after the tab switched): attach. Never auto-resume a stopped session, never undo the user's detach.
@@ -366,8 +366,7 @@ function activatePane(id, refocus = true) { // refocus false: the click already 
   S.sel = id; S.unseen.delete(id);
   renderTabs(); renderSessionList();
   for (const c of document.querySelectorAll('.split-col')) c.classList.toggle('on', c.dataset.id === id);
-  const head = $('#detail-head'), s = cur();
-  if (head && s) head.replaceWith(buildHead(s));
+  const s = cur(); renderAddr();
   renderShellPanel(); if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
   $('#session-detail .shell-toggle')?.replaceWith(shellToggleBtn());
   if (refocus) t?.term.focus();
@@ -474,18 +473,38 @@ function buildHead(s) {
     el('span', { class: 'actions' }, ...actions),
     ...(s.local ? [] : statusLine(s)));
 }
+// the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
+const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스페이스' };
+function renderAddr() {
+  const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
+  if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
+  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '' });
+  if (!s.local) api.gitInfo(s.workCwd || s.cwd).then((g) => { if (!g || !branch.isConnected) return; branch.textContent = g.branch + (g.dirty ? '*' : ''); branch.classList.toggle('dirty', g.dirty); });
+  a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
+  a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,
+    el('span', { class: 'badge' + (s.live ? ' live' : ''), text: s.live ? `live · ${s.status || s.state || ''}`.replace(/ · $/, '') : (s.kind || 'transcript') }),
+    el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
+    el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
+  $('#addr-acts').replaceChildren(...[
+    !s.local || s.chatNew ? el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => { toggleBrowser(s); renderDetail(); } }) : null,
+    s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
+  pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s));
+}
+$('#addr').onclick = () => { S.addrOpen = !S.addrOpen; renderAddr(); };
+document.addEventListener('mousedown', (e) => { if (S.addrOpen && !$('#addr-wrap').contains(e.target)) { S.addrOpen = false; renderAddr(); } }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.addrOpen) { S.addrOpen = false; renderAddr(); } });
 function renderDetail() {
   if (typeof treeSync === 'function') treeSync();
+  renderAddr();
   const s = cur();
   const sec = $('#session-detail');
   if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
-  const head = buildHead(s);
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
   const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...[['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']].map(([k, label]) =>
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
-  sec.replaceChildren(el('div', { class: 'head-wrap' }, el('div', { class: 'head-strip' }, el('i')), head), tabs, pane); // head is an overlay: hidden until the strip is hovered, so the pane never reflows
+  sec.replaceChildren(tabs, pane); // the session head lives in the tool row now (renderAddr)
   renderShellPanel();
   if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
   const group = S.tab === 'terminal' ? groupSessions() : null;
