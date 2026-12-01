@@ -883,9 +883,9 @@ header { align-items:flex-end; padding:6px 12px 0; min-height:42px; border-botto
 header > * { margin-bottom:6px; }
 header > #tabs { margin-bottom:0; gap:0; padding:0 10px; height:34px; align-items:flex-end; }
 header > .tab-arrow { margin-bottom:5px; }
-html #tabs .tab.tab { position:relative; height:34px; padding:0 8px 0 12px; border:none; border-radius:10px 10px 0 0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; overflow:visible; isolation:auto; transition:none; transform:none; color:var(--dim); min-width:110px; max-width:220px; flex:0 1 200px; }
+html #tabs .tab.tab { position:relative; height:34px; padding:0 8px 0 12px; border:none; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; overflow:visible; isolation:auto; transition:none; transform:none; color:var(--dim); min-width:110px; max-width:220px; flex:0 1 200px; }
 html #tabs .tab.tab:hover { background:color-mix(in srgb, var(--fg) 6%, transparent); color:var(--fg); }
-html #tabs .tab.tab.active { background:var(--bar); color:var(--fg); } html #tabs .tab.tab.active .label { color:var(--fg); }
+html #tabs .tab.tab.active { background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); color:var(--fg); } html #tabs .tab.tab.active .label { color:var(--fg); }
 html #tabs .tab.tab::before, html #tabs .tab.tab::after { content:''; display:none; position:absolute; inset:auto; bottom:0; width:10px; height:10px; padding:0; border-radius:0; opacity:1; z-index:0; -webkit-mask:none; mask:none; background:none; transition:none; pointer-events:none; }
 html #tabs .tab.tab.active::before { display:block; left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
 html #tabs .tab.tab.active::after { display:block; right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
@@ -922,3 +922,15 @@ html #tabs .tab.tab.active.just { animation:tab-on .22s var(--ease-out); } html 
 @keyframes tab-on { from { background-color:transparent; } } @keyframes tab-curl { from { opacity:0; } }
 html #addr.swap > * { animation:addr-in .2s var(--ease-out); } @keyframes addr-in { from { opacity:0; transform:translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { html #tabs .tab.tab.active.just, html #tabs .tab.tab.active.just::before, html #tabs .tab.tab.active.just::after, html #addr > * { animation:none; } }
+
+/* ---- the card style still shapes the chosen tab: each one lends its own edge, tint and corner to the browser-tab shape.
+   The tab always ends in the tool row's colour (--bar) at the bottom, so the two stay one piece. ---- */
+html[data-surface="glass"] { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--fg) 11%, var(--bar)), var(--bar) 75%); --tab-edge:inset 0 1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07); }
+html[data-surface="mono"] { --tab-r:7px; --tab-edge:inset 0 1px 0 var(--line2), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+html[data-surface="tonal"] { --tab-r:16px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 26%, var(--bar)), var(--bar) 90%); }
+html[data-surface="neo"] { --tab-edge:-3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent), 3px -3px 7px rgba(0,0,0,.5); }
+html[data-surface="paper"] { --tab-r:8px; --tab-edge:inset 0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 -3px 8px rgba(0,0,0,.35); }
+html[data-surface="glow"] { --tab-r:7px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 14%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 var(--acc), inset 1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), inset -1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), 0 -5px 14px -5px var(--acc); }
+html[data-surface="aurora"] { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 color-mix(in srgb, var(--acc) 50%, transparent), inset 1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent), inset -1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent); }
+html[data-surface="brutal"] { --tab-r:0px; --tab-edge:inset 0 2px 0 var(--fg), inset 2px 0 0 var(--fg), inset -2px 0 0 var(--fg); }
+html[data-surface="brutal"] #tabs .tab.tab.active::before, html[data-surface="brutal"] #tabs .tab.tab.active::after { display:none; } html[data-surface="brutal"] #tabs .tab.tab.active .label { font-weight:700; }

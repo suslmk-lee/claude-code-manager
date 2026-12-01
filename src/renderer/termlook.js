@@ -127,6 +127,7 @@ function applyLook() {
   const o = xtermOptions();
   applyAppTheme();
   document.documentElement.dataset.surface = SURFACES.some((x) => x.id === LOOK.surface) ? LOOK.surface : 'glass';
+  for (const seg of document.querySelectorAll('.seg.has-ind')) { seg.classList.remove('has-ind'); seg.querySelector('.seg-ind')?.remove(); } // the sliding marker copied the old style: the button shows its own until the next render
   const tbg = termBase(currentTheme()).bg;
   document.documentElement.style.setProperty('--term-bg', appTheme().smoked ? withAlpha(tbg, 0.42) : alphaOn() ? withAlpha(tbg, LOOK.alpha) : tbg); // smoked: the colour clouds show through the terminal
   document.documentElement.classList.toggle('translucent', alphaOn()); // page chrome stays opaque, the terminal areas go see-through
