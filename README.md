@@ -179,6 +179,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Replies that are not questions are not uploaded. An alert syncs first, so the phone reads the fresh question.
   Besides the 15 s tick, a held request (`POST /ccm/wait`, up to 25 s) wakes the app as soon as the phone sends an
   instruction or opens a session, so those land in 1–2 s; a server without that route (404) is retried every 10 min.
+  Menus (permission prompts, single-choice questions) are answered with keys, not text: Claude Code's permission menu
+  defaults to "1. Yes", digits pick without Enter and Esc rejects, so typing text there would approve. A blocked
+  session's pending tool call (the last tool_use with no result) goes up as `menu`; the phone sends `kind: key`
+  (`1@<tool id>` / `esc@<tool id>`), pressed only while that same menu is up; approving a call that hits the forbidden
+  list, "always allow" and plan approval stay on the Mac. Text sent to a session with a menu up is refused.
   Server side: quantum-mate `server/internal/api/ccm.go`.
 - **사내 앱 사용 기록** — the packaged app posts `{ app: "claude-code-manager", version, minutes }` to the QuantumMate
   server (`{endpoint}/apps/usage`, bearer token from `~/Library/Application Support/ai.quantumcns.quantummate/collect.json`,

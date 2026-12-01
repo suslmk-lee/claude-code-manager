@@ -223,6 +223,20 @@ async function sendToSession({ short, cwd, text, profile }) {
   return { ok: true, ptyId: id };
 }
 ipcMain.handle('pty:sendToSession', (_e, req) => sendToSession(req));
+// 폰 메뉴 답하기 (remote.js runKey, 12/2) :: 백그라운드 세션의 권한 · 질문 메뉴에 키 하나 (숫자 · Esc). 붙여넣기 · Enter 없이
+// 메뉴가 떠 있으면 프롬프트 기호가 안 보일 수 있어 새 attach 는 화면이 0.6초 조용해지면 (최대 10초)
+async function sendKeyToSession({ short, cwd, raw, profile }) {
+  if (!/^[0-9a-f]{8}$/.test(short) || !/^(\x1b|[1-9])$/.test(raw)) throw new Error('bad key');
+  let id = attachPtys.get(short);
+  if (!id || !ptys.has(id)) {
+    id = openPty(['attach', short], cwd, 140, 40, false, profile);
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000) { const m = ptyLast.get(id); if (!m) throw new Error('attach exited'); if (Date.now() - t0 > 1500 && Date.now() - m.at > 600) break; await sleep(150); }
+  }
+  const p = ptys.get(id); if (!p) throw new Error('attach not available');
+  p.write(raw);
+  return { ok: true };
+}
 // ---- CCMy agent (src/ccmy.js): session facts come from the window, which already holds the polled list and the tabs ----
 const ccmyDeps = {
   sessions: () => win.webContents.executeJavaScript('ccmySnapshot()'),
@@ -262,6 +276,8 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   tail: (id) => data.tailTurns(id), // 질문으로 끝난 답 → 폰 답 버튼 (remote.js lastAsk)
   wait: true, // 깨우기 :: 폰이 지시 · 세션 상세를 열면 서버가 바로 알려 줌 (remote.js waitLoop)
+  sendKey: sendKeyToSession, // 메뉴 답하기 :: 백그라운드 세션에 키 (remote.js runKey)
+  tabKey: (sessionId, raw) => win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`), // 터미널 탭에 키
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
   tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
