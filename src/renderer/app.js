@@ -496,7 +496,9 @@ function moveIn(seg, pane, s) {
   }
   const now = { id: s.sessionId, tab: S.tab, ind: moveIn.ind };
   const dir = was.id && was.id !== now.id ? Math.sign(S.tabs.indexOf(now.id) - S.tabs.indexOf(was.id)) || 1 : was.tab !== now.tab && was.id ? Math.sign(SUBTABS.indexOf(now.tab) - SUBTABS.indexOf(was.tab)) : 0;
-  if (!calm && dir) pane.animate([{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: ease });
+  // the terminal only slides: fading it from nothing shows whatever is behind it for a moment (the desktop, with a see-through window), which reads as a flash
+  const term = pane.classList.contains('term');
+  if (!calm && dir) pane.animate([{ ...(term ? {} : { opacity: 0 }), transform: `translateX(${dir * (term ? 10 : 16)}px)` }, { ...(term ? {} : { opacity: 1 }), transform: 'none' }], { duration: term ? 180 : 220, easing: ease });
   moveIn.was = now;
 }
 // the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
