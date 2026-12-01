@@ -13,6 +13,8 @@ const lab = require('./lab');
 // CCM_DEV=0 lifts that for test scripts that exercise those features.
 const DEV = !app.isPackaged && process.env.CCM_DEV !== '0';
 process.env.CCM_DEV = DEV ? '1' : '0'; // read by the preload
+// `electron .` takes its name from package.json, so it would share the installed app's profile (settings, open tabs, caches)
+if (DEV && app.getName() !== 'Electron') app.setPath('userData', path.join(app.getPath('appData'), 'Claude Code Manager DEV'));
 if (DEV && !process.env.CCMY_HOME) process.env.CCMY_HOME = path.join(app.getPath('userData'), 'ccmy');
 const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on

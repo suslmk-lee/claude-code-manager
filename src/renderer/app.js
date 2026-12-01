@@ -102,7 +102,7 @@ async function loadSessions() {
   const st = s && S.terms.get(s.sessionId);
   if (st && S.view === 'sessions' && S.tab === 'terminal' && !st.ptyId && !st.detached && !st.btn.disabled && attachArgs(s)?.[0] === 'attach') attach(s);
   // render when the selection changed (a hand-off) or nothing is shown for it yet (first load with a remembered selection)
-  if (S.sel !== selBefore || (s && !head)) renderDetail();
+  if (S.sel !== selBefore || (s && !$('#session-detail .tabs'))) renderDetail();
   else if (typeof refreshTerminalActivity === 'function') refreshTerminalActivity();
 }
 // `/background` (or ←) in another terminal ends that interactive session and continues it under a new daemon id
