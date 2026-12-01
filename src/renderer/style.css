@@ -965,3 +965,14 @@ html dialog.palette input { all:unset; box-sizing:border-box; display:block; wid
 .pal-kind { flex:none; min-width:74px; font-size:11px; color:var(--dim); } .pal-label { overflow:hidden; text-overflow:ellipsis; } .pal-hint { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--dim); font-size:11.5px; }
 .pal-row kbd { margin-left:auto; flex:none; font:11px ui-monospace, Menlo, monospace; color:var(--dim); } .pal-hint + kbd { margin-left:0; }
 .pal-none { padding:16px; color:var(--dim); text-align:center; }
+
+.pal-foot { padding:7px 16px; border-top:1px solid var(--line); font-size:11px; color:var(--dim); }
+/* ---- 엿보기 ---- */
+dialog.peek { width:min(1000px, 82vw); height:80vh; max-height:80vh; padding:0; overflow:hidden; border-radius:16px; } dialog.peek[open] { display:flex; flex-direction:column; animation:peek-in .2s var(--ease-out); }
+@keyframes peek-in { from { opacity:0; transform:translateY(10px) scale(.985); } } @media (prefers-reduced-motion: reduce) { dialog.peek[open] { animation:none; } }
+.peek-head { flex:none; display:flex; align-items:center; gap:10px; padding:11px 12px 11px 18px; border-bottom:1px solid var(--line); } .peek-head b { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.peek-path { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font:11.5px ui-monospace, Menlo, Consolas, monospace; } .peek-head button { flex:none; padding:4px 11px; font-size:12px; } .peek-head button.x { padding:4px 9px; font-size:15px; line-height:1; }
+.peek-body { flex:1; min-height:0; overflow:auto; padding:16px 20px; } .peek-body .empty { padding:40px 0; text-align:center; color:var(--dim); }
+.peek-foot { flex:none; } .peek-foot:not(:empty) { padding:10px 16px 14px; border-top:1px solid var(--line); background:color-mix(in srgb, var(--warn) 6%, transparent); }
+.peek-q { display:block; margin-bottom:8px; font-size:12.5px; color:color-mix(in srgb, var(--warn) 75%, var(--fg)); } .peek-reply { display:flex; align-items:center; gap:8px; } .peek-reply input { flex:1; min-width:0; }
+dialog.peek:focus, dialog.peek:focus-visible { outline:none; }
