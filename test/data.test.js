@@ -180,6 +180,7 @@ test('tailTurns :: 파일 끝만 · 긴 답도 자르지 않음 (끝 질문), �
     line({ type: 'assistant', message: { content: [{ type: 'text', text: long }] } }));
   const t = await data.tailTurns(sid);
   assert.deepEqual(t.map((x) => x.role), ['user', 'assistant', 'tool', 'result', 'assistant']);
+  assert.equal(t[2].name, 'Bash'); // 도구 호출 :: 이름 · 요약 (메뉴 답하기, remote.js menuOf)
   assert.ok(t.at(-1).text.endsWith('머지할까요?')); // transcript() 는 8,000자에서 자른다
   assert.equal(await data.tailTurns(sid), t); // 그대로면 캐시
   fs.appendFileSync(f, line({ type: 'user', message: { role: 'user', content: '응' } }));
