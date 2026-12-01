@@ -573,11 +573,12 @@ async function tailTurns(sessionId, bytes = 256 * 1024) {
     if (d.type === 'user' && !d.isMeta) {
       const text = blockText(content).trim();
       if (text) turns.push({ role: 'user', text });
-      if (blocks.some((b) => b.type === 'tool_result')) turns.push({ role: 'result', text: '' });
+      for (const b of blocks) if (b.type === 'tool_result') turns.push({ role: 'result', id: b.tool_use_id, text: '' });
     } else if (d.type === 'assistant') {
       const text = blockText(blocks).trim();
       if (text) turns.push({ role: 'assistant', text });
-      if (blocks.some((b) => b.type === 'tool_use')) turns.push({ role: 'tool', text: '' });
+      // 도구 호출 :: 폰 메뉴 답하기 (remote.js menuOf) 가 결과 없는 호출을 지금 떠 있는 권한 · 질문 메뉴로 본다. 질문 (AskUserQuestion) 은 보기까지
+      for (const b of blocks) if (b.type === 'tool_use') turns.push({ role: 'tool', id: b.id, name: b.name, text: clip(toolSummary(b.input), 400), ...(b.name === 'AskUserQuestion' ? { input: b.input } : {}) });
     }
   }
   TAIL_CACHE.set(sessionId, { file, size: st.size, mtime: st.mtimeMs, bytes, turns });

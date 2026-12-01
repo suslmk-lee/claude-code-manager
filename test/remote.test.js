@@ -271,3 +271,84 @@ test('remote: 깨우기는 main 이 켤 때만 (wait: true)', async (t) => {
   assert.ok(calls.length >= 1 && calls.every((u) => !u.endsWith('/ccm/wait')));
   remote.setEnabled(false);
 });
+
+test('remote: menuOf :: 결과 없는 첫 도구 호출이 떠 있는 메뉴 (권한 · 질문 · 그 밖), 답했거나 사람이 말했으면 없음', () => {
+  const tool = (id, name, text, input) => ({ role: 'tool', id, name, text, ...(input ? { input } : {}) });
+  assert.deepEqual(remote.menuOf([{ role: 'user', text: '해줘' }, { role: 'assistant', text: '실행합니다' }, tool('t1', 'Bash', 'touch a.txt')]),
+    { kind: 'permission', id: 't1', tool: 'Bash', summary: 'touch a.txt' });
+  assert.equal(remote.menuOf([tool('t1', 'Bash', 'ls'), { role: 'result', id: 't1' }]), null); // 이미 답함
+  assert.equal(remote.menuOf([tool('t1', 'Bash', 'ls'), { role: 'user', text: '그만' }]), null); // 사람이 말함
+  assert.equal(remote.menuOf([tool('t1', 'Bash', 'ls'), { role: 'user', text: '<system-reminder>x</system-reminder>' }]).id, 't1'); // 하네스 알림은 건너뜀
+  assert.equal(remote.menuOf([tool('t1', 'Read', 'a'), { role: 'result', id: 't1' }, tool('t2', 'Bash', 'b'), tool('t3', 'Bash', 'c')]).id, 't2'); // 같은 차례의 앞선 것부터
+  const ask = remote.menuOf([tool('q1', 'AskUserQuestion', '어느 쪽?', { questions: [{ question: '어느 쪽?', options: [{ label: 'A안' }, { label: 'B안' }] }] })]);
+  assert.deepEqual(ask, { kind: 'ask', id: 'q1', question: '어느 쪽?', options: ['A안', 'B안'] });
+  assert.deepEqual(remote.menuOf([tool('q2', 'AskUserQuestion', 'x', { questions: [{ question: 'x', multiSelect: true, options: [{ label: 'a' }] }] })]).options, []); // 여러 개 고르기는 Mac 에서
+  assert.equal(remote.menuOf([tool('p1', 'ExitPlanMode', '계획')]).kind, 'other');
+  assert.match(remote.menuOf([tool('t9', 'Bash', 'curl -H "token: sk-abcdefghijklmnopqrstuv"')]).summary, /••••/);
+  assert.equal(remote.menuOf([]), null);
+  assert.equal(remote.menuOf(null), null);
+});
+
+test('remote: 메뉴 답하기 :: 메뉴를 올리고, 같은 메뉴일 때만 키를 누름, 허용은 금지 목록 아닐 때만, 메뉴가 떠 있으면 글은 거절', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  let commands = [];
+  remote.setFetcher(async (url, opt) => {
+    calls.push(JSON.parse(opt.body));
+    const c = commands; commands = [];
+    return { ok: true, status: 200, json: async () => ({ commands: url.endsWith('/ccm/sync') ? c : [] }) };
+  });
+  const turns = {
+    'S-A': [{ role: 'assistant', text: '' }, { role: 'tool', id: 'toolu_A', name: 'Bash', text: 'touch a.txt' }],
+    'S-B': [{ role: 'tool', id: 'toolu_B', name: 'Bash', text: 'rm -rf build' }],
+    'S-C': [{ role: 'tool', id: 'toolu_C', name: 'AskUserQuestion', text: 'q', input: { questions: [{ question: '어느 쪽?', options: [{ label: 'A안' }, { label: 'B안' }] }] } }],
+    'S-D': [{ role: 'assistant', text: '어떻게 할까요?' }], // 백그라운드가 글로 물음 (메뉴 아님)
+  };
+  const sessions = [
+    { id: 'aaaa1111', sessionId: 'S-A', name: 'A', state: 'blocked', canSend: true, live: true, cwd: '/x/a' },
+    { id: 'bbbb2222', sessionId: 'S-B', name: 'B', state: 'blocked', canSend: true, live: true, cwd: '/x/b' },
+    { id: 'cccc3333', sessionId: 'S-C', name: 'C', state: 'blocked', canSend: false, tab: 'tab', live: true },
+    { id: 'dddd4444', sessionId: 'S-D', name: 'D', state: 'blocked', needs: '어떻게 할까요?', canSend: true, live: true, cwd: '/x/d' },
+    { id: 'eeee5555', sessionId: 'S-A', name: 'E', state: 'blocked', canSend: false, tab: 'chat', live: true },
+  ];
+  const keys = [], tabKeys = [], sent = [];
+  remote.setEnabled(true, {
+    snapshot: async () => sessions, tail: async (id) => turns[id] || [],
+    send: async (r) => sent.push(r.text), tabSend: async () => {},
+    sendKey: async (r) => keys.push([r.short, r.raw]), tabKey: async (id, raw) => tabKeys.push([id, raw]),
+  });
+  await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+  const up = calls[0].sessions;
+  assert.deepEqual(up[0].menu, { kind: 'permission', id: 'toolu_A', tool: 'Bash', summary: 'touch a.txt' });
+  assert.deepEqual(up[2].menu.options, ['A안', 'B안']);
+  assert.equal(up[3].menu, null); // 글로 물은 것
+  assert.equal(up[4].menu, null); // 대화 탭은 키로 못 답함
+
+  commands = [
+    { id: 1, kind: 'key', session: 'aaaa1111', body: '1@toolu_A' }, // 허용
+    { id: 2, kind: 'key', session: 'aaaa1111', body: '1@toolu_OLD' }, // 그 사이 바뀜
+    { id: 3, kind: 'key', session: 'bbbb2222', body: '1@toolu_B' }, // rm -rf 허용 :: 막음
+    { id: 4, kind: 'key', session: 'bbbb2222', body: 'esc@toolu_B' }, // 거절은 됨
+    { id: 5, kind: 'key', session: 'cccc3333', body: '2@toolu_C' }, // 질문 2번 (터미널 탭)
+    { id: 6, kind: 'key', session: 'cccc3333', body: '5@toolu_C' }, // 없는 보기
+    { id: 7, kind: 'key', session: 'aaaa1111', body: '2@toolu_A' }, // 항상 허용은 폰에서 안 함
+    { id: 8, kind: 'send', session: 'aaaa1111', body: '아니오' }, // 메뉴가 떠 있으면 글 거절
+    { id: 9, kind: 'send', session: 'dddd4444', body: 'A안으로' }, // 글로 물은 것은 보냄
+    { id: 10, kind: 'key', session: 'eeee5555', body: 'esc@toolu_A' }, // 대화 탭
+  ];
+  await remote.tick();
+  await remote.tick();
+  const done = calls.at(-1).done;
+  assert.deepEqual(done.map((d) => [d.id, d.ok]), [[1, true], [2, false], [3, false], [4, true], [5, true], [6, false], [7, false], [8, false], [9, true], [10, false]]);
+  assert.match(done[1].note, /바뀌었거나/);
+  assert.match(done[2].note, /폰에서 허용할 수 없습니다/);
+  assert.match(done[7].note, /Enter 가 기본 선택/);
+  assert.deepEqual(keys, [['aaaa1111', '1'], ['bbbb2222', '\x1b']]);
+  assert.deepEqual(tabKeys, [['S-C', '2']]);
+  assert.deepEqual(sent, ['A안으로']);
+  remote.setEnabled(false);
+});
