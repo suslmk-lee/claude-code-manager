@@ -570,7 +570,11 @@ const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || 
 const ccmyWaiting = () => S.sessions.filter(needsInput).sort((a, b) => (a.lastActivity || 0) - (b.lastActivity || 0));
 function ccmyNextWaiting() { // each press: the longest-waiting session that is not the one on screen
   const w = ccmyWaiting().filter((s) => s.live), next = w.find((s) => s.sessionId !== S.sel) || w[0];
-  if (!next) return ccmyPeek('입력을 기다리는 실행 중인 세션이 없습니다', 3000);
+  if (!next) { // nothing waits: on to what finished unseen
+    const d = S.sessions.find((s) => fresh(s) && s.sessionId !== S.sel);
+    if (!d) return ccmyPeek('입력을 기다리거나 확인할 세션이 없습니다', 3000);
+    S.tab = 'terminal'; openSession(d.sessionId); return ccmyRender();
+  }
   S.tab = 'terminal'; openSession(next.sessionId); ccmyRender();
 }
 const ccmyAgo = (at) => { const m = Math.floor((Date.now() - at) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`; };

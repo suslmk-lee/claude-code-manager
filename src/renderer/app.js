@@ -139,11 +139,14 @@ let prevNeeds = null; // null until the first load, so sessions already waiting 
 // 작업 완료 알림 (모양 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
 // on screen in the focused window stay quiet; needs-input has its own notification above.
 const workingSince = new Map(); // sessionId → when it was first seen working
+// finished while the user was looking elsewhere, and not opened since: the green dot and the 완료 pill (a resting session is grey)
+const freshDone = new Set();
+const fresh = (s) => (freshDone.has(s.sessionId) && !needsInput(s) ? ' fresh' : '');
 let doneBooted = false;
 function trackDone() {
   for (const s of S.sessions) {
     const a = activity(s), id = s.sessionId;
-    if (a === 'working') { if (!workingSince.has(id)) workingSince.set(id, Date.now()); continue; }
+    if (a === 'working') { freshDone.delete(id); if (!workingSince.has(id)) workingSince.set(id, Date.now()); continue; }
     const since = workingSince.get(id);
     workingSince.delete(id);
     if (!since || !doneBooted) continue;
@@ -155,6 +158,7 @@ function trackDone() {
     if (typeof ccmyAutoOn === 'function' && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
     if (Date.now() - since < 10000) continue;
     if (document.hasFocus() && S.view === 'sessions' && (id === S.sel || (groupShown() && S.group.includes(id)))) continue;
+    freshDone.add(id);
     if (typeof ccmyDone === 'function') ccmyDone(s); // the CCMy card stays even with the OS notification switched off
     if (typeof LOOK !== 'undefined' && LOOK.doneNotify === 'off') continue;
     try {
@@ -169,11 +173,16 @@ function trackNeedsInput() {
   const now = new Set(S.sessions.filter(needsInput).map((s) => s.sessionId));
   if (prevNeeds) for (const id of now) if (!prevNeeds.has(id)) notifyNeedsInput(S.sessions.find((s) => s.sessionId === id));
   for (const id of [...S.unseen]) if (!now.has(id)) S.unseen.delete(id);
+  for (const id of [...freshDone]) if (!S.sessions.some((s) => s.sessionId === id)) freshDone.delete(id);
   prevNeeds = now;
   api.setBadge(now.size);
-  const btn = $('#btn-sessions');
-  btn.replaceChildren('세션 ▾', now.size ? el('span', { class: 'pill', text: String(now.size) }) : '');
+  renderSessBtn(now.size);
   if (typeof ccmyRender === 'function') { ccmyRender(); ccmyTick(); }
+}
+// the count beside 세션 ▾: yellow = waiting for an answer, green = finished and not looked at yet
+function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
+  const done = S.sessions.filter((s) => fresh(s)).length;
+  $('#btn-sessions').replaceChildren('세션 ▾', needs ? el('span', { class: 'pill', text: String(needs), 'data-tip': `입력을 기다리는 세션 ${needs}개` }) : '', done ? el('span', { class: 'pill ok', text: String(done), 'data-tip': `끝났고 아직 안 본 세션 ${done}개` }) : '');
 }
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);
@@ -209,11 +218,11 @@ function renderTabs() {
   saveTabs();
   const all = [...S.local, ...S.sessions];
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
-  const fresh = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
+  const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   $('#tabs').replaceChildren(...S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean).map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (fresh ? ' just' : '') : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: () => openSession(s.sessionId), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
@@ -222,11 +231,11 @@ function renderTabs() {
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
       ondrop: (e) => { e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
-      el('span', { class: `glyph ${st} ${s.live || s.local ? 'live' : 'off'}` }),
+      el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       S.group?.includes(s.sessionId) ? el('span', { class: 'side', text: '①②③④'[S.group.indexOf(s.sessionId)], 'data-tip': `나란히 보기의 ${S.group.indexOf(s.sessionId) + 1}번 창` }) : null,
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       profileBadge(s),
-      S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : null,
+      S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
   }));
@@ -260,7 +269,7 @@ function openSession(id) {
   if (!S.tabs.includes(id)) S.tabs.push(id);
   S.picker = false;
   S.sel = id;
-  S.unseen.delete(id);
+  S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
   closeFlyout();
   if (S.view !== 'sessions') setView('sessions');
   renderSessionList(); renderTabs(); renderDetail();
@@ -340,7 +349,7 @@ function pickerPane(taken) {
   const all = [...S.local, ...S.sessions].filter((x) => !taken.includes(x.sessionId) && !x.starting);
   const list = el('div', { class: 'pick-list' });
   const row = (x) => el('div', { class: 'pick-row', onclick: () => pickSplit(x.sessionId) },
-    el('span', { class: `glyph ${activity(x)} ${x.live || x.local ? 'live' : 'off'}` }), el('span', { class: 'name', text: x.name }), el('span', { class: 'path', text: shortPath(x.cwd) }));
+    el('span', { class: `glyph ${activity(x)}${fresh(x)} ${x.live || x.local ? 'live' : 'off'}` }), el('span', { class: 'name', text: x.name }), el('span', { class: 'path', text: shortPath(x.cwd) }));
   const draw = (q = '') => {
     const hit = all.filter((x) => !q || `${x.name} ${x.cwd}`.toLowerCase().includes(q.toLowerCase()));
     const open = S.tabs.map((id) => hit.find((x) => x.sessionId === id)).filter(Boolean), rest = hit.filter((x) => !S.tabs.includes(x.sessionId)).slice(0, 60);
@@ -365,7 +374,7 @@ function toggleLayout() { S.layout = S.layout === 'cols' ? 'tile' : 'cols'; save
 function activatePane(id, refocus = true) { // refocus false: the click already put focus where the user wants it (terminal or its shell)
   const t = S.terms.get(id);
   if (id === S.sel || !S.group?.includes(id)) { if (refocus) t?.term.focus(); return; }
-  S.sel = id; S.unseen.delete(id);
+  S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
   renderTabs(); renderSessionList();
   for (const c of document.querySelectorAll('.split-col')) c.classList.toggle('on', c.dataset.id === id);
   const s = cur(); renderAddr();
@@ -405,7 +414,7 @@ function sessionRow(s) {
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: () => openSession(s.sessionId), oncontextmenu: (e) => showCtx(e, s) },
-    el('span', { class: 'name' }, el('span', { class: `glyph ${st} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s)),
+    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     el('span', { class: 'detail', text: detail }),
     el('span', { class: 'links', text: linksLabel(s.job) }),
     el('span', { class: 'age', text: fmtAgo(s.lastActivity) }));

@@ -949,3 +949,10 @@ html[data-surface="glow"] #addr { background:color-mix(in srgb, var(--acc) 3%, v
 html[data-surface="aurora"] #addr { background:color-mix(in srgb, var(--fg) 5%, transparent); border-color:color-mix(in srgb, var(--fg) 9%, transparent); } html[data-surface="aurora"] #toolbar button.icon.active { background:color-mix(in srgb, var(--acc) 22%, transparent); border-color:color-mix(in srgb, var(--acc) 45%, transparent); color:var(--fg); }
 html[data-surface="brutal"] #addr { background:var(--bg); border:2px solid var(--fg); border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon { border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon.active { background:var(--fg); color:var(--bg); }
 html.smoked[data-surface] #addr { background-color:rgb(0 0 0 / .28); }
+
+/* ---- session states: yellow = answer needed, green = finished and not looked at yet, grey = resting ---- */
+.glyph.idle, .glyph.done { color:color-mix(in srgb, var(--dim) 70%, var(--bg)); } .glyph.idle.live { box-shadow:none; }
+.glyph.fresh, .glyph.idle.fresh, .glyph.done.fresh { color:var(--ok); } .glyph.fresh.live { box-shadow:0 0 0 2.5px color-mix(in srgb, currentColor 26%, transparent); }
+.pill.ok { background:var(--ok); }
+html #tabs .tab.tab.hot:not(.active) { color:var(--fg); font-weight:600; }
+#tabs .tab .pill { flex:none; }

@@ -370,7 +370,7 @@ const NEEDS_GLOBAL = 'Ctrl+Alt+]'; // J clashed with other apps (⌘⌥J is the 
 const SHORTCUTS = [
   ['세션 · 탭', '새 세션…', ACC.new, 'new'],
   ['세션 · 탭', '세션 목록 · 대화 검색', ACC.search, 'search'],
-  ['세션 · 탭', `가장 오래 기다린 세션으로 (다른 앱에서는 ${isMac ? '⌃⌥]' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
+  ['세션 · 탭', `가장 오래 기다린 세션으로 · 없으면 안 본 완료 세션 (다른 앱에서는 ${isMac ? '⌃⌥]' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['세션 · 탭', `${n}번째 탭`, `CmdOrCtrl+${n}`, 'tab', n]),
   ['세션 · 탭', '마지막 탭', 'CmdOrCtrl+0', 'tab', 0],
   ['세션 · 탭', '다음 탭', 'Ctrl+Tab', 'next'],
