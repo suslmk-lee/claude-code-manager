@@ -167,6 +167,28 @@ test('transcript turns and full-text search', async () => {
   assert.equal(await data.transcript('../etc'), null);
 });
 
+test('tailTurns :: 파일 끝만 · 긴 답도 자르지 않음 (끝 질문), 바뀌지 않으면 캐시', async () => {
+  const sid = '33333333-aaaa-bbbb-cccc-000000000000';
+  const f = path.join(projA, `${sid}.jsonl`);
+  const long = 'x'.repeat(9000) + '\n\nPR #3 을 머지할까요?';
+  fs.writeFileSync(f,
+    line({ type: 'user', message: { role: 'user', content: '고쳐줘' } }) +
+    line({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: '...' }] } }) +
+    line({ type: 'assistant', message: { content: [{ type: 'text', text: '봅니다.' }, { type: 'tool_use', name: 'Bash', input: {} }] } }) +
+    line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'ok' }] } }) +
+    line({ type: 'user', isSidechain: true, message: { role: 'user', content: 'sub' } }) +
+    line({ type: 'assistant', message: { content: [{ type: 'text', text: long }] } }));
+  const t = await data.tailTurns(sid);
+  assert.deepEqual(t.map((x) => x.role), ['user', 'assistant', 'tool', 'result', 'assistant']);
+  assert.ok(t.at(-1).text.endsWith('머지할까요?')); // transcript() 는 8,000자에서 자른다
+  assert.equal(await data.tailTurns(sid), t); // 그대로면 캐시
+  fs.appendFileSync(f, line({ type: 'user', message: { role: 'user', content: '응' } }));
+  assert.equal((await data.tailTurns(sid)).at(-1).text, '응');
+  const small = await data.tailTurns(sid, 200); // 끝 200바이트 :: 잘린 첫 줄은 버림
+  assert.deepEqual(small.map((x) => x.role), ['user']);
+  assert.equal(await data.tailTurns('../etc'), null);
+});
+
 test('writeMemory / deleteMemory keep MEMORY.md in sync', async () => {
   const dir = path.join(projB, 'memory');
   const f = path.join(dir, 'note.md'); // copied earlier; index has "- [note](note.md) — a hook"
