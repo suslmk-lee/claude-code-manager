@@ -57,7 +57,7 @@ function setView(v) {
   if (typeof renderAddr === 'function') renderAddr();
 }
 $('#btn-memory').onclick = () => setView(S.view === 'memory' ? 'sessions' : 'memory');
-if (api.dev) { document.title += ' DEV'; $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
+if (api.dev) { document.title += ' DEV'; $('#btn-refresh').after(el('button', { text: '↻  화면 다시 불러오기 (DEV)', 'data-tip': '고친 화면 코드를 다시 읽습니다 (⌘R) · 메인 쪽 수정은 npm start 를 다시', onclick: () => location.reload() })); $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
 $('#btn-workspace').onclick = () => setView(S.view === 'workspace' ? 'sessions' : 'workspace');
 // every full-screen view (워크스페이스 · 통계 · 메모리) carries a way back: this button, Esc, or any session tab
 const viewCloseBtn = () => el('button', { class: 'view-close', text: '× 세션으로', 'data-tip': '세션 화면으로 돌아가기 (Esc)', onclick: () => setView('sessions') });
