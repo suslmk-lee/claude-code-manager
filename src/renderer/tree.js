@@ -2,7 +2,9 @@
 /* global S, $, el, cur, shellCwd, setView, api, ctx, hideCtx, hideTip */
 const TREE_HIDE = new Set(['.git', 'node_modules', '.DS_Store']);
 const TREE = { on: false, all: false, root: null, open: new Set(), cache: new Map(), draw: 0, shut: false };
-const TREE_KIND = (n) => /\.(md|markdown)$/i.test(n) ? 'md' : /\.jsonc?$/i.test(n) ? 'json' : /\.(ya?ml|toml|conf|ini|env|lock)$|^\.[^.]+$/i.test(n) ? 'gear' : /\.(png|jpe?g|gif|svg|webp|ico|icns)$/i.test(n) ? 'img' : 'file';
+const TREE_KINDS = [[/^\.git(ignore|attributes|modules|keep)$/, 'git'], [/\.(md|markdown|mdx)$/i, 'md'], [/\.jsonc?$/i, 'json'], [/\.py$/i, 'py'], [/\.(sh|bash|zsh|fish|command)$/i, 'sh'], [/\.(js|mjs|cjs|jsx)$/i, 'js'], [/\.tsx?$/i, 'ts'],
+  [/\.(css|scss|less)$/i, 'css'], [/\.(html?|vue|svelte|xml)$/i, 'html'], [/\.(png|jpe?g|gif|svg|webp|ico|icns)$/i, 'img'], [/\.(ya?ml|toml|conf|ini|env|lock)$|^\.[^.]+$/i, 'gear']];
+const TREE_KIND = (n) => (TREE_KINDS.find(([re]) => re.test(n)) || [0, 'file'])[1];
 try { TREE.on = localStorage.getItem('treeOn') === '1'; TREE.all = localStorage.getItem('treeAll') === '1'; } catch { /* defaults */ }
 const treePane = $('#tree-pane'), treeBody = el('div', { class: 'tree-body', role: 'tree' }), treeTitle = el('span', { class: 'tn' });
 const treeBtn = (cls, tip, fn) => el('button', { class: 'ico ' + cls, 'aria-label': tip, 'data-tip': tip, onclick: (e) => { e.stopPropagation(); fn(); } });
@@ -28,7 +30,7 @@ async function treeRows(dir, depth, out) {
   if (!shown.length && depth) out.push(el('div', { class: 'tree-note', style: `padding-left:${52 + depth * 16}px`, text: '비어 있음' }));
   for (const f of shown) {
     const p = treeJoin(dir, f.name), open = f.dir && TREE.open.has(p);
-    out.push(el('button', { class: 'tree-row' + (f.dir ? ' dir' : '') + (f.name.startsWith('.') || TREE_HIDE.has(f.name) ? ' dot' : ''), role: 'treeitem', 'aria-expanded': f.dir ? String(open) : null, style: `padding-left:${26 + depth * 16}px`, title: p,
+    out.push(el('button', { class: 'tree-row' + (f.dir ? ' dir' : '') + (f.name.startsWith('.') || TREE_HIDE.has(f.name) ? ' dot' : ''), role: 'treeitem', 'aria-expanded': f.dir ? String(open) : null, style: `padding-left:${26 + depth * 16}px;--d:${depth}`, title: p,
       onclick: () => { if (!f.dir) return; if (open) TREE.open.delete(p); else { TREE.open.add(p); TREE.cache.delete(p); } treeDraw(); },
       oncontextmenu: (e) => treeMenu(e, p) },
     el('span', { class: 'tw' + (open ? ' open' : '') }), el('span', { class: 'ti ' + (f.dir ? 'folder' : TREE_KIND(f.name)) }), el('span', { class: 'tn', text: f.name })));
