@@ -272,6 +272,8 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
   send: sendToSession,
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
+  tail: (id) => data.tailTurns(id), // 질문으로 끝난 답 → 폰 답 버튼 (remote.js lastAsk)
+  wait: true, // 깨우기 :: 폰이 지시 · 세션 상세를 열면 서버가 바로 알려 줌 (remote.js waitLoop)
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
   tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
