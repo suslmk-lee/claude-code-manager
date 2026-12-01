@@ -9,6 +9,12 @@ const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
 const ccmylink = require('./ccmylink');
 const lab = require('./lab');
+// the dev copy (npm start) runs next to the installed app on the same sessions: it keeps its own CCMy folder and never sends on its own.
+// CCM_DEV=0 lifts that for test scripts that exercise those features.
+const DEV = !app.isPackaged && process.env.CCM_DEV !== '0';
+process.env.CCM_DEV = DEV ? '1' : '0'; // read by the preload
+if (DEV && !process.env.CCMY_HOME) process.env.CCMY_HOME = path.join(app.getPath('userData'), 'ccmy');
+const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
 const appusage = require('./appusage'); // 사내 앱 사용 기록 (QuantumMate)
 const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
@@ -16,7 +22,7 @@ const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
 data.setCacheDir(path.join(app.getPath('userData'), 'cache'));
 
 const isMac = process.platform === 'darwin', isWin = process.platform === 'win32';
-const TITLE = 'Claude Code Manager';
+const TITLE = DEV ? 'Claude Code Manager DEV' : 'Claude Code Manager';
 if (isWin) app.setAppUserModelId('local.claude-code-manager'); // = build.appId; HTML5 Notification needs it on Windows
 // 한 번에 한 인스턴스만 :: 두 번째는 바로 끝내고 첫 창을 앞으로 (사용 분 중복 · 로그인 때 남은 옛 인스턴스 겹침 방지). 개발 실행은 설치 앱 옆에 띄울 수 있다
 if (app.isPackaged && !app.requestSingleInstanceLock()) app.exit(0);
@@ -242,8 +248,8 @@ const ccmyDeps = {
   leadSent: (id, sessionId, text) => win.webContents.executeJavaScript(`ccmyLeadSent(${JSON.stringify(id)}, ${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`),
   leadAsk: (id, q) => win.webContents.executeJavaScript(`ccmyLeadAsk(${JSON.stringify(id)}, ${JSON.stringify(q)})`),
   leadOff: (id, why) => win.webContents.executeJavaScript(`ccmyLeadOff(${JSON.stringify(id)}, ${JSON.stringify(why)})`),
-  linkAdd: (l) => win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
-  chainAdd: (c) => win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
+  linkAdd: (l) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
+  chainAdd: (c) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
   chainCheck: (id) => win.webContents.executeJavaScript(`ccmyChainCheck(${JSON.stringify(id)})`),
   chainDone: (id, text) => win.webContents.executeJavaScript(`ccmyChainDone(${JSON.stringify(id)}, ${JSON.stringify(text)})`),
   newOpts: () => win.webContents.executeJavaScript('ccmyNewOpts()'),
@@ -398,7 +404,7 @@ function buildMenu() {
 
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.whenReady().then(() => {
-  try { globalShortcut.register(NEEDS_GLOBAL, () => { if (!win || win.isDestroyed()) return; win.show(); win.focus(); send('shortcut', { action: 'needs' }); }); } catch { /* taken by another app: the in-app key still works */ }
+  if (!DEV) try { globalShortcut.register(NEEDS_GLOBAL, () => { if (!win || win.isDestroyed()) return; win.show(); win.focus(); send('shortcut', { action: 'needs' }); }); } catch { /* taken by another app: the in-app key still works */ }
   scheduleUpdateChecks();
   if (app.isPackaged) appusage.start(app.getVersion()); // dev runs and harness scripts are not team usage
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, '..', 'build', 'icon.png')); // dev runs show our icon too

@@ -56,6 +56,7 @@ function setView(v) {
   if (v === 'sessions') fitCurrent();
 }
 $('#btn-memory').onclick = () => setView(S.view === 'memory' ? 'sessions' : 'memory');
+if (api.dev) { document.title += ' DEV'; $('#sessions-menu').after(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
 $('#btn-workspace').onclick = () => setView(S.view === 'workspace' ? 'sessions' : 'workspace');
 // every full-screen view (워크스페이스 · 통계 · 메모리) carries a way back: this button, Esc, or any session tab
 const viewCloseBtn = () => el('button', { class: 'view-close', text: '× 세션으로', 'data-tip': '세션 화면으로 돌아가기 (Esc)', onclick: () => setView('sessions') });

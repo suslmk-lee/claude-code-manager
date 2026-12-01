@@ -156,6 +156,7 @@ function ccmyAutoOff(id, why) {
   ccmyRing(); ccmyPeek(`이어서 진행 끝 :: ${a.name}`); ccmyRender(); ccmyThreadRender();
 }
 function ccmyAutoStart(s) {
+  if (api.dev) { CCMY.msgs.push({ who: 'note', text: '개발용 앱(DEV)에서는 자동 전송을 막았습니다 :: 이어서 진행은 설치된 앱에서 켜세요' }); ccmyToggle(true); return ccmyThreadRender(); }
   const goal = el('textarea', { rows: '3', placeholder: '예: KSHQ-140 구현을 테스트 통과까지 끝낸다' });
   const max = el('input', { type: 'number', min: '1', max: '30', step: '1', value: String(ccmyAutoMax()) }), hours = el('input', { type: 'number', min: '0.25', max: '24', step: '0.25', value: String(ccmyAutoHours()) });
   const dlg = el('dialog', { class: 'glass', onclose: () => { const g = goal.value.trim(); dlg.remove(); if (dlg.returnValue !== 'ok' || !g) return;

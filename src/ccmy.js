@@ -191,7 +191,7 @@ function start(key, deps, emitAll, model) {
         const a = await find(watch), b = await find(then); if (!a || !b) return out('그런 세션이 없습니다.');
         if (a.id === b.id) return out('같은 세션끼리는 연결할 수 없습니다.');
         if (a.state !== 'working') return out(`"${a.name}" 세션은 지금 작업 중이 아닙니다. 이미 끝났다면 연결하지 말고 send_to_session 으로 바로 보내세요.`);
-        const id = await deps.chainAdd({ watch: a.sessionId, target: b.sessionId, text, watchName: a.name, targetName: b.name });
+        let id; try { id = await deps.chainAdd({ watch: a.sessionId, target: b.sessionId, text, watchName: a.name, targetName: b.name }); } catch (e) { return out('연결하지 못했습니다: ' + (e?.message || e)); }
         return out(`연결을 등록했습니다 (연결 ${id}). "${a.name}" 이 끝나면 알림이 옵니다.`);
       }),
     tool('link_sessions', '두 세션을 협업으로 잇는다: 두 세션에 규칙을 알리고, 그 뒤 한쪽이 답변 끝에 상대에게 줄 요청 · 알림을 적으면 앱이 상대 세션에 전달하고 협업 문서에 기록한다. 사용자가 확인해야 연결된다.',
