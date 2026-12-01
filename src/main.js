@@ -357,8 +357,8 @@ function watch(dir, opts, event, filter) {
 // Accelerators per platform. Off mac, menu accelerators fire before the page, so Ctrl+N/K/W (and the stock Edit
 // menu's Ctrl+C/V/…) would steal keys from the xterm terminal (^C interrupt, ^W/^K line editing): use Ctrl+Shift+… there.
 const ACC = isMac
-  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', tree: 'CmdOrCtrl+B', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
-  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', tree: 'Ctrl+Shift+B', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
+  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', tree: 'CmdOrCtrl+B', palette: 'CmdOrCtrl+Shift+P', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
+  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', tree: 'Ctrl+Shift+B', palette: 'Ctrl+Shift+P', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
 // non-mac Edit menu: roles stay (items work) but registerAccelerator:false leaves the keys to Chromium / xterm
 const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll'].map((r) => r === 'separator' ? { type: 'separator' } : { role: r, registerAccelerator: false }) };
 
@@ -387,8 +387,9 @@ const SHORTCUTS = [
   ['세션 화면', '메모리', ACC.sub(4), 'sub', 'memory'],
   ['세션 화면', '셸 패널 보이기/숨기기', 'Ctrl+`', 'shell'],
   ['세션 화면', '폴더 트리 보이기/숨기기', ACC.tree, 'tree'],
+  ['기타', '명령 팔레트 (모든 명령 찾기)', ACC.palette, 'palette'],
 ];
-ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc]) => ({ group, label, acc })); });
+ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc, action, arg]) => ({ group, label, acc, action, arg })); });
 function buildMenu() {
   const key = (action, arg) => () => send('shortcut', { action, arg });
   Menu.setApplicationMenu(Menu.buildFromTemplate([

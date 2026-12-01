@@ -1189,7 +1189,7 @@ renderProfile().then(renderProfilePop); // filled up front, so the hover flyout 
 // ---------- keyboard shortcuts (menu accelerators via main, ⌥digit directly; Ctrl+Shift+N/K/W and Ctrl+Alt+1-4 off mac) ----------
 function selectTabN(n) { const id = n === 0 ? S.tabs[S.tabs.length - 1] : S.tabs[n - 1]; if (id) openSession(id); }
 function stepTab(d) { if (!S.tabs.length) return; const i = S.tabs.indexOf(S.sel); openSession(S.tabs[(i + d + S.tabs.length) % S.tabs.length]); }
-api.onShortcut(({ action, arg }) => {
+function runAction(action, arg) {
   if (action === 'tab') selectTabN(arg);
   else if (action === 'next') stepTab(1);
   else if (action === 'prev') stepTab(-1);
@@ -1205,7 +1205,9 @@ api.onShortcut(({ action, arg }) => {
   else if (action === 'keys') showKeys();
   else if (action === 'tree') $('#btn-tree').click();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
-});
+  else if (action === 'palette') openPalette();
+}
+api.onShortcut(({ action, arg }) => runAction(action, arg));
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); selectTabN(Number(e.code.slice(5))); }
 }, true);
