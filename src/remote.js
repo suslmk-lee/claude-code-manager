@@ -4,8 +4,9 @@
 //   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
+//   POST /ccm/wait → {wake}   깨우기 (12/2) :: 서버가 붙잡아 두다가 폰이 지시를 넣거나 세션 상세를 열면 바로 돌려줌 → 곧장 sync (waitLoop)
 // 지시는 실행 중인 백그라운드 세션 (canSend, attach) 과 CCM 탭이 가진 세션 (tab :: 터미널 탭 · 대화 탭, 11/30) 에 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
-// ponytail: 폴링 15초 :: 서버가 SSE 를 주면 그때 바꾼다
+// 15초 폴링 (목록) + 깨우기 (폰이 기다리는 일 :: 지시 · 세션 상세는 1~2초). 서버가 깨우기를 모르면 (404) 폴링만
 const { collect } = require('./appusage');
 // 폰 지시 금지 목록 (11/29 사용자 결정) :: CCMy 이어서 진행 (ccmy.js FORBID, 사람 확인 없이 AI 가 답함) 보다 좁다.
 // 폰 지시는 사람이 직접 쓰고 앱이 보내기 전에 확인 창을 띄우므로 머지 · push · PR · 릴리스는 허용.
@@ -17,18 +18,21 @@ const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
 //   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
-//   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk) }
+//   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬) }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
-async function post(path, body) {
+async function call(path, body, ms = 10000) {
   const c = collect();
   if (!c) return null;
-  const r = await fetcher(c.endpoint.replace(/\/+$/, '') + path, {
+  return fetcher(c.endpoint.replace(/\/+$/, '') + path, {
     method: 'POST', headers: { authorization: 'Bearer ' + c.token, 'content-type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
   });
-  return r.ok && r.status !== 204 ? r.json() : null;
+}
+async function post(path, body) {
+  const r = await call(path, body);
+  return r && r.ok && r.status !== 204 ? r.json() : null;
 }
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
@@ -148,10 +152,38 @@ async function tick() {
   } catch { /* 창이 아직 없음 등 :: 다음 틱 */ } finally { busy = false; }
 }
 
+// 돌고 있는 틱은 끝나길 기다렸다가 한 번 더 (방금 바뀐 것을 바로 올릴 때)
+async function syncNow() {
+  for (let i = 0; busy && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+  await tick();
+}
+
+// 깨우기 (12/2, quantum-mate api/ccm_wait.go) :: 서버에 대기 연결을 열어 두고, 깨면 곧장 sync. 15초 틱은 그대로 (목록)
+// 서버가 모르면 (404 · 405) 10분, 실패하면 15초 쉰다. 바로 돌아오는 응답이 이어져도 2초에 한 번까지. 끄면 쉬던 것도 바로 멈춤
+const WAIT_MS = 35000; // 서버가 25초 붙잡음 + 여유
+let waitGen = 0, nap = null;
+const rest = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); nap = () => { clearTimeout(t); r(); }; });
+async function waitLoop(gen) {
+  while (timer && gen === waitGen) {
+    const t0 = Date.now();
+    let pause = 0;
+    try {
+      const r = await call('/ccm/wait', {}, WAIT_MS);
+      if (!r) pause = EVERY; // 수집 토큰 없음
+      else if (r.status === 404 || r.status === 405) pause = 600000;
+      else if (!r.ok) pause = EVERY;
+      else if ((await r.json())?.wake && timer && gen === waitGen) await syncNow();
+    } catch { pause = EVERY; }
+    pause = Math.max(pause, 2000 - (Date.now() - t0));
+    if (pause > 0 && timer && gen === waitGen) await rest(pause);
+  }
+}
+
 function setEnabled(on, d) {
   if (d) deps = d;
   clearInterval(timer); timer = null;
-  if (on && deps) { timer = setInterval(tick, EVERY); tick(); }
+  waitGen++; nap?.(); // 돌던 대기는 멈춤
+  if (on && deps) { timer = setInterval(tick, EVERY); tick(); if (deps.wait) waitLoop(waitGen); }
   return !!timer;
 }
 
@@ -160,8 +192,7 @@ function setEnabled(on, d) {
 function alert(kind, s) {
   if (!timer || !s?.id) return null;
   return (async () => {
-    for (let i = 0; busy && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
-    await tick();
+    await syncNow();
     return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
   })();
 }
