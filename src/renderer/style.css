@@ -976,3 +976,16 @@ dialog.peek { width:min(1000px, 82vw); height:80vh; max-height:80vh; padding:0; 
 .peek-foot { flex:none; } .peek-foot:not(:empty) { padding:10px 16px 14px; border-top:1px solid var(--line); background:color-mix(in srgb, var(--warn) 6%, transparent); }
 .peek-q { display:block; margin-bottom:8px; font-size:12.5px; color:color-mix(in srgb, var(--warn) 75%, var(--fg)); } .peek-reply { display:flex; align-items:center; gap:8px; } .peek-reply input { flex:1; min-width:0; }
 dialog.peek:focus, dialog.peek:focus-visible { outline:none; }
+
+/* branch distance from its upstream (address pill, status line, session rows, workspace cards) */
+.g-up { color:var(--ok); } .g-dn { color:var(--bad); }
+/* session rows: project · branch between the name and what it is doing */
+.sess { grid-template-columns:minmax(140px, 2fr) minmax(0, 1.7fr) 3fr 5em 4em; } .sess .links { text-align:right; } /* fixed widths: every row is its own grid, and the columns must line up down the list */
+.sess .proj { color:var(--dim); } .sess .proj u { text-decoration:none; border-bottom:1px dotted color-mix(in srgb, var(--dim) 60%, transparent); cursor:pointer; } .sess .proj u:hover { color:var(--fg); border-bottom-color:currentColor; }
+.sess .pb { font:11.5px ui-monospace, Menlo, Consolas, monospace; color:var(--link); } .sess .pb.dirty { color:var(--warn); } .sess .pb:not(:empty)::before { content:' · '; color:var(--dim); }
+.ws-body .sess { grid-template-columns:minmax(110px, 2fr) 3fr auto 4em; } .ws-body .sess .proj { display:none; } /* inside a folder's card the folder is already named */
+/* workspace: running projects, above the folder tree */
+.ws-live .ws-grid { grid-template-columns:repeat(auto-fill, minmax(400px, 1fr)); align-items:start; } .ws-livecard .ws-actions button { padding:2px 9px; font-size:11.5px; }
+.ws-livecard { cursor:default; } .ws-livecard .ws-head { cursor:default; } .ws-livecard.cur { box-shadow:inset 0 0 0 1px var(--line2); }
+.ws-path { margin:2px 0 0 14px; color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ws-flash { animation:ws-flash 1.6s ease-out; } @keyframes ws-flash { 0%, 40% { box-shadow:0 0 0 2px var(--acc); } 100% { box-shadow:0 0 0 2px transparent; } }

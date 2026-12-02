@@ -403,6 +403,21 @@ function renderSessionList() {
   group('완료', by.done || []);
   group('트랜스크립트만', by.other || []);
 }
+// a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
+const GIT = new Map(); // cwd → last answer (null: not a repository)
+function gitMark(node, cwd, fallback = '', none = fallback) {
+  const paint = (g) => { node.classList.toggle('dirty', !!g?.dirty); node.replaceChildren(...(g ? [g.branch + (g.dirty ? '*' : ''),
+    g.ahead ? el('span', { class: 'g-up', text: ` ↑${g.ahead}`, 'data-tip': `올리지 않은 커밋 ${g.ahead}개 (push 필요)` }) : null,
+    g.behind ? el('span', { class: 'g-dn', text: ` ↓${g.behind}`, 'data-tip': `원격에만 있는 커밋 ${g.behind}개 (pull 필요) · 마지막 fetch 기준` }) : null] : [g === null ? none : fallback]).filter(Boolean)); };
+  paint(GIT.get(cwd));
+  if (cwd) api.gitInfo(cwd).then((g) => { GIT.set(cwd, g); paint(g); }).catch(() => {});
+  return node;
+}
+const projName = (s) => { const h = sessionHome(s); return h ? h.split(/[\\/]/).filter(Boolean).pop() || h : ''; };
+function showProject(dir) { // the workspace, at that folder's card (the running ones sit at the top)
+  setView('workspace');
+  setTimeout(() => { const c = [...document.querySelectorAll('#workspace-detail [data-path]')].find((x) => x.dataset.path === dir); if (c) { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('ws-flash'); setTimeout(() => c.classList.remove('ws-flash'), 1600); } }, 80);
+}
 function linksLabel(job) {
   if (!job) return '';
   const n = job.prs?.length || 0;
@@ -410,11 +425,15 @@ function linksLabel(job) {
   return [pr, job.frames ? '⧉' + (job.frames > 1 ? job.frames : '') : ''].filter(Boolean).join(' ');
 }
 const profileBadge = (s) => (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
+const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s) {
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
     el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
+    el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
+      s.live ? gitMark(el('span', { class: 'pb' }), sessionDir(s), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
     el('span', { class: 'detail', text: detail }),
     el('span', { class: 'links', text: linksLabel(s.job) }),
     el('span', { class: 'age', text: fmtAgo(s.lastActivity) }));
@@ -455,7 +474,7 @@ function statusLine(s) {
     pr?.url ? [sep(), el('a', { class: 'sl-pr', href: pr.url, target: '_blank', 'data-tip': pr.url, text: `${/merge_requests/.test(pr.url) ? 'MR !' : 'PR #'}${pr.number}` })] : null,
     (s.job?.prs?.length || 0) > 1 ? el('span', { class: 'msg', text: ` (+${s.job.prs.length - 1})` }) : null,
   ].flat().filter((x) => x != null));
-  api.gitInfo(s.workCwd || s.cwd).then((g) => { const b = line.querySelector('.sl-branch'); if (!b) return; if (g) { b.textContent = g.branch + (g.dirty ? '*' : ''); b.classList.toggle('dirty', g.dirty); } else if (b.textContent === '…') b.textContent = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : 'no git'; });
+  gitMark(line.querySelector('.sl-branch'), s.workCwd || s.cwd, brName(s) || '…', brName(s) || 'no git');
   if (!s.profile || s.profile === 'default') getUsage().then((u) => { const e = line.querySelector('.sl-usage'); if (!e) return; if (!u) { e.textContent = '사용량 캐시 없음'; return; }
     e.replaceChildren(
       el('span', { 'data-tip': `5시간 창 사용률 · ${fmtUntil(u.fiveHour.resetsAt) || '곧'} 뒤 초기화` }, '5h ', el('b', { class: u.fiveHour.pct >= 80 ? 'warn' : '', text: `${u.fiveHour.pct}%` }), ` (${fmtUntil(u.fiveHour.resetsAt)})`),
@@ -515,8 +534,8 @@ const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스�
 function renderAddr() {
   const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
   if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
-  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '' });
-  if (!s.local) api.gitInfo(s.workCwd || s.cwd).then((g) => { if (!g || !branch.isConnected) return; branch.textContent = g.branch + (g.dirty ? '*' : ''); branch.classList.toggle('dirty', g.dirty); });
+  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: brName(s) });
+  if (!s.local) gitMark(branch, s.workCwd || s.cwd, brName(s));
   a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
   a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
   a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,

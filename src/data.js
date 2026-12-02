@@ -268,7 +268,9 @@ async function gitInfo(cwd) {
   // --no-optional-locks: status never takes index.lock, so it can't collide with the user's own git in that repo
   const run = (args) => new Promise((res) => execFile('git', ['--no-optional-locks', '-C', cwd, ...args], { env: env(), timeout: 4000, windowsHide: true }, (e, out) => res(e ? null : String(out))));
   const branch = (await run(['rev-parse', '--abbrev-ref', 'HEAD']))?.trim();
-  const info = branch ? { branch, dirty: !!(await run(['status', '--porcelain', '--untracked-files=no']))?.trim() } : null;
+  // commits here that the upstream lacks / commits the upstream has that are not here (as of the last fetch: nothing is fetched from here); no upstream → 0 0
+  const ab = branch ? ((await run(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])) || '').trim().split(/\s+/).map(Number) : [];
+  const info = branch ? { branch, dirty: !!(await run(['status', '--porcelain', '--untracked-files=no']))?.trim(), ahead: ab[0] || 0, behind: ab[1] || 0 } : null;
   gitCache.set(cwd, { at: Date.now(), info });
   return info;
 }

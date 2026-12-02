@@ -58,6 +58,12 @@ function renderWorkspace({ still = false } = {}) { // still: refresh in place (a
     viewCloseBtn());
   const sections = [], idle = [];
   const pinned = [...wsPins()].map((p) => targets.find((x) => x.path === p)).filter(Boolean);
+  // what is running now, by project, above the folder tree: the tree below also holds every old transcript, and the running ones drown in it
+  const liveBy = new Map(); for (const s of S.sessions) if (s.live) { const h = sessionHome(s); if (h) (liveBy.get(h) || liveBy.set(h, []).get(h)).push(s); }
+  if (liveBy.size) sections.push(el('div', { class: 'ws-cat ws-live' },
+    el('h3', { class: 'ws-cat-title' }, el('span', { class: 'ws-cat-name', text: '실행 중인 프로젝트' }), el('span', { class: 'msg', text: ` · ${fmtN(liveBy.size)}곳 · 세션 ${fmtN([...liveBy.values()].reduce((n, a) => n + a.length, 0))}` })),
+    el('div', { class: 'ws-grid' }, ...[...liveBy].map(([dir, ss]) => ({ dir, ss, rank: Math.min(...ss.map((s) => ['blocked', 'working', 'idle'].indexOf(stateOf(s)))), last: Math.max(...ss.map((s) => s.lastActivity || 0)) }))
+      .sort((a, b) => a.rank - b.rank || b.last - a.last).map((c, i) => { const k = wsLiveCard(c.dir, c.ss); k.style.setProperty('--i', i); return k; }))));
   if (pinned.length) { const sec = wsSection(`핀 ${fmtN(pinned.length)}`, null, pinned, ctx); sec.classList.add('ws-pinned'); sections.push(sec); }
   for (const t of trees) {
     const rootRepos = t.entries.filter((e) => e.kind === 'repo');
@@ -132,6 +138,17 @@ function wsCategory(e, own, kids, ctx) {
 const catColor = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 58% 62%)`; };
 const folderIcon = () => { const w = document.createElement('span'); w.className = 'ws-cat-ico'; w.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'; return w; };
 const stateOf = (s) => { const a = activity(s); return a === 'blocked' || a === 'working' ? a : s.live ? 'idle' : 'off'; };
+// a running project: state of the whole (waiting beats working beats idle), branch and distance from its upstream, then its running sessions
+function wsLiveCard(dir, ss) {
+  const needs = ss.filter((s) => stateOf(s) === 'blocked').length, working = ss.some((s) => stateOf(s) === 'working');
+  const here = ss.some((s) => s.sessionId === S.sel);
+  return el('div', { class: 'ws-card ws-livecard glass' + (here ? ' cur' : ''), 'data-path': dir },
+    el('div', { class: 'ws-head' }, el('span', { class: `glyph ${needs ? 'blocked' : working ? 'working' : 'idle'} live` }), el('b', { class: 'ws-name', text: dir.split(/[\\/]/).filter(Boolean).pop() || dir }),
+      gitMark(el('span', { class: 'ws-branch' }), dir), el('span', { class: 'spacer' }), needs ? el('span', { class: 'pill', text: `입력 ${needs}` }) : null),
+    el('div', { class: 'ws-path', text: shortPath(dir) }),
+    el('div', { class: 'ws-body' }, ...ss.sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).map((s) => sessionRow(s)),
+      el('div', { class: 'ws-actions' }, el('button', { text: '＋ 여기서 새 세션', onclick: () => { setView('sessions'); openNewSession(dir); } }), el('button', { text: 'Finder에서 보기', onclick: () => api.treeReveal(dir) }))));
+}
 function wsCard(e, ss, memByCwd, tokByCwd) {
   const open = WS.open.has(e.path);
   const needs = ss.filter((s) => stateOf(s) === 'blocked').length, working = ss.filter((s) => stateOf(s) === 'working').length, live = ss.filter((s) => s.live).length;
@@ -148,7 +165,7 @@ function wsCard(e, ss, memByCwd, tokByCwd) {
     ss.length ? el('span', { class: 'ws-counts', 'data-tip': `세션 ${ss.length} · 실행 중 ${live} · 작업 중 ${working} · 입력 대기 ${needs}` }, countEl(ss.length), working ? el('b', { class: 'w', text: ` ●${working}` }) : null, needs ? el('b', { class: 'n', text: ` !${needs}` }) : null) : el('span', { class: 'msg', text: '세션 없음' }),
     /^([A-Za-z]:)?[\\/]/.test(e.path) ? pinBtn(e.path) : null, el('span', { class: 'ws-chev', text: open ? '▾' : '▸' }));
   const branch = el('span', { class: 'ws-branch', text: '' });
-  if (e.kind !== 'dir') api.gitInfo(e.path).then((g) => { if (g) { branch.textContent = g.branch + (g.dirty ? '*' : ''); branch.classList.toggle('dirty', g.dirty); } }).catch(() => {});
+  if (e.kind !== 'dir') gitMark(branch, e.path);
   const meta = el('div', { class: 'ws-meta' }, branch,
     latest ? el('span', { text: fmtAgo(latest.lastActivity) }) : null,
     mem ? el('span', { text: `메모리 ${fmtN(mem)}` }) : null,
