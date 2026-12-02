@@ -159,7 +159,11 @@ async function readTailTitle(file, bytes = 65536) {
         else if (d.type === 'custom-title') out.customTitle = d.customTitle;
         else if (d.type === 'ai-title') out.aiTitle = d.aiTitle;
         else if (d.type === 'permission-mode') out.permissionMode = d.permissionMode;
-        else if (d.type === 'pr-link') out.pr = { number: d.prNumber, url: d.prUrl, repo: d.prRepository };
+        else if (d.type === 'pr-link') {
+          out.pr = { number: d.prNumber, url: d.prUrl, repo: d.prRepository };
+          // 최근 PR (폰 세션 상세, 12/3) :: 대화 끝부분에서 서로 다른 PR 을 나온 순서대로 (같은 PR 이 다시 나오면 맨 뒤로). job 기록은 백그라운드일 때만 갱신돼 멈춘다
+          out.prs = (out.prs || []).filter((p) => p.href !== d.prUrl).concat({ id: String(d.prNumber), href: d.prUrl, repo: d.prRepository || '' });
+        }
         else if (d.type === 'assistant' && d.message?.model && !d.isSidechain) {
           const u = d.message.usage || {};
           out.lastModel = d.message.model;
@@ -350,12 +354,14 @@ async function listProfileSessions(p) {
       byId.set(sessionId, {
         sessionId, short: shortId(sessionId), profile: p.id, projectDir: dir, file, size: st.size, mtime: st.mtimeMs,
         customTitle: title.customTitle, aiTitle: title.aiTitle,
-        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null,
+        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null,
         pinned: pins.includes(shortId(sessionId)), job,
       });
     }));
   }));
-  for (const a of agents) {
+  // 같은 세션이 두 줄로 올 때 (예전 백그라운드 기록 done · pid 없음 + 지금 터미널에서 실행 중 interactive · pid) :: 살아 있는 줄이 이기게 맨 뒤로 (12/3)
+  // 거꾸로 오면 실행 중인 세션이 꺼짐으로 보이고, 폰 켜기가 같은 대화의 사본을 하나 더 켠다
+  for (const a of [...agents].sort((x, y) => !!x.pid - !!y.pid)) {
     if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state

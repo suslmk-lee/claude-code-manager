@@ -42,7 +42,8 @@ const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder:
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
   ask, prs: prsOf(s), menu }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로), menu :: 떠 있는 메뉴 (menuOf)
 const prsOf = (s) => {
-  const l = (Array.isArray(s.prs) ? s.prs : []).filter((p) => /^https:\/\//.test(String(p?.href || ''))).slice(-3).map((p) => ({ id: String(p.id), href: p.href }));
+  const l = (Array.isArray(s.prs) ? s.prs : []).filter((p) => /^https:\/\//.test(String(p?.href || ''))).slice(-3)
+    .map((p) => ({ id: String(p.id), href: p.href, repo: String(p.repo || '').split('/').pop() })); // repo :: 저장소 이름 (폰이 "서버 #250" 처럼)
   return l.length ? l : null;
 };
 
