@@ -18,7 +18,8 @@ const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
 //   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
-//   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬) }
+//   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk · 메뉴 menuOf), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬),
+//   sendKey: ({short, cwd, raw, profile}) => Promise (백그라운드 attach 에 키), tabKey: (sessionId, raw) => Promise (터미널 탭에 키) }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
@@ -36,10 +37,10 @@ async function post(path, body) {
 }
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
-const brief = (s, ask = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
+const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
   needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab), lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
-  ask, prs: prsOf(s) }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로)
+  ask, prs: prsOf(s), menu }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로), menu :: 떠 있는 메뉴 (menuOf)
 const prsOf = (s) => {
   const l = (Array.isArray(s.prs) ? s.prs : []).filter((p) => /^https:\/\//.test(String(p?.href || ''))).slice(-3).map((p) => ({ id: String(p.id), href: p.href }));
   return l.length ? l : null;
@@ -75,6 +76,35 @@ function lastAsk(turns) {
 }
 // 답 버튼을 쓸 수 있는 세션만 (보낼 수 있고, 일하는 중 · 메뉴 대기가 아님)
 const askable = (s) => !!(s.sessionId && (s.canSend || s.tab) && s.state !== 'working' && s.state !== 'blocked');
+
+// 메뉴 답하기 (12/2) :: Claude Code 의 권한 · 질문 메뉴는 "1. Yes" 가 기본 선택, 숫자키는 Enter 없이 고르고 Esc 는 거절 (2.1.334 로 확인).
+// 그래서 메뉴가 떠 있는 세션에 글을 넣으면 Enter 가 허용을 누른다 → 글은 거절하고, 폰은 키 (kind key) 로 답한다
+// 떠 있는 메뉴 = 대화 기록의 마지막 차례에서 결과가 없는 첫 도구 호출 (메뉴가 떠 있는 동안 이미 기록돼 있음, 확인)
+//   권한 :: {kind: permission, id, tool, summary} → 폰 [허용 = 1] [거절 = Esc]
+//   질문 (AskUserQuestion, 질문 하나 · 하나 고르기) :: {kind: ask, id, question, options} → 폰 보기 [1 …]
+//   그 밖 (계획 승인 등) :: {kind: other, id, tool} → 폰은 Mac 에서
+function menuOf(turns) {
+  const answered = new Set((turns || []).filter((t) => t.role === 'result' && t.id).map((t) => t.id));
+  let pending = null;
+  for (let i = (turns?.length || 0) - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role === 'tool') { if (!answered.has(t.id)) pending = t; continue; } // 같은 차례의 앞선 호출일수록 먼저 묻는다
+    if (t.role === 'result' || t.role === 'assistant') continue;
+    if (t.role === 'user' && !human(t.text)) continue; // 하네스 알림
+    break; // 사람이 말한 데서 차례가 끝남
+  }
+  if (!pending?.id) return null;
+  if (pending.name === 'AskUserQuestion') {
+    const qs = pending.input?.questions || [];
+    const q = qs[0] || {};
+    const one = qs.length === 1 && !q.multiSelect;
+    return { kind: 'ask', id: pending.id, question: mask(cut(String(q.question || ''), 300)), options: one ? (q.options || []).slice(0, 6).map((o) => mask(cut(String(o.label || ''), 80))) : [] };
+  }
+  if (pending.name === 'ExitPlanMode') return { kind: 'other', id: pending.id, tool: pending.name };
+  return { kind: 'permission', id: pending.id, tool: String(pending.name || ''), summary: mask(cut(String(pending.text || ''), 300)) };
+}
+// 키를 넣을 수 있는 세션 :: 백그라운드 (attach) · CCM 터미널 탭. 대화 탭은 CCM 화면이 권한을 물어 키로 못 답함
+const keyable = (s) => !!(s.sessionId && (s.canSend || s.tab === 'tab'));
 
 // 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
 // 서버는 요청 후 10분이 지나면 지운다 (quantum-mate api/ccm_view.go)
@@ -122,12 +152,40 @@ async function run(c, s) {
     if (r.ok) deps.notice?.(`폰에서 새 세션 :: ${c.name}`, String(c.body).slice(0, 200));
     return r;
   }
+  if (kind === 'key') return runKey(c, s);
   if (kind !== 'send') return { ok: false, note: `모르는 지시 종류 (${kind}) :: CCM 을 업데이트해 주세요` };
+  // 메뉴가 떠 있으면 글을 넣지 않는다 :: Enter 가 기본 선택 (허용) 을 누른다
+  if (s.state === 'blocked' && s.sessionId && deps.tail && menuOf(await deps.tail(s.sessionId).catch(() => null))) {
+    return { ok: false, note: '메뉴 (권한 · 질문) 가 떠 있어 글을 넣지 않았습니다. 글을 넣으면 Enter 가 기본 선택 (허용) 을 누릅니다. 폰의 허용 · 거절 버튼이나 Mac 에서 답해 주세요' };
+  }
   if (s.tab) await deps.tabSend(s.sessionId, c.body); // CCM 터미널 탭 · 대화 탭
   else if (s.canSend) await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
   else return { ok: false, note: s.live ? 'Mac 일반 터미널에서 실행 중인 세션이라 폰에서 보낼 수 없습니다. CCM 에서 열면 보낼 수 있습니다' : '꺼진 세션입니다. 켜기로 켠 뒤 보내 주세요' };
   deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
   return { ok: true, note: '' };
+}
+
+// 메뉴 답하기 :: body "<1~9|esc>@<도구 호출 id>". 지금 떠 있는 메뉴가 폰이 본 것과 같을 때만, 권한 허용은 금지 목록에 걸리면 안 함
+async function runKey(c, s) {
+  const [key, id] = String(c.body || '').split('@');
+  if (!/^(esc|[1-9])$/.test(key || '') || !id) return { ok: false, note: '키 형식이 맞지 않습니다' };
+  if (s.state !== 'blocked') return { ok: false, note: '메뉴가 이미 닫혔습니다' };
+  if (!keyable(s)) return { ok: false, note: s.tab === 'chat' ? '대화 탭의 메뉴는 Mac 에서 답해 주세요' : 'Mac 일반 터미널 · 꺼진 세션이라 폰에서 답할 수 없습니다' };
+  const menu = deps.tail ? menuOf(await deps.tail(s.sessionId).catch(() => null)) : null;
+  if (!menu || menu.id !== id) return { ok: false, note: '그 사이 메뉴가 바뀌었거나 닫혔습니다. 다시 확인해 주세요' };
+  if (menu.kind === 'permission' && key !== '1' && key !== 'esc') return { ok: false, note: '권한 메뉴는 폰에서 허용 (한 번) · 거절만 됩니다' };
+  if (menu.kind === 'ask' && key !== 'esc' && Number(key) > menu.options.length) return { ok: false, note: '없는 보기입니다' };
+  if (menu.kind === 'other' && key !== 'esc') return { ok: false, note: '이 메뉴는 Mac 에서 답해 주세요' };
+  if (menu.kind === 'permission' && key === '1') {
+    const hit = FORBID.exec(`${menu.tool} ${menu.summary}`);
+    if (hit) return { ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 허용할 수 없습니다. PC에서 확인해 주세요` };
+  }
+  const raw = key === 'esc' ? '\x1b' : key;
+  if (s.tab === 'tab') await deps.tabKey(s.sessionId, raw);
+  else await deps.sendKey({ short: s.id, cwd: s.cwd, raw, profile: s.profile });
+  const word = key === 'esc' ? '거절' : menu.kind === 'permission' ? '허용' : `${key}번 "${menu.options[Number(key) - 1] || ''}"`;
+  deps.notice?.(`폰에서 메뉴 답 :: ${s.name}`, `${word} · ${menu.kind === 'permission' ? `${menu.tool} ${menu.summary}` : menu.question || menu.tool}`.slice(0, 200));
+  return { ok: true, note: word };
 }
 
 async function tick() {
@@ -139,7 +197,8 @@ async function tick() {
     let res;
     const mac = await deps.mac?.().catch(() => null) || null; // 이름 · 사용량 (폰 머리)
     const asks = await Promise.all(sessions.map((s) => (askable(s) && deps.tail ? deps.tail(s.sessionId).then(lastAsk, () => null) : null))); // 파일 끝만 읽고 캐시 (data.tailTurns)
-    try { res = await post('/ccm/sync', { sessions: sessions.map((s, i) => brief(s, asks[i])), mac, done: out }); } catch { done.unshift(...out); return; }
+    const menus = await Promise.all(sessions.map((s) => (s.state === 'blocked' && keyable(s) && deps.tail ? deps.tail(s.sessionId).then(menuOf, () => null) : null))); // 떠 있는 메뉴 (폰 허용 · 거절)
+    try { res = await post('/ccm/sync', { sessions: sessions.map((s, i) => brief(s, asks[i], menus[i])), mac, done: out }); } catch { done.unshift(...out); return; }
     for (const c of res?.commands || []) {
       const r = await run(c, sessions.find((x) => x.id === c.session)).catch((e) => ({ ok: false, note: String(e.message || e) }));
       done.push({ id: c.id, ok: !!r.ok, note: String(r.note || '').slice(0, 200) });
@@ -197,4 +256,4 @@ function alert(kind, s) {
   })();
 }
 
-module.exports = { setEnabled, alert, tick, viewItems, lastAsk, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
+module.exports = { setEnabled, alert, tick, viewItems, lastAsk, menuOf, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };

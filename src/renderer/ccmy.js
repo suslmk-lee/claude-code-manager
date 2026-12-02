@@ -462,6 +462,14 @@ async function ccmyTabSend(sessionId, text) {
   }
   throw new Error('CCM 탭에 열려 있는 세션이 아닙니다');
 }
+// 폰 메뉴 답하기 (remote.js runKey, 12/2) :: CCM 터미널 탭의 권한 · 질문 메뉴에 키 하나 (숫자 · Esc). 붙여넣기 · Enter 없이. 대화 탭은 안 됨
+async function ccmyTabKey(sessionId, raw) {
+  const s = S.sessions.find((x) => x.sessionId === sessionId);
+  if (!s || ccmyTabVia(s) !== 'tab') throw new Error('CCM 터미널 탭에 열린 세션이 아닙니다');
+  if (!/^(\x1b|[1-9])$/.test(raw)) throw new Error('키가 맞지 않습니다');
+  api.ptyWrite(S.terms.get(sessionId).ptyId, raw);
+  return true;
+}
 // what the agent's tools see (src/main.js asks for it): open tabs, running, waiting, or moved in the last 24 h — newest first
 function ccmySnapshot() { // tab :: 폰 원격만 쓴다 (CCMy 전송은 canSend 그대로)
   const day = Date.now() - 24 * 3600000;
