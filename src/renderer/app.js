@@ -593,7 +593,7 @@ function attachArgs(s) {
 const clicksLocal = () => !(typeof LOOK !== 'undefined' && LOOK.termClicks === 'on');
 // localClicks: a function saying whether this terminal keeps mouse clicks to itself (the Claude terminal) — then drag-selection
 // stays on even while the program tracks the mouse. Omitted (the shell panel) = xterm's default: the program owns the drag.
-function newXterm({ localClicks } = {}) {
+function newXterm({ localClicks, swallow } = {}) {
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, ...xtermOptions() }); // theme + font from termlook.js (user-chosen, persisted)
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -601,6 +601,7 @@ function newXterm({ localClicks } = {}) {
   term.open(box);
   term.attachCustomKeyEventHandler((e) => {
     if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) return false; // ⌥digit = tab switch, not terminal input
+    if (swallow && swallow(e)) return false;
     if (!isMac && e.type === 'keydown' && e.ctrlKey && !e.altKey && !e.metaKey) { // Windows Terminal style clipboard
       const k = e.key.toLowerCase();
       if (k === 'c' && (e.shiftKey || term.hasSelection())) { e.preventDefault(); if (term.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(() => {}); return false; } // plain Ctrl+C without selection = ^C
@@ -625,10 +626,16 @@ function newXterm({ localClicks } = {}) {
   return { term, fit, box, syncSelection };
 }
 function createTerm(s) {
-  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal });
+  // ← in an empty prompt backgrounds the session and opens Claude's agents view: kept out while the count says the prompt is empty
+  const leftGuard = (e) => {
+    if (e.key !== 'ArrowLeft' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || LOOK.leftGuard === 'off' || !t.ptyId || !promptEmpty(t.prompt)) return false;
+    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (모양 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
+    return true;
+  };
+  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal, swallow: leftGuard });
   const status = el('span', { text: '연결 안 됨' });
   const btn = el('button', { class: 'ico', onclick: () => { t.detached = !!t.ptyId; return t.ptyId ? api.ptyKill(t.ptyId) : attach(s); } }); // detached = the user let go: no auto re-attach
-  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, bar: el('div', { class: 'term-bar' }, btn, status) }; // 모양 lives in the gear menu
+  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 모양 lives in the gear menu
   // one button toggles: detach only ends the `claude attach` client, the background session keeps running
   t.setLabel = () => { const live = (S.sessions.find((x) => x.sessionId === s.sessionId) || s).live; const [icon, tip] = t.ptyId ? (live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']); btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip; }; // fresh state: s is the object from when the tab was built
   t.setLabel();
@@ -646,6 +653,7 @@ function createTerm(s) {
     // second): they are not typing, so neither the catch-up below nor the wheeled-up reset may fire on them
     if (isTermReport(d)) { if (/^\x1b\[<64;/.test(d)) t.wheeledUp = true; } // SGR button 64 = wheel up
     else {
+      t.prompt = promptTrack(t.prompt, d);
       const b = term.buffer.active;
       if (b.type === 'alternate') { if (t.wheeledUp || tuiScrolledUp()) api.ptyWrite(t.ptyId, '\x1b[1;5F'); }
       else if (b.viewportY < b.baseY) term.scrollToBottom(); // classic renderer: xterm's own scrollback

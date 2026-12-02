@@ -184,6 +184,8 @@ function openLook() {
       custom,
       isMac ? el('div', { class: 'look-row', 'data-tip': '터미널 배경만 투명해지고 글자는 그대로입니다 · 뒤 창이 비쳐 보임' }, el('span', { class: 'look-label', text: '투명도' }), alpha, pct) : null,
       el('p', { class: 'hint', text: '글꼴과 크기는 모든 터미널(Claude · 셸)에 바로 적용됩니다.' }),
+      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.leftGuard === 'off' ? null : '', onchange: (e) => { LOOK.leftGuard = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 빈 입력창에서 ← 막기'),
+      el('p', { class: 'hint', text: 'Claude Code는 입력창이 비어 있을 때 ← 를 누르면 세션을 백그라운드로 넘기고 agents 화면을 엽니다. 켜 두면(기본) 아무것도 치지 않은 상태의 ← 를 보내지 않습니다. 글자를 친 뒤, ↑ 로 이전 입력을 불러온 뒤, / 명령 뒤의 ← 는 그대로 갑니다. agents 화면이 필요하면 /background 를 쓰세요.' }),
       el('label', { class: 'look-check' }, el('input', { type: 'checkbox', id: 'look-clicks', checked: LOOK.termClicks === 'on' ? '' : null, onchange: (e) => { LOOK.termClicks = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 마우스 클릭을 Claude 터미널에 전달'),
       el('p', { class: 'hint', text: '꺼 두면(기본) 클릭이 Claude 화면의 메뉴를 열지 않습니다. 예전엔 상태줄을 클릭하면 백그라운드 에이전트 목록이 열려 거기서 입력한 프롬프트가 새 세션 "(2)"로 가곤 했습니다. 휠 스크롤은 그대로 전달됩니다.' }))],
     ['notify', '알림', () => el('div', {},
