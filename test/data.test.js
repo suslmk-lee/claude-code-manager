@@ -212,6 +212,10 @@ test('liveVersions reads the sessions registry; cliVersion tolerates a missing C
   fs.writeFileSync(path.join(tmp, 'sessions', '123.json'), JSON.stringify({ pid: 123, sessionId: sid, version: '2.1.290', kind: 'bg' }));
   fs.writeFileSync(path.join(tmp, 'sessions', '123.deadbeef.key'), 'not json');
   assert.deepEqual(await data.liveVersions(), { [sid]: '2.1.290' });
+  // an Agent SDK process (CCMy's own conversation) is told apart by its entrypoint
+  fs.writeFileSync(path.join(tmp, 'sessions', '124.json'), JSON.stringify({ pid: 124, sessionId: 'sdk-helper', entrypoint: 'sdk-ts', kind: 'interactive' }));
+  assert.deepEqual([...await data.sdkLive()], ['sdk-helper']);
+  fs.rmSync(path.join(tmp, 'sessions', '124.json'));
   assert.equal(await data.cliVersion(), null); // CLAUDE_BIN=/bin/false
   assert.equal((await data.respawnAll()).ok, false);
 });
@@ -269,6 +273,17 @@ test('readTailTitle picks up permission mode, PR link, last model and context si
   assert.deepEqual([t.customTitle, t.permissionMode, t.pr.number, t.lastModel, t.lastContext, t.gitBranch], ['t', 'auto', 26, 'claude-opus-5-5', 625428, 'main']);
   assert.equal(t.lastTs, Date.parse('2026-10-13T06:45:01.903Z')); // sidechain and system records don't count
   assert.equal(await data.gitInfo('/nonexistent/dir'), null);
+  { // ahead / behind of the upstream: one commit only here, one only there
+    const { execFileSync } = require('child_process');
+    const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
+    const up = path.join(tmp, 'git-up'), dn = path.join(tmp, 'git-dn');
+    fs.mkdirSync(up); git(up, 'init', '-q'); git(up, 'commit', '-q', '--allow-empty', '-m', 'a');
+    git(tmp, 'clone', '-q', up, dn);
+    git(dn, 'commit', '-q', '--allow-empty', '-m', 'b'); git(up, 'commit', '-q', '--allow-empty', '-m', 'c'); git(dn, 'fetch', '-q');
+    const g = await data.gitInfo(dn);
+    assert.deepEqual([g.ahead, g.behind, g.dirty], [1, 1, false]);
+    assert.deepEqual([(await data.gitInfo(up)).ahead, (await data.gitInfo(up)).behind], [0, 0]); // no upstream
+  }
   const u = await data.usage(); // depends on the machine's caches; just the shape
   assert.ok(u === null || (typeof u.fiveHour.pct === 'number' && Array.isArray(u.scoped)));
 });

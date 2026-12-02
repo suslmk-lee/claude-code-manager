@@ -156,6 +156,7 @@ function ccmyAutoOff(id, why) {
   ccmyRing(); ccmyPeek(`이어서 진행 끝 :: ${a.name}`); ccmyRender(); ccmyThreadRender();
 }
 function ccmyAutoStart(s) {
+  if (api.dev) { CCMY.msgs.push({ who: 'note', text: '개발용 앱(DEV)에서는 자동 전송을 막았습니다 :: 이어서 진행은 설치된 앱에서 켜세요' }); ccmyToggle(true); return ccmyThreadRender(); }
   const goal = el('textarea', { rows: '3', placeholder: '예: KSHQ-140 구현을 테스트 통과까지 끝낸다' });
   const max = el('input', { type: 'number', min: '1', max: '30', step: '1', value: String(ccmyAutoMax()) }), hours = el('input', { type: 'number', min: '0.25', max: '24', step: '0.25', value: String(ccmyAutoHours()) });
   const dlg = el('dialog', { class: 'glass', onclose: () => { const g = goal.value.trim(); dlg.remove(); if (dlg.returnValue !== 'ok' || !g) return;
@@ -543,7 +544,7 @@ function ccmyThreadRender() {
   };
   const bot = (m) => {
     const acts = [...m.text.matchAll(CCMY_SUGGEST)].slice(0, 3).map(([, short, label, text]) => el('button', { class: 'p', text: label, 'data-tip': text, onclick: () => ccmySuggest(short, text.trim()) }));
-    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(m.text.replace(CCMY_SUGGEST, '').trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ...acts) : null);
+    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(m.text.replace(CCMY_SUGGEST, '').trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null);
     return m.cap ? el('div', { class: 'ccmy-msg bot alert ' + m.kind }, el('div', { class: 'ccmy-cap', text: `${m.kind === 'done' ? '✓' : m.kind === 'auto' ? '↻' : '●'} ${m.cap} · ${ccmyAgo(m.at)}` }), body) : el('div', { class: 'ccmy-msg bot' }, body);
   };
   const was = ccmyThread.scrollTop, stick = CCMY.stick || ccmyThread.scrollHeight - was - ccmyThread.clientHeight < 60; // reading further up: stay there
@@ -570,6 +571,8 @@ function ccmyApplyLook(modelChanged) {
   if (modelChanged) ccmyReset();
   ccmyRender();
 }
+// 엿보기: the session's latest conversation over the page, the tab on screen stays (peek.js)
+const ccmyPeekBtn = (id) => (id ? el('button', { text: '엿보기', 'data-tip': '지금 화면을 떠나지 않고 이 세션의 최근 대화를 봅니다', onclick: () => { ccmyToggle(false); peekSession(id); } }) : null);
 const ccmyGo = (id) => { CCMY.done = CCMY.done.filter((d) => d.id !== id); openSession(id); ccmyToggle(false); ccmyRender(); }; // the panel steps aside for the session
 // how long a session has been waiting: since its last message (the question itself)
 const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || Date.now())) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분째` : m < 1440 ? `${Math.floor(m / 60)}시간째` : `${Math.floor(m / 1440)}일째`; };
@@ -577,7 +580,11 @@ const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || 
 const ccmyWaiting = () => S.sessions.filter(needsInput).sort((a, b) => (a.lastActivity || 0) - (b.lastActivity || 0));
 function ccmyNextWaiting() { // each press: the longest-waiting session that is not the one on screen
   const w = ccmyWaiting().filter((s) => s.live), next = w.find((s) => s.sessionId !== S.sel) || w[0];
-  if (!next) return ccmyPeek('입력을 기다리는 실행 중인 세션이 없습니다', 3000);
+  if (!next) { // nothing waits: on to what finished unseen
+    const d = S.sessions.find((s) => fresh(s) && s.sessionId !== S.sel);
+    if (!d) return ccmyPeek('입력을 기다리거나 확인할 세션이 없습니다', 3000);
+    S.tab = 'terminal'; openSession(d.sessionId); return ccmyRender();
+  }
   S.tab = 'terminal'; openSession(next.sessionId); ccmyRender();
 }
 const ccmyAgo = (at) => { const m = Math.floor((Date.now() - at) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`; };
@@ -642,10 +649,10 @@ function ccmyRender() {
     el('div', { class: 'ccmy-acts' }, el('button', { text: '끝내기', onclick: () => ccmyLinkOff(id, '사용자가 끝냈습니다') }), el('button', { text: '기록 열기', onclick: () => api.ccmyLinkOpen(id) }), open(l.sides[0].sessionId))));
   const cards = [...autos, ...chains, ...links, stale.length > 1 ? el('button', { class: 'ccmy-bulk', text: `중지된 세션의 입력 대기 ${stale.length}건 모두 해제`, onclick: () => setNeedsOff(stale.map((s) => s.sessionId)) }) : null, ...needs.filter(inTab).map(needCard), ...CCMY.done.map((d) => { const s = byId.get(d.id);
     return card(s, 'done', `${s.job?.detail || '세션이 작업을 마쳤습니다'} · ${ccmyAgo(d.at)}`,
-      el('div', { class: 'ccmy-acts' }, open(d.id), el('button', { text: '지우기', onclick: () => { CCMY.done = CCMY.done.filter((x) => x.id !== d.id); ccmyRender(); } })));
+      el('div', { class: 'ccmy-acts' }, open(d.id), ccmyPeekBtn(d.id), el('button', { text: '지우기', onclick: () => { CCMY.done = CCMY.done.filter((x) => x.id !== d.id); ccmyRender(); } })));
   }), ...recent.map((s) => { const w = activity(s) === 'working';
     return card(s, w ? (CCMY.stall.has(s.sessionId) ? 'stall' : 'work') : 'recent', `${s.job?.detail || s.lastPrompt || ''}${w ? '' : ` · ${ccmyAgo(s.lastActivity)}`}`.replace(/^ · /, ''),
-      el('div', { class: 'ccmy-acts' }, open(s.sessionId), w ? null : el('button', { text: '지우기', onclick: () => { CCMY.dropped.set(s.sessionId, s.lastActivity); ccmyRender(); } })));
+      el('div', { class: 'ccmy-acts' }, open(s.sessionId), ccmyPeekBtn(s.sessionId), w ? null : el('button', { text: '지우기', onclick: () => { CCMY.dropped.set(s.sessionId, s.lastActivity); ccmyRender(); } })));
   }), ...needs.filter((s) => !inTab(s)).map(needCard), n || recent.length || autos.length || chains.length || links.length ? null : el('div', { class: 'ccmy-empty' }, '지금 조치할 알림이 없습니다.', el('br'), '세션이 입력을 기다리거나 작업을 마치면 여기에 모입니다.')].filter(Boolean); // native replaceChildren would print a null as "null"
   // the poll comes every few seconds: redraw only when something on the cards changed, and then keep what was scrolled
   // (a long question being read must not jump back to its top); typed text is not part of the comparison

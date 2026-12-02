@@ -71,6 +71,13 @@ const APP_THEMES = [
   { id: 'gruvbox', name: 'Gruvbox', bg: '#282828', panel: '#1d2021', line: '#3c3836', fg: '#ebdbb2', dim: '#a89984', acc: '#fe8019', ok: '#b8bb26', warn: '#fabd2f', bad: '#fb4934', field: '#1b1b1b', link: '#83a598', onAcc: '#1d2021' },
   { id: 'rosepine', name: 'Rosé Pine', bg: '#191724', panel: '#1f1d2e', line: '#403d52', fg: '#e0def4', dim: '#908caa', acc: '#ebbcba', ok: '#9ccfd8', warn: '#f6c177', bad: '#eb6f92', field: '#15131f', link: '#c4a7e7', onAcc: '#191724' },
   { id: 'solarized-dark', name: 'Solarized Dark', bg: '#002b36', panel: '#073642', line: '#12515f', fg: '#eee8d5', dim: '#93a1a1', acc: '#268bd2', ok: '#859900', warn: '#b58900', bad: '#dc322f', field: '#00242e', link: '#2aa198' },
+  // 스모크드 글래스 (QuantumMate 와 같은 3종): blurred colour clouds behind dark see-through panels; `page` is the cloud layer
+  { id: 'smoked-dusk', name: '스모크드 글래스 · 노을', bg: '#1d1c1b', acc: '#7ee0a8', field: '#171615', link: '#a6ecc3', panel: '#23262b', line: '#383b40', fg: '#eceae6', dim: '#a3a19c', ok: '#7fcf9c', warn: '#e0b860', bad: '#e07a72', onAcc: '#13161a', smoked: true,
+    page: 'radial-gradient(60% 55% at 70% 55%, #6e4334 0%, transparent 60%), radial-gradient(45% 40% at 25% 30%, #384f5e 0%, transparent 65%), radial-gradient(50% 50% at 55% 90%, #2d2620 0%, transparent 70%), radial-gradient(40% 35% at 90% 15%, #4d5866 0%, transparent 70%), linear-gradient(180deg, #282d34 0%, #1c1a19 100%)' },
+  { id: 'smoked-aurora', name: '스모크드 글래스 · 오로라', bg: '#0f1014', acc: '#c8f24a', field: '#0b0c0f', link: '#d9f77d', panel: '#23262b', line: '#383b40', fg: '#eceae6', dim: '#a3a19c', ok: '#7fcf9c', warn: '#e0b860', bad: '#e07a72', onAcc: '#13161a', smoked: true,
+    page: 'radial-gradient(55% 50% at 20% 25%, #1c5f52 0%, transparent 62%), radial-gradient(50% 45% at 80% 30%, #35398a 0%, transparent 62%), radial-gradient(60% 55% at 60% 95%, #5e2a53 0%, transparent 65%), linear-gradient(180deg, #14161c 0%, #0e0f13 100%)' },
+  { id: 'smoked-quantum', name: '스모크드 글래스 · 천지인', bg: '#121418', acc: '#6b97e0', field: '#0d0f12', link: '#9cbcf0', panel: '#23262b', line: '#383b40', fg: '#eceae6', dim: '#a3a19c', ok: '#7fcf9c', warn: '#e0b860', bad: '#e07a72', onAcc: '#13161a', smoked: true,
+    page: 'radial-gradient(50% 45% at 15% 20%, rgba(91, 138, 214, .45) 0%, transparent 62%), radial-gradient(45% 45% at 85% 25%, rgba(121, 186, 55, .32) 0%, transparent 62%), radial-gradient(55% 50% at 55% 100%, rgba(242, 73, 65, .34) 0%, transparent 65%), linear-gradient(180deg, #171a20 0%, #101216 100%)' },
   { id: 'light', name: '라이트 (주황)', light: true, bg: '#f6f7f9', panel: '#ffffff', line: '#d9dde3', fg: '#1f2329', dim: '#6b7380', acc: '#d97757', ok: '#2e9b5f', warn: '#b98900', bad: '#d64545', field: '#ffffff', link: '#1a56db', strong: '#000' },
   { id: 'solarized-light', name: 'Solarized Light', light: true, bg: '#fdf6e3', panel: '#eee8d5', line: '#d9d2bd', fg: '#073642', dim: '#657b83', acc: '#cb4b16', ok: '#859900', warn: '#b58900', bad: '#dc322f', field: '#fffdf5', link: '#268bd2', strong: '#002b36' },
   { id: 'latte', name: 'Catppuccin Latte', light: true, bg: '#eff1f5', panel: '#e6e9ef', line: '#ccd0da', fg: '#4c4f69', dim: '#6c6f85', acc: '#8839ef', ok: '#40a02b', warn: '#df8e1d', bad: '#d20f39', field: '#ffffff', link: '#1e66f5', strong: '#1e1e2e' },
@@ -81,6 +88,7 @@ function applyAppTheme() {
   for (const k of ['bg', 'panel', 'line', 'fg', 'dim', 'acc', 'ok', 'warn', 'bad', 'field', 'link']) st.setProperty(`--${k}`, a[k]);
   st.setProperty('--on-acc', a.onAcc || '#fff');
   st.setProperty('--strong', a.strong || '#fff');
+  st.setProperty('--page-bg', a.page || 'none'); document.documentElement.classList.toggle('smoked', !!a.smoked);
   st.colorScheme = a.light ? 'light' : 'dark'; // scrollbars, form controls
 }
 // the 기본 terminal theme follows the app theme's background (so a light app theme gets a light terminal)
@@ -95,7 +103,7 @@ function xtermTheme(t) {
   const th = { background: base.bg, foreground: base.fg, cursor: t.cursor || base.fg, cursorAccent: base.bg, selectionBackground: t.sel || undefined };
   if (t.ansi) ANSI_KEYS.forEach((k, i) => { th[k] = t.ansi[i]; });
   const out = t.id === 'default' && !appTheme().light ? { background: base.bg } : th; // dark default: xterm's own colours for the rest
-  if (alphaOn()) out.background = 'rgba(0, 0, 0, 0)'; // the pane paints the one translucent layer (--term-bg); xterm must not add a second one
+  if (alphaOn() || appTheme().smoked) out.background = 'rgba(0, 0, 0, 0)'; // the pane paints the one translucent layer (--term-bg); xterm must not add a second one
   return out;
 }
 const currentTheme = () => TERM_THEMES.find((t) => t.id === LOOK.theme) || TERM_THEMES[0];
@@ -119,8 +127,9 @@ function applyLook() {
   const o = xtermOptions();
   applyAppTheme();
   document.documentElement.dataset.surface = SURFACES.some((x) => x.id === LOOK.surface) ? LOOK.surface : 'glass';
+  for (const seg of document.querySelectorAll('.seg.has-ind')) { seg.classList.remove('has-ind'); seg.querySelector('.seg-ind')?.remove(); } // the sliding marker copied the old style: the button shows its own until the next render
   const tbg = termBase(currentTheme()).bg;
-  document.documentElement.style.setProperty('--term-bg', alphaOn() ? withAlpha(tbg, LOOK.alpha) : tbg);
+  document.documentElement.style.setProperty('--term-bg', appTheme().smoked ? withAlpha(tbg, 0.42) : alphaOn() ? withAlpha(tbg, LOOK.alpha) : tbg); // smoked: the colour clouds show through the terminal
   document.documentElement.classList.toggle('translucent', alphaOn()); // page chrome stays opaque, the terminal areas go see-through
   for (const t of [...(S.terms?.values() || []), ...(S.shells?.values() || [])]) {
     t.term.options.theme = o.theme; t.term.options.fontFamily = o.fontFamily; t.term.options.fontSize = o.fontSize;
@@ -175,6 +184,8 @@ function openLook() {
       custom,
       isMac ? el('div', { class: 'look-row', 'data-tip': '터미널 배경만 투명해지고 글자는 그대로입니다 · 뒤 창이 비쳐 보임' }, el('span', { class: 'look-label', text: '투명도' }), alpha, pct) : null,
       el('p', { class: 'hint', text: '글꼴과 크기는 모든 터미널(Claude · 셸)에 바로 적용됩니다.' }),
+      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.leftGuard === 'off' ? null : '', onchange: (e) => { LOOK.leftGuard = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 빈 입력창에서 ← 막기'),
+      el('p', { class: 'hint', text: 'Claude Code는 입력창이 비어 있을 때 ← 를 누르면 세션을 백그라운드로 넘기고 agents 화면을 엽니다. 켜 두면(기본) 아무것도 치지 않은 상태의 ← 를 보내지 않습니다. 글자를 친 뒤, ↑ 로 이전 입력을 불러온 뒤, / 명령 뒤의 ← 는 그대로 갑니다. agents 화면이 필요하면 /background 를 쓰세요.' }),
       el('label', { class: 'look-check' }, el('input', { type: 'checkbox', id: 'look-clicks', checked: LOOK.termClicks === 'on' ? '' : null, onchange: (e) => { LOOK.termClicks = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 마우스 클릭을 Claude 터미널에 전달'),
       el('p', { class: 'hint', text: '꺼 두면(기본) 클릭이 Claude 화면의 메뉴를 열지 않습니다. 예전엔 상태줄을 클릭하면 백그라운드 에이전트 목록이 열려 거기서 입력한 프롬프트가 새 세션 "(2)"로 가곤 했습니다. 휠 스크롤은 그대로 전달됩니다.' }))],
     ['notify', '알림', () => el('div', {},

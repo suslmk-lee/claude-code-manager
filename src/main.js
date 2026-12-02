@@ -9,6 +9,14 @@ const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
 const ccmylink = require('./ccmylink');
 const lab = require('./lab');
+// the dev copy (npm start) runs next to the installed app on the same sessions: it keeps its own CCMy folder and never sends on its own.
+// CCM_DEV=0 lifts that for test scripts that exercise those features.
+const DEV = !app.isPackaged && process.env.CCM_DEV !== '0';
+process.env.CCM_DEV = DEV ? '1' : '0'; // read by the preload
+// `electron .` takes its name from package.json, so it would share the installed app's profile (settings, open tabs, caches)
+if (DEV && app.getName() !== 'Electron') app.setPath('userData', path.join(app.getPath('appData'), 'Claude Code Manager DEV'));
+if (DEV && !process.env.CCMY_HOME) process.env.CCMY_HOME = path.join(app.getPath('userData'), 'ccmy');
+const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
 const appusage = require('./appusage'); // 사내 앱 사용 기록 (QuantumMate)
 const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
@@ -16,7 +24,7 @@ const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
 data.setCacheDir(path.join(app.getPath('userData'), 'cache'));
 
 const isMac = process.platform === 'darwin', isWin = process.platform === 'win32';
-const TITLE = 'Claude Code Manager';
+const TITLE = DEV ? 'Claude Code Manager DEV' : 'Claude Code Manager';
 if (isWin) app.setAppUserModelId('local.claude-code-manager'); // = build.appId; HTML5 Notification needs it on Windows
 // 한 번에 한 인스턴스만 :: 두 번째는 바로 끝내고 첫 창을 앞으로 (사용 분 중복 · 로그인 때 남은 옛 인스턴스 겹침 방지). 개발 실행은 설치 앱 옆에 띄울 수 있다
 if (app.isPackaged && !app.requestSingleInstanceLock()) app.exit(0);
@@ -80,6 +88,10 @@ ipcMain.handle('cli:version', () => data.cliVersion());
 ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
 ipcMain.handle('git:info', (_e, cwd) => data.gitInfo(cwd));
+// folder tree: one level per call; a link counts as a folder when it points at one
+ipcMain.handle('tree:list', async (_e, dir) => Promise.all((await fs.promises.readdir(dir, { withFileTypes: true })).map(async (d) => ({ name: d.name,
+  dir: d.isDirectory() || (d.isSymbolicLink() && await fs.promises.stat(path.join(dir, d.name)).then((st) => st.isDirectory(), () => false)) }))));
+ipcMain.handle('tree:reveal', (_e, p) => shell.showItemInFolder(p));
 ipcMain.handle('agents:respawnAll', () => data.respawnAll());
 ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
@@ -252,8 +264,8 @@ const ccmyDeps = {
   leadSent: (id, sessionId, text) => win.webContents.executeJavaScript(`ccmyLeadSent(${JSON.stringify(id)}, ${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`),
   leadAsk: (id, q) => win.webContents.executeJavaScript(`ccmyLeadAsk(${JSON.stringify(id)}, ${JSON.stringify(q)})`),
   leadOff: (id, why) => win.webContents.executeJavaScript(`ccmyLeadOff(${JSON.stringify(id)}, ${JSON.stringify(why)})`),
-  linkAdd: (l) => win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
-  chainAdd: (c) => win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
+  linkAdd: (l) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
+  chainAdd: (c) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
   chainCheck: (id) => win.webContents.executeJavaScript(`ccmyChainCheck(${JSON.stringify(id)})`),
   chainDone: (id, text) => win.webContents.executeJavaScript(`ccmyChainDone(${JSON.stringify(id)}, ${JSON.stringify(text)})`),
   newOpts: () => win.webContents.executeJavaScript('ccmyNewOpts()'),
@@ -363,8 +375,8 @@ function watch(dir, opts, event, filter) {
 // Accelerators per platform. Off mac, menu accelerators fire before the page, so Ctrl+N/K/W (and the stock Edit
 // menu's Ctrl+C/V/…) would steal keys from the xterm terminal (^C interrupt, ^W/^K line editing): use Ctrl+Shift+… there.
 const ACC = isMac
-  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
-  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
+  ? { new: 'CmdOrCtrl+N', search: 'CmdOrCtrl+K', needs: 'CmdOrCtrl+]', tree: 'CmdOrCtrl+B', palette: 'CmdOrCtrl+Shift+P', close: 'CmdOrCtrl+W', sub: (n) => `CmdOrCtrl+Shift+${n}`, split: 'CmdOrCtrl+\\', swap: 'CmdOrCtrl+Shift+\\', layout: 'CmdOrCtrl+Alt+\\' }
+  : { new: 'Ctrl+Shift+N', search: 'Ctrl+Shift+K', needs: 'Ctrl+Shift+]', tree: 'Ctrl+Shift+B', palette: 'Ctrl+Shift+P', close: 'Ctrl+Shift+W', sub: (n) => `Ctrl+Alt+${n}`, split: 'Ctrl+Shift+\\', swap: 'Ctrl+Alt+\\', layout: 'Ctrl+Alt+Shift+\\' }; // Ctrl+\ is SIGQUIT in a terminal
 // non-mac Edit menu: roles stay (items work) but registerAccelerator:false leaves the keys to Chromium / xterm
 const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'selectAll'].map((r) => r === 'separator' ? { type: 'separator' } : { role: r, registerAccelerator: false }) };
 
@@ -376,7 +388,7 @@ const NEEDS_GLOBAL = 'Ctrl+Alt+]'; // J clashed with other apps (⌘⌥J is the 
 const SHORTCUTS = [
   ['세션 · 탭', '새 세션…', ACC.new, 'new'],
   ['세션 · 탭', '세션 목록 · 대화 검색', ACC.search, 'search'],
-  ['세션 · 탭', `가장 오래 기다린 세션으로 (다른 앱에서는 ${isMac ? '⌃⌥]' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
+  ['세션 · 탭', `가장 오래 기다린 세션으로 · 없으면 안 본 완료 세션 (다른 앱에서는 ${isMac ? '⌃⌥]' : NEEDS_GLOBAL})`, ACC.needs, 'needs'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ['세션 · 탭', `${n}번째 탭`, `CmdOrCtrl+${n}`, 'tab', n]),
   ['세션 · 탭', '마지막 탭', 'CmdOrCtrl+0', 'tab', 0],
   ['세션 · 탭', '다음 탭', 'Ctrl+Tab', 'next'],
@@ -392,8 +404,10 @@ const SHORTCUTS = [
   ['세션 화면', '통계', ACC.sub(3), 'sub', 'stats'],
   ['세션 화면', '메모리', ACC.sub(4), 'sub', 'memory'],
   ['세션 화면', '셸 패널 보이기/숨기기', 'Ctrl+`', 'shell'],
+  ['세션 화면', '폴더 트리 보이기/숨기기', ACC.tree, 'tree'],
+  ['기타', '명령 팔레트 (모든 명령 찾기)', ACC.palette, 'palette'],
 ];
-ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc]) => ({ group, label, acc })); });
+ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc, action, arg]) => ({ group, label, acc, action, arg })); });
 function buildMenu() {
   const key = (action, arg) => () => send('shortcut', { action, arg });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -411,7 +425,7 @@ function buildMenu() {
 
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.whenReady().then(() => {
-  try { globalShortcut.register(NEEDS_GLOBAL, () => { if (!win || win.isDestroyed()) return; win.show(); win.focus(); send('shortcut', { action: 'needs' }); }); } catch { /* taken by another app: the in-app key still works */ }
+  if (!DEV) try { globalShortcut.register(NEEDS_GLOBAL, () => { if (!win || win.isDestroyed()) return; win.show(); win.focus(); send('shortcut', { action: 'needs' }); }); } catch { /* taken by another app: the in-app key still works */ }
   scheduleUpdateChecks();
   if (app.isPackaged) appusage.start(app.getVersion()); // dev runs and harness scripts are not team usage
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, '..', 'build', 'icon.png')); // dev runs show our icon too

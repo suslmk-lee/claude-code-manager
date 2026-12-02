@@ -9,6 +9,18 @@
 </head>
 <body>
   <header>
+    <button class="tab-arrow" id="tabs-prev" hidden data-tip="이전 탭 보기">‹</button>
+    <div id="tabs"></div>
+    <button class="tab-arrow" id="tabs-next" hidden data-tip="다음 탭 보기">›</button>
+    <button id="btn-new" class="icon" data-tip="새 세션 (⌘N)"><svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+    <div class="spacer"></div>
+    <div class="menu" id="profile-menu">
+      <button class="profile" id="btn-profile"><span class="avatar">?</span><span class="profile-text">계정…</span><span class="chev">⌄</span></button>
+      <div class="flyout profile-pop" id="profile-pop"></div>
+    </div>
+    <button id="btn-update" class="primary" hidden></button>
+  </header>
+  <div id="toolbar">
     <div class="menu" id="sessions-menu">
       <button class="nav" id="btn-sessions">세션 ▾</button>
       <div class="flyout" id="flyout">
@@ -18,16 +30,9 @@
       </div>
     </div>
     <button class="nav icon sq" id="btn-workspace" data-tip="워크스페이스" aria-label="워크스페이스"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button>
-    <button class="tab-arrow" id="tabs-prev" hidden data-tip="이전 탭 보기">‹</button>
-    <div id="tabs"></div>
-    <button class="tab-arrow" id="tabs-next" hidden data-tip="다음 탭 보기">›</button>
-    <div class="spacer"></div>
-    <div class="menu" id="profile-menu">
-      <button class="profile" id="btn-profile"><span class="avatar">?</span><span class="profile-text">계정…</span><span class="chev">⌄</span></button>
-      <div class="flyout profile-pop" id="profile-pop"></div>
-    </div>
-    <button id="btn-update" class="primary" hidden></button>
-    <button id="btn-new" class="icon" data-tip="새 세션 (⌘N)"><svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+    <button class="nav icon sq" id="btn-tree" data-tip="폴더 트리" aria-label="폴더 트리"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14M5.8 9h1.6M5.8 12h1.6"/></svg></button>
+    <div id="addr-wrap"><button id="addr" aria-haspopup="true" aria-expanded="false"></button><div id="addr-pop" hidden></div></div>
+    <span id="addr-acts"></span>
     <div class="menu" id="gear-menu">
       <button id="btn-gear" class="icon" aria-label="메뉴"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <div class="flyout gear-pop">
@@ -41,9 +46,10 @@
         <div class="ver" id="ver-row" data-tip="누르면 새 버전이 있는지 확인합니다"><span class="ver-name">Claude Code Manager v<span id="app-ver"></span></span><span id="ver-status" class="msg"></span></div>
       </div>
     </div>
-  </header>
+  </div>
 
   <main id="view-sessions" class="view">
+    <aside id="tree-pane" class="hidden"></aside>
     <section id="session-detail"><div class="empty">「세션 ▾」에서 세션을 고르면 탭으로 열립니다</div></section>
     <aside id="browser-pane" class="hidden">
       <div id="br-divider"></div>
@@ -172,6 +178,9 @@
   <script src="transcript.js"></script>
   <script src="chat.js"></script>
   <script src="browser.js"></script>
+  <script src="tree.js"></script>
+  <script src="peek.js"></script>
+  <script src="palette.js"></script>
   <script src="ccmy.js"></script>
 </body>
 </html>

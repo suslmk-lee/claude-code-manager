@@ -268,7 +268,9 @@ async function gitInfo(cwd) {
   // --no-optional-locks: status never takes index.lock, so it can't collide with the user's own git in that repo
   const run = (args) => new Promise((res) => execFile('git', ['--no-optional-locks', '-C', cwd, ...args], { env: env(), timeout: 4000, windowsHide: true }, (e, out) => res(e ? null : String(out))));
   const branch = (await run(['rev-parse', '--abbrev-ref', 'HEAD']))?.trim();
-  const info = branch ? { branch, dirty: !!(await run(['status', '--porcelain', '--untracked-files=no']))?.trim() } : null;
+  // commits here that the upstream lacks / commits the upstream has that are not here (as of the last fetch: nothing is fetched from here); no upstream → 0 0
+  const ab = branch ? ((await run(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])) || '').trim().split(/\s+/).map(Number) : [];
+  const info = branch ? { branch, dirty: !!(await run(['status', '--porcelain', '--untracked-files=no']))?.trim(), ahead: ab[0] || 0, behind: ab[1] || 0 } : null;
   gitCache.set(cwd, { at: Date.now(), info });
   return info;
 }
@@ -305,6 +307,17 @@ async function liveVersions(p = profile()) {
   }
   return out;
 }
+// Live processes started through the Agent SDK (the registry says entrypoint "sdk-ts"). One that keeps no transcript is a helper,
+// not a session to manage: CCMy's own conversations run this way (persistSession: false), and Claude Code lists them like any other.
+async function sdkLive(p = profile()) {
+  const out = new Set();
+  const dir = pdir(p, 'sessions');
+  for (const f of (await fsp.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json'))) {
+    const d = await readJson(path.join(dir, f), null);
+    if (d?.sessionId && d.entrypoint === 'sdk-ts') out.add(d.sessionId);
+  }
+  return out;
+}
 let cliVersionCache = { at: 0, v: null };
 async function cliVersion() {
   if (Date.now() - cliVersionCache.at < 60000) return cliVersionCache.v; // the binary can update while we run
@@ -322,7 +335,7 @@ async function listSessions() {
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
-  const [agents, history, pins, versions] = await Promise.all([listAgents(p), readHistory(p), readPins(p), liveVersions(p)]);
+  const [agents, history, pins, versions, sdk] = await Promise.all([listAgents(p), readHistory(p), readPins(p), liveVersions(p), sdkLive(p)]);
   const byId = new Map();
   const projects = pdir(p, 'projects');
   let dirs = [];
@@ -343,6 +356,7 @@ async function listProfileSessions(p) {
     }));
   }));
   for (const a of agents) {
+    if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state
     Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: a.status, state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
@@ -900,5 +914,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

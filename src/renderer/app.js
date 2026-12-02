@@ -54,8 +54,10 @@ function setView(v) {
   if (v === 'stats') loadStats();
   if (v === 'workspace' && typeof loadWorkspace === 'function') loadWorkspace();
   if (v === 'sessions') fitCurrent();
+  if (typeof renderAddr === 'function') renderAddr();
 }
 $('#btn-memory').onclick = () => setView(S.view === 'memory' ? 'sessions' : 'memory');
+if (api.dev) { document.title += ' DEV'; $('#btn-refresh').after(el('button', { text: '↻  화면 다시 불러오기 (DEV)', 'data-tip': '고친 화면 코드를 다시 읽습니다 (⌘R) · 메인 쪽 수정은 npm start 를 다시', onclick: () => location.reload() })); $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
 $('#btn-workspace').onclick = () => setView(S.view === 'workspace' ? 'sessions' : 'workspace');
 // every full-screen view (워크스페이스 · 통계 · 메모리) carries a way back: this button, Esc, or any session tab
 const viewCloseBtn = () => el('button', { class: 'view-close', text: '× 세션으로', 'data-tip': '세션 화면으로 돌아가기 (Esc)', onclick: () => setView('sessions') });
@@ -93,15 +95,14 @@ async function loadSessions() {
   if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id)); if (S.group.length < 2) S.group = null; }
   renderSessionList();
   renderTabs();
-  const head = $('#detail-head'), s = cur();
-  if (head && s) head.replaceWith(buildHead(s)); // live refresh touches the header only, so the terminal keeps focus
+  const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
   // worker came up after the tab switched): attach. Never auto-resume a stopped session, never undo the user's detach.
   const st = s && S.terms.get(s.sessionId);
   if (st && S.view === 'sessions' && S.tab === 'terminal' && !st.ptyId && !st.detached && !st.btn.disabled && attachArgs(s)?.[0] === 'attach') attach(s);
   // render when the selection changed (a hand-off) or nothing is shown for it yet (first load with a remembered selection)
-  if (S.sel !== selBefore || (s && !head)) renderDetail();
+  if (S.sel !== selBefore || (s && !$('#session-detail .tabs'))) renderDetail();
   else if (typeof refreshTerminalActivity === 'function') refreshTerminalActivity();
 }
 // `/background` (or ←) in another terminal ends that interactive session and continues it under a new daemon id
@@ -138,11 +139,14 @@ let prevNeeds = null; // null until the first load, so sessions already waiting 
 // 작업 완료 알림 (모양 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
 // on screen in the focused window stay quiet; needs-input has its own notification above.
 const workingSince = new Map(); // sessionId → when it was first seen working
+// finished while the user was looking elsewhere, and not opened since: the green dot and the 완료 pill (a resting session is grey)
+const freshDone = new Set();
+const fresh = (s) => (freshDone.has(s.sessionId) && !needsInput(s) ? ' fresh' : '');
 let doneBooted = false;
 function trackDone() {
   for (const s of S.sessions) {
     const a = activity(s), id = s.sessionId;
-    if (a === 'working') { if (!workingSince.has(id)) workingSince.set(id, Date.now()); continue; }
+    if (a === 'working') { freshDone.delete(id); if (!workingSince.has(id)) workingSince.set(id, Date.now()); continue; }
     const since = workingSince.get(id);
     workingSince.delete(id);
     if (!since || !doneBooted) continue;
@@ -154,6 +158,7 @@ function trackDone() {
     if (typeof ccmyAutoOn === 'function' && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
     if (Date.now() - since < 10000) continue;
     if (document.hasFocus() && S.view === 'sessions' && (id === S.sel || (groupShown() && S.group.includes(id)))) continue;
+    freshDone.add(id);
     if (typeof ccmyDone === 'function') ccmyDone(s); // the CCMy card stays even with the OS notification switched off
     if (typeof LOOK !== 'undefined' && LOOK.doneNotify === 'off') continue;
     try {
@@ -168,11 +173,16 @@ function trackNeedsInput() {
   const now = new Set(S.sessions.filter(needsInput).map((s) => s.sessionId));
   if (prevNeeds) for (const id of now) if (!prevNeeds.has(id)) notifyNeedsInput(S.sessions.find((s) => s.sessionId === id));
   for (const id of [...S.unseen]) if (!now.has(id)) S.unseen.delete(id);
+  for (const id of [...freshDone]) if (!S.sessions.some((s) => s.sessionId === id)) freshDone.delete(id);
   prevNeeds = now;
   api.setBadge(now.size);
-  const btn = $('#btn-sessions');
-  btn.replaceChildren('세션 ▾', now.size ? el('span', { class: 'pill', text: String(now.size) }) : '');
+  renderSessBtn(now.size);
   if (typeof ccmyRender === 'function') { ccmyRender(); ccmyTick(); }
+}
+// the count beside 세션 ▾: yellow = waiting for an answer, green = finished and not looked at yet
+function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
+  const done = S.sessions.filter((s) => fresh(s)).length;
+  $('#btn-sessions').replaceChildren('세션 ▾', needs ? el('span', { class: 'pill', text: String(needs), 'data-tip': `입력을 기다리는 세션 ${needs}개` }) : '', done ? el('span', { class: 'pill ok', text: String(done), 'data-tip': `끝났고 아직 안 본 세션 ${done}개` }) : '');
 }
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);
@@ -207,23 +217,25 @@ function renderTabs() {
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   saveTabs();
   const all = [...S.local, ...S.sessions];
+  if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
+  const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   $('#tabs').replaceChildren(...S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean).map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
       // a cut-off name drifts to show the rest while hovered
-      onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: () => openSession(s.sessionId), oncontextmenu: (e) => showCtx(e, s),
+      onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
       ondragstart: (e) => { S.dragTab = s.sessionId; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.sessionId); setTimeout(() => t.classList.add('dragging')); },
       ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
       ondrop: (e) => { e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
-      el('span', { class: `glyph ${st} ${s.live || s.local ? 'live' : 'off'}` }),
+      el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       S.group?.includes(s.sessionId) ? el('span', { class: 'side', text: '①②③④'[S.group.indexOf(s.sessionId)], 'data-tip': `나란히 보기의 ${S.group.indexOf(s.sessionId) + 1}번 창` }) : null,
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       profileBadge(s),
-      S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : null,
+      S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
   }));
@@ -257,7 +269,7 @@ function openSession(id) {
   if (!S.tabs.includes(id)) S.tabs.push(id);
   S.picker = false;
   S.sel = id;
-  S.unseen.delete(id);
+  S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
   closeFlyout();
   if (S.view !== 'sessions') setView('sessions');
   renderSessionList(); renderTabs(); renderDetail();
@@ -337,7 +349,7 @@ function pickerPane(taken) {
   const all = [...S.local, ...S.sessions].filter((x) => !taken.includes(x.sessionId) && !x.starting);
   const list = el('div', { class: 'pick-list' });
   const row = (x) => el('div', { class: 'pick-row', onclick: () => pickSplit(x.sessionId) },
-    el('span', { class: `glyph ${activity(x)} ${x.live || x.local ? 'live' : 'off'}` }), el('span', { class: 'name', text: x.name }), el('span', { class: 'path', text: shortPath(x.cwd) }));
+    el('span', { class: `glyph ${activity(x)}${fresh(x)} ${x.live || x.local ? 'live' : 'off'}` }), el('span', { class: 'name', text: x.name }), el('span', { class: 'path', text: shortPath(x.cwd) }));
   const draw = (q = '') => {
     const hit = all.filter((x) => !q || `${x.name} ${x.cwd}`.toLowerCase().includes(q.toLowerCase()));
     const open = S.tabs.map((id) => hit.find((x) => x.sessionId === id)).filter(Boolean), rest = hit.filter((x) => !S.tabs.includes(x.sessionId)).slice(0, 60);
@@ -362,11 +374,10 @@ function toggleLayout() { S.layout = S.layout === 'cols' ? 'tile' : 'cols'; save
 function activatePane(id, refocus = true) { // refocus false: the click already put focus where the user wants it (terminal or its shell)
   const t = S.terms.get(id);
   if (id === S.sel || !S.group?.includes(id)) { if (refocus) t?.term.focus(); return; }
-  S.sel = id; S.unseen.delete(id);
+  S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
   renderTabs(); renderSessionList();
   for (const c of document.querySelectorAll('.split-col')) c.classList.toggle('on', c.dataset.id === id);
-  const head = $('#detail-head'), s = cur();
-  if (head && s) head.replaceWith(buildHead(s));
+  const s = cur(); renderAddr();
   renderShellPanel(); if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
   $('#session-detail .shell-toggle')?.replaceWith(shellToggleBtn());
   if (refocus) t?.term.focus();
@@ -392,6 +403,21 @@ function renderSessionList() {
   group('완료', by.done || []);
   group('트랜스크립트만', by.other || []);
 }
+// a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
+const GIT = new Map(); // cwd → last answer (null: not a repository)
+function gitMark(node, cwd, fallback = '', none = fallback) {
+  const paint = (g) => { node.classList.toggle('dirty', !!g?.dirty); node.replaceChildren(...(g ? [g.branch + (g.dirty ? '*' : ''),
+    g.ahead ? el('span', { class: 'g-up', text: ` ↑${g.ahead}`, 'data-tip': `올리지 않은 커밋 ${g.ahead}개 (push 필요)` }) : null,
+    g.behind ? el('span', { class: 'g-dn', text: ` ↓${g.behind}`, 'data-tip': `원격에만 있는 커밋 ${g.behind}개 (pull 필요) · 마지막 fetch 기준` }) : null] : [g === null ? none : fallback]).filter(Boolean)); };
+  paint(GIT.get(cwd));
+  if (cwd) api.gitInfo(cwd).then((g) => { GIT.set(cwd, g); paint(g); }).catch(() => {});
+  return node;
+}
+const projName = (s) => { const h = sessionHome(s); return h ? h.split(/[\\/]/).filter(Boolean).pop() || h : ''; };
+function showProject(dir) { // the workspace, at that folder's card (the running ones sit at the top)
+  setView('workspace');
+  setTimeout(() => { const c = [...document.querySelectorAll('#workspace-detail [data-path]')].find((x) => x.dataset.path === dir); if (c) { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('ws-flash'); setTimeout(() => c.classList.remove('ws-flash'), 1600); } }, 80);
+}
 function linksLabel(job) {
   if (!job) return '';
   const n = job.prs?.length || 0;
@@ -399,11 +425,15 @@ function linksLabel(job) {
   return [pr, job.frames ? '⧉' + (job.frames > 1 ? job.frames : '') : ''].filter(Boolean).join(' ');
 }
 const profileBadge = (s) => (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
+const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s) {
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
-  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: () => openSession(s.sessionId), oncontextmenu: (e) => showCtx(e, s) },
-    el('span', { class: 'name' }, el('span', { class: `glyph ${st} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s)),
+  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
+    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
+    el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
+      s.live ? gitMark(el('span', { class: 'pb' }), sessionDir(s), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
     el('span', { class: 'detail', text: detail }),
     el('span', { class: 'links', text: linksLabel(s.job) }),
     el('span', { class: 'age', text: fmtAgo(s.lastActivity) }));
@@ -444,7 +474,7 @@ function statusLine(s) {
     pr?.url ? [sep(), el('a', { class: 'sl-pr', href: pr.url, target: '_blank', 'data-tip': pr.url, text: `${/merge_requests/.test(pr.url) ? 'MR !' : 'PR #'}${pr.number}` })] : null,
     (s.job?.prs?.length || 0) > 1 ? el('span', { class: 'msg', text: ` (+${s.job.prs.length - 1})` }) : null,
   ].flat().filter((x) => x != null));
-  api.gitInfo(s.workCwd || s.cwd).then((g) => { const b = line.querySelector('.sl-branch'); if (!b) return; if (g) { b.textContent = g.branch + (g.dirty ? '*' : ''); b.classList.toggle('dirty', g.dirty); } else if (b.textContent === '…') b.textContent = s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : 'no git'; });
+  gitMark(line.querySelector('.sl-branch'), s.workCwd || s.cwd, brName(s) || '…', brName(s) || 'no git');
   if (!s.profile || s.profile === 'default') getUsage().then((u) => { const e = line.querySelector('.sl-usage'); if (!e) return; if (!u) { e.textContent = '사용량 캐시 없음'; return; }
     e.replaceChildren(
       el('span', { 'data-tip': `5시간 창 사용률 · ${fmtUntil(u.fiveHour.resetsAt) || '곧'} 뒤 초기화` }, '5h ', el('b', { class: u.fiveHour.pct >= 80 ? 'warn' : '', text: `${u.fiveHour.pct}%` }), ` (${fmtUntil(u.fiveHour.resetsAt)})`),
@@ -473,17 +503,66 @@ function buildHead(s) {
     el('span', { class: 'actions' }, ...actions),
     ...(s.local ? [] : statusLine(s)));
 }
+// Motion on a switch. The page is rebuilt on every render, so nothing can transition by itself: the sub-tab marker is a separate
+// element that slides from where it was, and the pane comes in from the side the new tab or sub-tab lies on.
+const SUBTABS = ['terminal', 'transcript', 'stats', 'memory'];
+function moveIn(seg, pane, s) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ease = 'cubic-bezier(.16,1,.3,1)', was = moveIn.was || {};
+  const b = seg?.querySelector('button.active');
+  if (b) {
+    const cs = getComputedStyle(b), ind = el('i', { class: 'seg-ind' }), to = { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' };
+    Object.assign(ind.style, { background: cs.background, boxShadow: cs.boxShadow, borderRadius: cs.borderRadius, top: b.offsetTop + 'px', height: b.offsetHeight + 'px', ...to });
+    seg.classList.add('has-ind'); seg.prepend(ind);
+    if (!calm && was.ind && was.ind.left !== to.left) {
+      const glide = { duration: 260, easing: 'cubic-bezier(.4,0,.2,1)' }, dim = getComputedStyle(seg.querySelector('button:not(.active)')).color, lit = cs.color; // lit is read now: cs is live and turns dim once the label starts fading in
+      // even pace: an ease-out jumps most of the way in the first frames
+      ind.animate([was.ind, to], glide);
+      b.animate([{ color: dim }, { color: lit }], glide); // the labels trade brightness while the marker travels
+      seg.querySelectorAll('button')[SUBTABS.indexOf(was.tab)]?.animate([{ color: lit }, { color: dim }], glide);
+    }
+    moveIn.ind = to;
+  }
+  const now = { id: s.sessionId, tab: S.tab, ind: moveIn.ind };
+  const dir = was.id && was.id !== now.id ? Math.sign(S.tabs.indexOf(now.id) - S.tabs.indexOf(was.id)) || 1 : was.tab !== now.tab && was.id ? Math.sign(SUBTABS.indexOf(now.tab) - SUBTABS.indexOf(was.tab)) : 0;
+  // the terminal only slides: fading it from nothing shows whatever is behind it for a moment (the desktop, with a see-through window), which reads as a flash
+  const term = pane.classList.contains('term');
+  if (!calm && dir) pane.animate([{ ...(term ? {} : { opacity: 0 }), transform: `translateX(${dir * (term ? 10 : 16)}px)` }, { ...(term ? {} : { opacity: 1 }), transform: 'none' }], { duration: term ? 180 : 220, easing: ease });
+  moveIn.was = now;
+}
+// the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
+const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스페이스' };
+function renderAddr() {
+  const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
+  if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
+  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: brName(s) });
+  if (!s.local) gitMark(branch, s.workCwd || s.cwd, brName(s));
+  a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
+  a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
+  a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,
+    el('span', { class: 'badge' + (s.live ? ' live' : ''), text: s.live ? `live · ${s.status || s.state || ''}`.replace(/ · $/, '') : (s.kind || 'transcript') }),
+    el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
+    el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
+  $('#addr-acts').replaceChildren(...[
+    !s.local || s.chatNew ? el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => { toggleBrowser(s); renderDetail(); } }) : null,
+    s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
+  pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s));
+}
+$('#addr').onclick = () => { S.addrOpen = !S.addrOpen; renderAddr(); };
+document.addEventListener('mousedown', (e) => { if (S.addrOpen && !$('#addr-wrap').contains(e.target)) { S.addrOpen = false; renderAddr(); } }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.addrOpen) { S.addrOpen = false; renderAddr(); } });
 function renderDetail() {
+  if (typeof treeSync === 'function') treeSync();
+  renderAddr();
   const s = cur();
   const sec = $('#session-detail');
   if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
-  const head = buildHead(s);
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
   const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...[['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']].map(([k, label]) =>
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
-  sec.replaceChildren(el('div', { class: 'head-wrap' }, el('div', { class: 'head-strip' }, el('i')), head), tabs, pane); // head is an overlay: hidden until the strip is hovered, so the pane never reflows
+  sec.replaceChildren(tabs, pane); // the session head lives in the tool row now (renderAddr)
+  moveIn(tabs.querySelector('.seg'), pane, s);
   renderShellPanel();
   if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
   const group = S.tab === 'terminal' ? groupSessions() : null;
@@ -533,7 +612,7 @@ function attachArgs(s) {
 const clicksLocal = () => !(typeof LOOK !== 'undefined' && LOOK.termClicks === 'on');
 // localClicks: a function saying whether this terminal keeps mouse clicks to itself (the Claude terminal) — then drag-selection
 // stays on even while the program tracks the mouse. Omitted (the shell panel) = xterm's default: the program owns the drag.
-function newXterm({ localClicks } = {}) {
+function newXterm({ localClicks, swallow } = {}) {
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, ...xtermOptions() }); // theme + font from termlook.js (user-chosen, persisted)
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -541,6 +620,7 @@ function newXterm({ localClicks } = {}) {
   term.open(box);
   term.attachCustomKeyEventHandler((e) => {
     if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) return false; // ⌥digit = tab switch, not terminal input
+    if (swallow && swallow(e)) return false;
     if (!isMac && e.type === 'keydown' && e.ctrlKey && !e.altKey && !e.metaKey) { // Windows Terminal style clipboard
       const k = e.key.toLowerCase();
       if (k === 'c' && (e.shiftKey || term.hasSelection())) { e.preventDefault(); if (term.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(() => {}); return false; } // plain Ctrl+C without selection = ^C
@@ -565,10 +645,16 @@ function newXterm({ localClicks } = {}) {
   return { term, fit, box, syncSelection };
 }
 function createTerm(s) {
-  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal });
+  // ← in an empty prompt backgrounds the session and opens Claude's agents view: kept out while the count says the prompt is empty
+  const leftGuard = (e) => {
+    if (e.key !== 'ArrowLeft' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || LOOK.leftGuard === 'off' || !t.ptyId || !promptEmpty(t.prompt)) return false;
+    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (모양 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
+    return true;
+  };
+  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal, swallow: leftGuard });
   const status = el('span', { text: '연결 안 됨' });
   const btn = el('button', { class: 'ico', onclick: () => { t.detached = !!t.ptyId; return t.ptyId ? api.ptyKill(t.ptyId) : attach(s); } }); // detached = the user let go: no auto re-attach
-  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, bar: el('div', { class: 'term-bar' }, btn, status) }; // 모양 lives in the gear menu
+  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 모양 lives in the gear menu
   // one button toggles: detach only ends the `claude attach` client, the background session keeps running
   t.setLabel = () => { const live = (S.sessions.find((x) => x.sessionId === s.sessionId) || s).live; const [icon, tip] = t.ptyId ? (live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']); btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip; }; // fresh state: s is the object from when the tab was built
   t.setLabel();
@@ -586,6 +672,7 @@ function createTerm(s) {
     // second): they are not typing, so neither the catch-up below nor the wheeled-up reset may fire on them
     if (isTermReport(d)) { if (/^\x1b\[<64;/.test(d)) t.wheeledUp = true; } // SGR button 64 = wheel up
     else {
+      t.prompt = promptTrack(t.prompt, d);
       const b = term.buffer.active;
       if (b.type === 'alternate') { if (t.wheeledUp || tuiScrolledUp()) api.ptyWrite(t.ptyId, '\x1b[1;5F'); }
       else if (b.viewportY < b.baseY) term.scrollToBottom(); // classic renderer: xterm's own scrollback
@@ -710,7 +797,7 @@ function toggleShell(id = S.sel) {
   if (groupShown() && S.group.includes(id)) { // this pane's shell only
     const on = !S.paneShells.delete(id);
     if (on) { S.paneShells.add(id); S.focusShell = id; }
-    if (id !== S.sel) { S.sel = id; renderTabs(); }
+    if (id !== S.sel) { S.sel = id; renderTabs(); if (typeof treeSync === 'function') treeSync(); }
     saveTabs(); renderDetail();
     return;
   }
@@ -991,6 +1078,7 @@ function showCtx(e, s) {
   const items = [
     el('div', { class: 'head', text: s.name }),
     S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
+    s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
     t?.ptyId ? item(s.live ? '떼기 (detach)' : '터미널 닫기', () => api.ptyKill(t.ptyId))
       : (!s.live || bg) ? item(s.live ? '붙기 (attach)' : '이어가기 (resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); }) : null,
     ...(S.group?.includes(s.sessionId) ? [item('나란히 보기에서 빼기', () => dropSplit(s.sessionId)), item('나란히 보기 끄기 (전체)', () => setGroup(null))]
@@ -1129,7 +1217,7 @@ renderProfile().then(renderProfilePop); // filled up front, so the hover flyout 
 // ---------- keyboard shortcuts (menu accelerators via main, ⌥digit directly; Ctrl+Shift+N/K/W and Ctrl+Alt+1-4 off mac) ----------
 function selectTabN(n) { const id = n === 0 ? S.tabs[S.tabs.length - 1] : S.tabs[n - 1]; if (id) openSession(id); }
 function stepTab(d) { if (!S.tabs.length) return; const i = S.tabs.indexOf(S.sel); openSession(S.tabs[(i + d + S.tabs.length) % S.tabs.length]); }
-api.onShortcut(({ action, arg }) => {
+function runAction(action, arg) {
   if (action === 'tab') selectTabN(arg);
   else if (action === 'next') stepTab(1);
   else if (action === 'prev') stepTab(-1);
@@ -1143,8 +1231,11 @@ api.onShortcut(({ action, arg }) => {
   else if (action === 'splitLayout') { if (groupShown() && S.group.length === 3) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') showKeys();
+  else if (action === 'tree') $('#btn-tree').click();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
-});
+  else if (action === 'palette') openPalette();
+}
+api.onShortcut(({ action, arg }) => runAction(action, arg));
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); selectTabN(Number(e.code.slice(5))); }
 }, true);

@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron'); // sandboxed preload
 const on = (ch) => (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on(ch, h); return () => ipcRenderer.off(ch, h); };
 
 contextBridge.exposeInMainWorld('api', {
+  dev: process.env.CCM_DEV === '1', // the dev copy: marked in the header, no automatic sends
   platform: process.platform, // renderer has no Node: expose what it needs for paths and shortcut labels
   home: process.env.USERPROFILE || process.env.HOME || '',
   sep: process.platform === 'win32' ? '\\' : '/',
@@ -27,6 +28,8 @@ contextBridge.exposeInMainWorld('api', {
   usage: () => ipcRenderer.invoke('usage:get'),
   account: () => ipcRenderer.invoke('account:get'),
   gitInfo: (cwd) => ipcRenderer.invoke('git:info', cwd),
+  treeList: (dir) => ipcRenderer.invoke('tree:list', dir),
+  treeReveal: (p) => ipcRenderer.invoke('tree:reveal', p),
   respawnAll: () => ipcRenderer.invoke('agents:respawnAll'),
   renameSession: (req) => ipcRenderer.invoke('session:rename', req),
   deleteTranscript: (req) => ipcRenderer.invoke('session:deleteTranscript', req),
