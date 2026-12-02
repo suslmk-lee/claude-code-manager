@@ -43,6 +43,7 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   assert.deepEqual(second.body.done.map((d) => [d.id, d.ok]), [[1, true], [2, false], [3, false]]);
 
   await remote.alert('needs', { id: 'aaaa1111', name: 'A', body: '진행할까요?' });
+  assert.equal(calls.shift().url, 'http://qm.test/ccm/sync'); // 폰이 질문 글을 바로 읽도록 상태를 먼저 올린다
   assert.deepEqual(calls.shift(), { url: 'http://qm.test/ccm/alert', auth: 'Bearer qmo_x', body: { kind: 'needs', session: 'aaaa1111', name: 'A', body: '진행할까요?' } });
 
   // 되돌리기 어려운 일은 폰에서 시작하지 않는다 (폰 전용 목록 :: 머지 · push 는 허용, 배포 · 삭제 등은 막음)
@@ -179,4 +180,94 @@ test('remote forbid: phone list is narrower than CCMy auto-continue (merge · pu
     assert.ok(ccmy.test(no), `CCMy 도 막아야 함 :: ${no}`);
   }
   assert.ok(ccmy.test('PR 머지해')); // CCMy 이어서 진행은 그대로 막는다
+});
+
+test('remote: lastAsk :: 마지막 답이 질문으로 끝날 때만, 보기 목록 포함 · 비밀값 가림 · 600자', () => {
+  const a = (text, ...more) => remote.lastAsk([{ role: 'user', text: '해줘' }, { role: 'assistant', text }, ...more]);
+  assert.equal(a('테스트 통과했습니다.\n\nPR #3 을 main 에 머지할까요?'), 'PR #3 을 main 에 머지할까요?');
+  assert.equal(a('정리했습니다.'), null);
+  assert.equal(a('PR: https://github.com/x/y/pull/3?w=1'), null); // 주소의 ? 는 질문 아님
+  assert.equal(a('`a?.b` 로 바꿨습니다.'), null);
+  assert.equal(a('두 가지가 있습니다.\n\n1. 지금 머지\n2. 리뷰 더 받기\n\n어느 쪽으로 할까요?'), '1. 지금 머지\n2. 리뷰 더 받기\n\n어느 쪽으로 할까요?'); // 앞의 보기
+  assert.equal(a('어느 쪽으로 할까요?\n\n- A안 :: 빠름\n- B안 :: 안전'), '어느 쪽으로 할까요?\n\n- A안 :: 빠름\n- B안 :: 안전'); // 뒤의 보기
+  assert.equal(a('진행할까요?\n\n(CI 는 통과)'), '진행할까요?\n\n(CI 는 통과)'); // 짧은 덧붙임
+  assert.equal(a('진행할까요?', { role: 'tool', text: '' }), null); // 그 뒤에 도구가 돌았음
+  assert.equal(a('진행할까요?', { role: 'user', text: '응' }), null); // 이미 답함
+  assert.equal(a('진행할까요?', { role: 'user', text: '<task-notification>x</task-notification>' }), '진행할까요?'); // 하네스 알림은 건너뜀
+  assert.match(a('키 sk-abcdefghijklmnopqrstuvwx 로 넣을까요?'), /키 •••• 로 넣을까요\?/);
+  const long = a('가'.repeat(2000) + '\n' + '나'.repeat(100) + '\n\n' + '다'.repeat(700) + ' 머지할까요?');
+  assert.ok(long.startsWith('…') && long.endsWith('머지할까요?') && long.length <= 601);
+  assert.equal(remote.lastAsk([]), null);
+  assert.equal(remote.lastAsk(null), null);
+});
+
+test('remote: sync 에 질문 (ask) · PR 을 싣는다 :: 보낼 수 있고 일하는 중이 아닌 세션만 파일을 읽는다', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  remote.setFetcher(async (url, opt) => { calls.push({ url, body: JSON.parse(opt.body) }); return { ok: true, status: 200, json: async () => ({ commands: [] }) }; });
+  const read = [];
+  const sessions = [
+    { id: 'aaaa1111', sessionId: 'S-A', name: 'A', state: 'idle', canSend: true, live: true, prs: [{ id: 3, href: 'https://github.com/x/y/pull/3' }, { id: 4, href: 'javascript:alert(1)' }] },
+    { id: 'bbbb2222', sessionId: 'S-B', name: 'B', state: 'working', canSend: true, live: true },
+    { id: 'cccc3333', sessionId: 'S-C', name: 'C', state: 'idle', canSend: false, live: true }, // Mac 일반 터미널
+    { id: 'dddd4444', sessionId: 'S-D', name: 'D', state: 'idle', canSend: false, tab: 'chat', live: true },
+  ];
+  const turns = { 'S-A': [{ role: 'assistant', text: 'PR 올렸습니다.\n\n머지할까요?' }], 'S-D': [{ role: 'assistant', text: '끝났습니다.' }] };
+  remote.setEnabled(true, { snapshot: async () => sessions, send: async () => {}, tail: async (id) => { read.push(id); return turns[id] || []; } });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const s = calls[0].body.sessions;
+  assert.deepEqual(read.sort(), ['S-A', 'S-D']);
+  assert.equal(s[0].ask, '머지할까요?');
+  assert.deepEqual(s[0].prs, [{ id: '3', href: 'https://github.com/x/y/pull/3' }]); // https 만
+  assert.equal(s[1].ask, null); assert.equal(s[1].prs, null);
+  assert.equal(s[3].ask, null);
+  remote.setEnabled(false);
+});
+
+test('remote: 깨우기 :: 깨면 곧장 sync, 바로 다시 묻지 않음 (2초), 서버가 모르면 (404) 쉬고, 끄면 멈춤', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  const waits = [{ status: 200, wake: true }, { status: 404 }];
+  remote.setFetcher(async (url) => {
+    const p = url.replace('http://qm.test', '');
+    calls.push(p);
+    if (p === '/ccm/wait') { const w = waits.shift() || { status: 200, wake: false }; return { ok: w.status === 200, status: w.status, json: async () => ({ wake: !!w.wake }) }; }
+    return { ok: true, status: 200, json: async () => ({ commands: [] }) };
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const n = (p) => calls.filter((c) => c === p).length;
+  remote.setEnabled(true, { snapshot: async () => [], send: async () => {}, wait: true });
+  for (let i = 0; i < 100 && n('/ccm/sync') < 2; i++) await sleep(10);
+  assert.equal(n('/ccm/sync'), 2); // 켤 때 한 번 + 깨서 한 번
+  assert.equal(n('/ccm/wait'), 1);
+  await sleep(300);
+  assert.equal(n('/ccm/wait'), 1); // 바로 다시 묻지 않음
+  for (let i = 0; i < 300 && n('/ccm/wait') < 2; i++) await sleep(10);
+  assert.equal(n('/ccm/wait'), 2); // 2초 뒤 다시 :: 이번엔 404
+  await sleep(300);
+  assert.equal(n('/ccm/wait'), 2); // 모르는 서버 :: 10분 쉼
+  assert.equal(n('/ccm/sync'), 2);
+  remote.setEnabled(false); // 쉬던 것도 바로 멈춤 (테스트가 10분을 기다리지 않음)
+  await sleep(50);
+  assert.equal(calls.length, 4);
+});
+
+test('remote: 깨우기는 main 이 켤 때만 (wait: true)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const calls = [];
+  remote.setFetcher(async (url) => { calls.push(url); return { ok: true, status: 200, json: async () => ({ commands: [] }) }; });
+  remote.setEnabled(true, { snapshot: async () => [], send: async () => {} });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(calls.length >= 1 && calls.every((u) => !u.endsWith('/ccm/wait')));
+  remote.setEnabled(false);
 });

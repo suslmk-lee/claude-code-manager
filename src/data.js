@@ -563,6 +563,39 @@ async function findTranscript(sessionId) {
   }
   return null;
 }
+// 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
+// 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
+const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }
+async function tailTurns(sessionId, bytes = 256 * 1024) {
+  const c = TAIL_CACHE.get(sessionId);
+  const file = c && fs.existsSync(c.file) ? c.file : await findTranscript(sessionId);
+  if (!file) return null;
+  const st = await fsp.stat(file);
+  if (c && c.file === file && c.size === st.size && c.mtime === st.mtimeMs && c.bytes === bytes) return c.turns;
+  const n = Math.min(st.size, bytes), buf = Buffer.alloc(n);
+  const fh = await fsp.open(file, 'r');
+  try { await fh.read(buf, 0, n, st.size - n); } finally { await fh.close(); }
+  const lines = buf.toString('utf8').split('\n');
+  if (n < st.size) lines.shift(); // 중간에서 잘린 첫 줄
+  const turns = [];
+  for (const line of lines) {
+    let d; try { d = JSON.parse(line); } catch { continue; }
+    if (d.isSidechain) continue;
+    const content = d.message?.content, blocks = Array.isArray(content) ? content : [];
+    if (d.type === 'user' && !d.isMeta) {
+      const text = blockText(content).trim();
+      if (text) turns.push({ role: 'user', text });
+      if (blocks.some((b) => b.type === 'tool_result')) turns.push({ role: 'result', text: '' });
+    } else if (d.type === 'assistant') {
+      const text = blockText(blocks).trim();
+      if (text) turns.push({ role: 'assistant', text });
+      if (blocks.some((b) => b.type === 'tool_use')) turns.push({ role: 'tool', text: '' });
+    }
+  }
+  TAIL_CACHE.set(sessionId, { file, size: st.size, mtime: st.mtimeMs, bytes, turns });
+  if (TAIL_CACHE.size > 64) TAIL_CACHE.delete(TAIL_CACHE.keys().next().value);
+  return turns;
+}
 async function transcript(sessionId, { from, limit = 200 } = {}) {
   const file = await findTranscript(sessionId);
   if (!file) return null;
@@ -877,6 +910,6 @@ async function newSession(opts) {
 
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
-  listSessions, listAgents, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
+  listSessions, listAgents, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

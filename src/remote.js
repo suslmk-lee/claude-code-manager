@@ -4,8 +4,9 @@
 //   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
+//   POST /ccm/wait → {wake}   깨우기 (12/2) :: 서버가 붙잡아 두다가 폰이 지시를 넣거나 세션 상세를 열면 바로 돌려줌 → 곧장 sync (waitLoop)
 // 지시는 실행 중인 백그라운드 세션 (canSend, attach) 과 CCM 탭이 가진 세션 (tab :: 터미널 탭 · 대화 탭, 11/30) 에 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
-// ponytail: 폴링 15초 :: 서버가 SSE 를 주면 그때 바꾼다
+// 15초 폴링 (목록) + 깨우기 (폰이 기다리는 일 :: 지시 · 세션 상세는 1~2초). 서버가 깨우기를 모르면 (404) 폴링만
 const { collect } = require('./appusage');
 // 폰 지시 금지 목록 (11/29 사용자 결정) :: CCMy 이어서 진행 (ccmy.js FORBID, 사람 확인 없이 AI 가 답함) 보다 좁다.
 // 폰 지시는 사람이 직접 쓰고 앱이 보내기 전에 확인 창을 띄우므로 머지 · push · PR · 릴리스는 허용.
@@ -16,24 +17,64 @@ const FORBID = /배포|deploy|삭제|지우|지워|delete|remove|rm\s+-|drop\s|t
 const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
-//   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}> }
+//   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
+//   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬) }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
-async function post(path, body) {
+async function call(path, body, ms = 10000) {
   const c = collect();
   if (!c) return null;
-  const r = await fetcher(c.endpoint.replace(/\/+$/, '') + path, {
+  return fetcher(c.endpoint.replace(/\/+$/, '') + path, {
     method: 'POST', headers: { authorization: 'Bearer ' + c.token, 'content-type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
   });
-  return r.ok && r.status !== 204 ? r.json() : null;
+}
+async function post(path, body) {
+  const r = await call(path, body);
+  return r && r.ok && r.status !== 204 ? r.json() : null;
 }
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
-const brief = (s) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
+const brief = (s, ask = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
   needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab), lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
-  branch: s.branch || null, since: s.since || null }); // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
+  branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
+  ask, prs: prsOf(s) }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로)
+const prsOf = (s) => {
+  const l = (Array.isArray(s.prs) ? s.prs : []).filter((p) => /^https:\/\//.test(String(p?.href || ''))).slice(-3).map((p) => ({ id: String(p.id), href: p.href }));
+  return l.length ? l : null;
+};
+
+// 질문으로 끝난 답 (폰 답 버튼, 12/1) :: 마지막 차례가 Claude 의 글이고 끝 문단이 질문이면 그 끝부분 (앞뒤 보기 목록 포함, 600자, 비밀값 가림).
+// 그 뒤에 사람이 말했거나 도구가 돌았으면 없음. 폰이 이 글로 머지해 · 진행해 · 1번 같은 버튼을 만든다 (quantum-mate-mobile lib/claude_reply.dart)
+// 질문 문구는 서버에 남는다 (needs 와 같음, 다음 sync 가 덮어씀) :: 질문이 아닌 답은 올리지 않는다
+const NOT_Q = /https?:\/\/\S+|`[^`\n]*`/g; // 주소 · 코드 안의 ? 는 질문이 아님
+const isQ = (p) => /[?？]/.test(p.replace(NOT_Q, ''));
+const LIST = /^\s*(?:[-*•]\s|\d{1,2}[.)]\s|[①-⑨]|\(?[A-Da-d][.)]\s|\*\*\d|\*\*[A-D]안|[A-D]안\b)/;
+const isList = (p) => p.split('\n').filter((l) => LIST.test(l)).length >= 2;
+function askTail(text) {
+  const ps = mask(text).trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  let k = ps.length - 1;
+  if (k < 0) return null;
+  if (!isQ(ps[k])) { // 질문 뒤에 보기 목록이나 짧은 덧붙임 한 문단
+    if (k > 0 && (isList(ps[k]) || ps[k].length <= 120) && isQ(ps[k - 1])) k--;
+    else return null;
+  }
+  if (k > 0 && isList(ps[k - 1])) k--; // 질문 앞의 보기 목록
+  let t = ps.slice(k).join('\n\n');
+  if (t.length > 600) { t = t.slice(-600); const nl = t.indexOf('\n'); t = '…' + (nl >= 0 && nl < 200 ? t.slice(nl + 1) : t); }
+  return t;
+}
+function lastAsk(turns) {
+  for (let i = (turns?.length || 0) - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role === 'user' && !human(t.text)) continue; // 하네스가 넣은 알림 · 안내
+    return t.role === 'assistant' ? askTail(t.text) : null;
+  }
+  return null;
+}
+// 답 버튼을 쓸 수 있는 세션만 (보낼 수 있고, 일하는 중 · 메뉴 대기가 아님)
+const askable = (s) => !!(s.sessionId && (s.canSend || s.tab) && s.state !== 'working' && s.state !== 'blocked');
 
 // 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
 // 서버는 요청 후 10분이 지나면 지운다 (quantum-mate api/ccm_view.go)
@@ -97,7 +138,8 @@ async function tick() {
     const out = done.splice(0);
     let res;
     const mac = await deps.mac?.().catch(() => null) || null; // 이름 · 사용량 (폰 머리)
-    try { res = await post('/ccm/sync', { sessions: sessions.map(brief), mac, done: out }); } catch { done.unshift(...out); return; }
+    const asks = await Promise.all(sessions.map((s) => (askable(s) && deps.tail ? deps.tail(s.sessionId).then(lastAsk, () => null) : null))); // 파일 끝만 읽고 캐시 (data.tailTurns)
+    try { res = await post('/ccm/sync', { sessions: sessions.map((s, i) => brief(s, asks[i])), mac, done: out }); } catch { done.unshift(...out); return; }
     for (const c of res?.commands || []) {
       const r = await run(c, sessions.find((x) => x.id === c.session)).catch((e) => ({ ok: false, note: String(e.message || e) }));
       done.push({ id: c.id, ok: !!r.ok, note: String(r.note || '').slice(0, 200) });
@@ -110,17 +152,49 @@ async function tick() {
   } catch { /* 창이 아직 없음 등 :: 다음 틱 */ } finally { busy = false; }
 }
 
+// 돌고 있는 틱은 끝나길 기다렸다가 한 번 더 (방금 바뀐 것을 바로 올릴 때)
+async function syncNow() {
+  for (let i = 0; busy && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+  await tick();
+}
+
+// 깨우기 (12/2, quantum-mate api/ccm_wait.go) :: 서버에 대기 연결을 열어 두고, 깨면 곧장 sync. 15초 틱은 그대로 (목록)
+// 서버가 모르면 (404 · 405) 10분, 실패하면 15초 쉰다. 바로 돌아오는 응답이 이어져도 2초에 한 번까지. 끄면 쉬던 것도 바로 멈춤
+const WAIT_MS = 35000; // 서버가 25초 붙잡음 + 여유
+let waitGen = 0, nap = null;
+const rest = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); nap = () => { clearTimeout(t); r(); }; });
+async function waitLoop(gen) {
+  while (timer && gen === waitGen) {
+    const t0 = Date.now();
+    let pause = 0;
+    try {
+      const r = await call('/ccm/wait', {}, WAIT_MS);
+      if (!r) pause = EVERY; // 수집 토큰 없음
+      else if (r.status === 404 || r.status === 405) pause = 600000;
+      else if (!r.ok) pause = EVERY;
+      else if ((await r.json())?.wake && timer && gen === waitGen) await syncNow();
+    } catch { pause = EVERY; }
+    pause = Math.max(pause, 2000 - (Date.now() - t0));
+    if (pause > 0 && timer && gen === waitGen) await rest(pause);
+  }
+}
+
 function setEnabled(on, d) {
   if (d) deps = d;
   clearInterval(timer); timer = null;
-  if (on && deps) { timer = setInterval(tick, EVERY); tick(); }
+  waitGen++; nap?.(); // 돌던 대기는 멈춤
+  if (on && deps) { timer = setInterval(tick, EVERY); tick(); if (deps.wait) waitLoop(waitGen); }
   return !!timer;
 }
 
 // 입력 대기 · 작업 완료 → 내 알림함 (켜 둔 동안만)
+// 폰은 푸시를 받자마자 /ccm 에서 질문 글 (needs · ask) 을 읽어 알림을 띄운다 :: 방금 바뀐 상태를 먼저 올린다 (돌고 있는 틱은 끝나길 기다림)
 function alert(kind, s) {
   if (!timer || !s?.id) return null;
-  return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
+  return (async () => {
+    await syncNow();
+    return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
+  })();
 }
 
-module.exports = { setEnabled, alert, tick, viewItems, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
+module.exports = { setEnabled, alert, tick, viewItems, lastAsk, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
