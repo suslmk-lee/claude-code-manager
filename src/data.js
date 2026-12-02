@@ -355,7 +355,9 @@ async function listProfileSessions(p) {
       });
     }));
   }));
-  for (const a of agents) {
+  // 같은 세션이 두 줄로 올 때 (예전 백그라운드 기록 done · pid 없음 + 지금 터미널에서 실행 중 interactive · pid) :: 살아 있는 줄이 이기게 맨 뒤로 (12/3)
+  // 거꾸로 오면 실행 중인 세션이 꺼짐으로 보이고, 폰 켜기가 같은 대화의 사본을 하나 더 켠다
+  for (const a of [...agents].sort((x, y) => !!x.pid - !!y.pid)) {
     if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state
