@@ -159,7 +159,11 @@ async function readTailTitle(file, bytes = 65536) {
         else if (d.type === 'custom-title') out.customTitle = d.customTitle;
         else if (d.type === 'ai-title') out.aiTitle = d.aiTitle;
         else if (d.type === 'permission-mode') out.permissionMode = d.permissionMode;
-        else if (d.type === 'pr-link') out.pr = { number: d.prNumber, url: d.prUrl, repo: d.prRepository };
+        else if (d.type === 'pr-link') {
+          out.pr = { number: d.prNumber, url: d.prUrl, repo: d.prRepository };
+          // 최근 PR (폰 세션 상세, 12/3) :: 대화 끝부분에서 서로 다른 PR 을 나온 순서대로 (같은 PR 이 다시 나오면 맨 뒤로). job 기록은 백그라운드일 때만 갱신돼 멈춘다
+          out.prs = (out.prs || []).filter((p) => p.href !== d.prUrl).concat({ id: String(d.prNumber), href: d.prUrl, repo: d.prRepository || '' });
+        }
         else if (d.type === 'assistant' && d.message?.model && !d.isSidechain) {
           const u = d.message.usage || {};
           out.lastModel = d.message.model;
@@ -350,7 +354,7 @@ async function listProfileSessions(p) {
       byId.set(sessionId, {
         sessionId, short: shortId(sessionId), profile: p.id, projectDir: dir, file, size: st.size, mtime: st.mtimeMs,
         customTitle: title.customTitle, aiTitle: title.aiTitle,
-        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null,
+        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null,
         pinned: pins.includes(shortId(sessionId)), job,
       });
     }));

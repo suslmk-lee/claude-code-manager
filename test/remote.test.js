@@ -224,7 +224,7 @@ test('remote: sync 에 질문 (ask) · PR 을 싣는다 :: 보낼 수 있고 일
   const s = calls[0].body.sessions;
   assert.deepEqual(read.sort(), ['S-A', 'S-D']);
   assert.equal(s[0].ask, '머지할까요?');
-  assert.deepEqual(s[0].prs, [{ id: '3', href: 'https://github.com/x/y/pull/3' }]); // https 만
+  assert.deepEqual(s[0].prs, [{ id: '3', href: 'https://github.com/x/y/pull/3', repo: '' }]); // https 만, 저장소 모르면 빈 글
   assert.equal(s[1].ask, null); assert.equal(s[1].prs, null);
   assert.equal(s[3].ask, null);
   remote.setEnabled(false);
