@@ -189,6 +189,10 @@ test('liveVersions reads the sessions registry; cliVersion tolerates a missing C
   fs.writeFileSync(path.join(tmp, 'sessions', '123.json'), JSON.stringify({ pid: 123, sessionId: sid, version: '2.1.290', kind: 'bg' }));
   fs.writeFileSync(path.join(tmp, 'sessions', '123.deadbeef.key'), 'not json');
   assert.deepEqual(await data.liveVersions(), { [sid]: '2.1.290' });
+  // an Agent SDK process (CCMy's own conversation) is told apart by its entrypoint
+  fs.writeFileSync(path.join(tmp, 'sessions', '124.json'), JSON.stringify({ pid: 124, sessionId: 'sdk-helper', entrypoint: 'sdk-ts', kind: 'interactive' }));
+  assert.deepEqual([...await data.sdkLive()], ['sdk-helper']);
+  fs.rmSync(path.join(tmp, 'sessions', '124.json'));
   assert.equal(await data.cliVersion(), null); // CLAUDE_BIN=/bin/false
   assert.equal((await data.respawnAll()).ok, false);
 });
