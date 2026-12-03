@@ -222,7 +222,7 @@ function renderTabs() {
   $('#tabs').replaceChildren(...S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean).map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (S.group?.includes(s.sessionId) ? ' paired' : ''), draggable: 'true',
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (S.group?.includes(s.sessionId) ? ' paired' : '') + (isAway(s) ? ' away' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
@@ -234,7 +234,7 @@ function renderTabs() {
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       S.group?.includes(s.sessionId) ? el('span', { class: 'side', text: '①②③④'[S.group.indexOf(s.sessionId)], 'data-tip': `나란히 보기의 ${S.group.indexOf(s.sessionId) + 1}번 창` }) : null,
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
-      profileBadge(s),
+      isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
