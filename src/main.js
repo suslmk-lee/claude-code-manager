@@ -214,13 +214,13 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
   p.onExit(({ exitCode }) => { ptys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
   return id;
 }
-ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile }) => {
+ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile, name }) => {
   if (shell) return openPty([], cwd, cols, rows, true, profile); // plain shell in the session's folder (the 셸 panel)
   if (args[0] === '--resume' && machines.byProfile(profile)) { // 원격 PC 의 꺼진 세션: 그 PC 의 데몬에서 켜고 붙는다 (ssh 안의 대화형 claude 는 그 Mac 키체인 로그인을 못 읽음)
     const short = String(args[1]).slice(0, 8); // 멈춘 백그라운드 세션은 그 자리에서 (respawn: 같은 세션), 아니면 --bg --resume (폰 원격 resume 과 같은 순서)
     if ((await data.agentAction('respawn', short, profile).catch(() => ({}))).ok) args = ['attach', short];
     else {
-      const r = await data.resumeInBackground({ sessionId: args[1], cwd, profile });
+      const r = await data.resumeInBackground({ sessionId: args[1], cwd, name, profile }); // without --name Claude Code makes one up, and the list shows that over the session's title
       if (!r.ok || !r.id) throw new Error(r.untrusted ? '원격 PC 가 아직 이 폴더를 신뢰하지 않습니다. 그 PC 에서 이 폴더로 claude 를 한 번 열어 주세요' : (r.output || '원격 세션을 켜지 못했습니다'));
       args = ['attach', r.id];
     }

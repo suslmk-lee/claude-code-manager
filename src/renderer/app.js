@@ -737,7 +737,7 @@ async function attach(s) {
   if (t.logMode) { t.logMode = false; t.btn.style.display = ''; t.term.reset(); }
   t.fit.fit();
   t.btn.disabled = true; // until the pty is up, so a double click cannot spawn two clients
-  t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile });
+  t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile, name: s.name }); // name: a remote session turned on with --bg --resume keeps it
   t.btn.disabled = false;
   t.setLabel();
   t.status.textContent = 'claude ' + args.join(' ');
