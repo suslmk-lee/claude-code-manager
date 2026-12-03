@@ -18,7 +18,8 @@ if (!argv.includes('--no-commit')) { // the tag should point at the commit that 
   if (run('git', ['push', '-q', 'origin', 'HEAD']).status) process.exit(1)
 }
 const exists = spawnSync('gh', ['release', 'view', tag], { cwd: root, stdio: 'ignore' }).status === 0
+const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim() // without --target a new tag lands on the default branch (main), not on what was built
 const r = exists ? run('gh', ['release', 'upload', tag, ...files, '--clobber'])
-  : run('gh', ['release', 'create', tag, ...files, '--title', tag, '--generate-notes'])
+  : run('gh', ['release', 'create', tag, ...files, '--title', tag, '--generate-notes', '--target', sha])
 if (!r.status) console.log(`${exists ? 'added to' : 'published'} release ${tag}: ${files.join(', ')}`)
 process.exit(r.status == null ? 1 : r.status)
