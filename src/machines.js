@@ -32,12 +32,14 @@ function sshRun(m, cmd, input) {
   return new Promise((resolve, reject) => {
     const p = spawn(SSH, [...sshBase(), m.target, cmd], { env: data.env(), windowsHide: true });
     let out = '', err = '', code = null, ended = false;
+    // ConnectTimeout covers only the TCP connect: a hang after it (a stuck control master, a changed address) would sit at 연결 중 forever
+    const t = setTimeout(() => { p.kill(); reject(Object.assign(new Error(`ssh 응답 없음 (30초)${err.trim() ? ` :: ${err.trim().split('\n').pop()}` : ''}`), { kind: 'offline' })); }, 30000);
     // not 'close': a call that becomes the ControlPersist master leaves it in the background holding stderr open
-    const done = () => { if (code !== null && ended) code === 0 ? resolve(out) : reject(sshError(err, code)); };
+    const done = () => { if (code !== null && ended) { clearTimeout(t); code === 0 ? resolve(out) : reject(sshError(err, code)); } };
     p.stdout.on('data', (d) => { out += d; });
     p.stdout.on('end', () => { ended = true; done(); });
     p.stderr.on('data', (d) => { err += d; });
-    p.on('error', reject);
+    p.on('error', (e) => { clearTimeout(t); reject(e); });
     p.on('exit', (c) => { code = c ?? 1; setTimeout(done, 50); }); // a moment for the last stderr bytes
     p.stdin.end(input || '');
   });

@@ -161,7 +161,7 @@ api.labList().then((l) => { LAB_ON = new Set(l.map((x) => x.id)); }).catch(() =>
 const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
-  const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), el('span', { text: label }), ...rest);
+  const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), typeof label === 'string' ? el('span', { text: label }) : label, ...rest);
   const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
   // A. this PC as a remote PC
   const self = el('div', { class: 'ccmy-notes' }), keyMsg = el('span', { class: 'hint' });
@@ -187,8 +187,9 @@ function machinesPage() {
     if (!list.isConnected && list.dataset.drawn) return off(); // the page was closed or switched
     list.dataset.drawn = '1';
     list.replaceChildren(...(ms.length ? ms.map((m) => row(m.status === 'online' ? true : ['auth', 'node', 'error', 'offline'].includes(m.status) ? false : MACHINE_ST[m.status] || m.status,
-      `${m.name} · ${m.target}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`,
-      m.status === 'online' ? null : el('span', { class: 'hint', text: m.status === 'auth' ? '이 PC 의 공개키를 그 PC 에 추가하세요' : (MACHINE_ST[m.status] || '') + (m.error ? ` :: ${m.error}` : '') }),
+      el('span', {}, `${m.name} · ${m.target}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`, // the error goes under the name: beside it, it squeezed the name to one letter a line
+        m.status === 'online' ? null : el('div', { class: 'hint', text: m.status === 'auth' ? '이 PC 의 공개키를 그 PC 에 추가하세요'
+          : (MACHINE_ST[m.status] || '') + (m.error ? ` :: ${m.error}` : '') + (/No route to host/i.test(m.error) ? ' :: 같은 네트워크인지, 그리고 이 Mac 의 시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크에서 Claude Code Manager 가 켜져 있는지 확인하세요' : '') })),
       el('button', { text: '다시 연결', onclick: async () => fill(await api.machineReconnect(m.name)) }),
       el('button', { class: 'x', text: '×', 'aria-label': '삭제', 'data-tip': '등록 삭제 (그 PC 의 세션은 그대로)', onclick: async () => { if (confirm(`${m.name} 등록을 지울까요? 그 PC 의 세션은 그대로 남습니다.`)) fill(await api.machineRemove(m.name)); } })))
       : [el('p', { class: 'hint', text: '등록한 PC 가 없습니다.' })]));
