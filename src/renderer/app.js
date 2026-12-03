@@ -38,7 +38,7 @@ const shortPath = (p = '') => {
 };
 
 const S = {
-  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3] }, paneShells: new Set(), tab: 'terminal', tabs: [], booted: false, unseen: new Set(),
+  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -84,7 +84,9 @@ async function loadSessions() {
     { const g = saved?.group || saved?.pair; S.group = Array.isArray(g) && g.length >= 2 && g.length <= 4 ? g : null; }
     if (saved?.layout === 'cols') S.layout = 'cols';
     if (Array.isArray(saved?.paneShells)) S.paneShells = new Set(saved.paneShells);
-    { const z = saved?.sizes, ok = (v) => v > 0.1 && v < 0.9; if (z && ok(z.x) && ok(z.y) && Array.isArray(z.c) && ok(z.c[0]) && ok(z.c[1]) && ok(1 - z.c[0] - z.c[1])) S.sizes = { x: z.x, y: z.y, c: [z.c[0], z.c[1]] }; }
+    { const z = saved?.sizes, ok = (v) => v > 0.1 && v < 0.9, cols = (c, k) => Array.isArray(c) && c.length === k && [...c, 1 - sum(c)].every(ok);
+      if (z && ok(z.x) && ok(z.y) && cols(z.c, 2)) Object.assign(S.sizes, { x: z.x, y: z.y, c: [...z.c] });
+      if (cols(z?.d, 3)) S.sizes.d = [...z.d]; }
   }
   trackNeedsInput();
   const selBefore = S.sel;
@@ -290,21 +292,23 @@ function closeTab(id) {
 // ---------- 나란히 보기: 2 ~ 4 sessions as a fixed group, in order (terminal sub-tab only) ----------
 // The group shows whenever one of its tabs is selected, always in the same order; the selected one is the active pane
 // (header, sub-tabs, shell and browser follow it). Any other tab shows alone; coming back to a grouped tab brings the group back.
-// Layouts: 2 → side by side, 4 → 2×2, 3 → S.layout 'tile' (one tall pane + two stacked) or 'cols' (three columns).
-// Borders drag (S.sizes: x / y = the column / row split, c = the first two of three columns); a double click evens them out.
+// Layouts: 2 → side by side; 3 and 4 → S.layout 'tile' (3: one tall pane + two stacked, 4: 2×2) or 'cols' (all in columns, for wide screens).
+// Borders drag (S.sizes: x / y = the column / row split, c / d = the first two of three / three of four columns); a double click evens them out.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const cols3 = (n) => n === 3 && S.layout === 'cols';
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const inCols = (n) => n > 2 && S.layout === 'cols';
+const colsOf = (n) => (n === 3 ? S.sizes.c : S.sizes.d); // the last column takes the rest
 function applySplitSizes(pane, n) {
   const z = S.sizes, fr = (...f) => f.map((v) => `minmax(0, ${v}fr)`).join(' ');
-  pane.style.gridTemplateColumns = cols3(n) ? fr(z.c[0], z.c[1], 1 - z.c[0] - z.c[1]) : fr(z.x, 1 - z.x);
-  pane.style.gridTemplateRows = n > 2 && !cols3(n) ? fr(z.y, 1 - z.y) : '';
+  pane.style.gridTemplateColumns = inCols(n) ? fr(...colsOf(n), 1 - sum(colsOf(n))) : fr(z.x, 1 - z.x);
+  pane.style.gridTemplateRows = n > 2 && !inCols(n) ? fr(z.y, 1 - z.y) : '';
 }
 function placeGrips(pane) { // each grip sits on the gap between the two panes it divides
   const k = [...pane.querySelectorAll('.split-col')].map((c) => c.getBoundingClientRect()), p = pane.getBoundingClientRect(), n = k.length;
   for (const g of pane.querySelectorAll('.split-grip')) {
     const key = g.dataset.k;
     if (key === 'y') { const [a, b] = n === 3 ? [k[1], k[2]] : [k[0], k[2]]; Object.assign(g.style, { top: `${(a.bottom + b.top) / 2 - p.top - 4}px`, left: `${(n === 3 ? a.left : k[0].left) - p.left}px`, width: `${n === 3 ? a.width : k[1].right - k[0].left}px` }); }
-    else { const [a, b] = key === 'c1' ? [k[1], k[2]] : [k[0], k[1]]; Object.assign(g.style, { left: `${(a.right + b.left) / 2 - p.left - 4}px`, top: `${k[0].top - p.top}px`, height: `${k[n - 1].bottom - k[0].top}px` }); }
+    else { const i = key === 'x' ? 0 : +key[1], [a, b] = [k[i], k[i + 1]]; Object.assign(g.style, { left: `${(a.right + b.left) / 2 - p.left - 4}px`, top: `${k[0].top - p.top}px`, height: `${k[n - 1].bottom - k[0].top}px` }); }
   }
 }
 function splitGrip(pane, key, n) {
@@ -312,8 +316,11 @@ function splitGrip(pane, key, n) {
   const set = (fx, fy) => {
     const z = S.sizes;
     if (key === 'x') z.x = clamp(fx, 0.2, 0.8); else if (key === 'y') z.y = clamp(fy, 0.2, 0.8);
-    else if (key === 'c0') { const sum = z.c[0] + z.c[1]; z.c[0] = clamp(fx, 0.15, sum - 0.15); z.c[1] = sum - z.c[0]; } // the middle pane gives or takes
-    else z.c[1] = clamp(fx - z.c[0], 0.15, 0.85 - z.c[0]);
+    else { // grip ci sits between columns i and i+1: only those two trade width
+      const c = colsOf(n), i = +key[1], pair = c[i] + (c[i + 1] ?? 1 - sum(c));
+      c[i] = clamp(fx - sum(c.slice(0, i)), 0.15, pair - 0.15);
+      if (i + 1 < c.length) c[i + 1] = pair - c[i];
+    }
     applySplitSizes(pane, n); placeGrips(pane);
   };
   g.onmousedown = (e) => {
@@ -324,7 +331,7 @@ function splitGrip(pane, key, n) {
     const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('resizing', 'row', 'col'); saveTabs(); };
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
   };
-  g.ondblclick = () => { if (key === 'x' || key === 'y') set(0.5, 0.5); else { S.sizes.c = [1 / 3, 1 / 3]; applySplitSizes(pane, n); placeGrips(pane); } saveTabs(); };
+  g.ondblclick = () => { if (key === 'x' || key === 'y') set(0.5, 0.5); else { colsOf(n).fill(1 / n); applySplitSizes(pane, n); placeGrips(pane); } saveTabs(); };
   return g;
 }
 const SPLIT_MAX = 4;
@@ -572,9 +579,9 @@ function renderDetail() {
   if (!picking) S.picker = false;
   if (group || picking) {
     const shown = group || [s], n = shown.length + (picking ? 1 : 0);
-    pane.classList.add('split', `n${n}`, cols3(n) ? 'lay-cols' : 'lay-tile');
+    pane.classList.add('split', `n${n}`, inCols(n) ? 'lay-cols' : 'lay-tile');
     applySplitSizes(pane, n);
-    if (n === 3) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 · 지금: ${S.layout === 'cols' ? '긴 창 3열' : '긴 창 1 + 짧은 창 2'}`, onclick: toggleLayout }, svgIcon(S.layout === 'cols' ? ICON.cols : ICON.tile)), tabs.lastChild);
+    if (n > 2) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 · 지금: ${inCols(n) ? `긴 창 ${n}열` : n === 3 ? '긴 창 1 + 짧은 창 2' : '2×2'}`, onclick: toggleLayout }, svgIcon(inCols(n) ? ICON.cols : n === 3 ? ICON.tile : ICON.grid)), tabs.lastChild);
     if (group && !picking && n < SPLIT_MAX) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
     shown.forEach((x, i) => {
       const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
@@ -588,7 +595,7 @@ function renderDetail() {
     });
     S.focusShell = null;
     if (picking) pane.append(pickerPane(shown.map((x) => x.sessionId)));
-    pane.append(...(cols3(n) ? ['c0', 'c1'] : n > 2 ? ['x', 'y'] : ['x']).map((k) => splitGrip(pane, k, n)));
+    pane.append(...(inCols(n) ? colsOf(n).map((_, i) => 'c' + i) : n > 2 ? ['x', 'y'] : ['x']).map((k) => splitGrip(pane, k, n)));
     new ResizeObserver(() => pane.isConnected && placeGrips(pane)).observe(pane);
   } else if (S.tab === 'terminal') showTerminal(s, pane);
   else if (S.tab === 'transcript') showTranscript(s, pane);
@@ -787,7 +794,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   down: '<path d="M6 9.5l6 6 6-6"/>', folder: '<path d="M3.5 8a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-5 3-9 5"/>',
   addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>',
-  tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
+  tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
 };
 const svgIcon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24">${d}</svg>`; return w.firstChild; };
@@ -1234,7 +1241,7 @@ function runAction(action, arg) {
   else if (action === 'split') toggleSplit();
   else if (action === 'splitFocus') focusSplit(arg);
   else if (action === 'splitSwap') swapSplit();
-  else if (action === 'splitLayout') { if (groupShown() && S.group.length === 3) toggleLayout(); }
+  else if (action === 'splitLayout') { if (groupShown() && S.group.length > 2) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') showKeys();
   else if (action === 'tree') $('#btn-tree').click();

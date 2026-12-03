@@ -462,7 +462,7 @@ const SHORTCUTS = [
   ['나란히 보기', '이전(왼쪽) 창으로 포커스', 'CmdOrCtrl+Alt+Left', 'splitFocus', 'left'],
   ['나란히 보기', '다음(오른쪽) 창으로 포커스', 'CmdOrCtrl+Alt+Right', 'splitFocus', 'right'],
   ['나란히 보기', '지금 창을 첫 번째 자리로 (2개면 좌우 바꾸기)', ACC.swap, 'splitSwap'],
-  ['나란히 보기', '배치 바꾸기 (3개: 긴 창 1 + 2 ↔ 세로 3열)', ACC.layout, 'splitLayout'],
+  ['나란히 보기', '배치 바꾸기 (3·4개: 긴 창 1 + 2 · 2×2 ↔ 세로 열)', ACC.layout, 'splitLayout'],
   ['세션 화면', '터미널', ACC.sub(1), 'sub', 'terminal'],
   ['세션 화면', '대화', ACC.sub(2), 'sub', 'transcript'],
   ['세션 화면', '통계', ACC.sub(3), 'sub', 'stats'],
