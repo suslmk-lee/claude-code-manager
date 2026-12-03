@@ -540,7 +540,7 @@ function renderAddr() {
   if (!s.local) gitMark(branch, hereDir(s, s.workCwd || s.cwd), brName(s));
   a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
   a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
-  a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,
+  a.replaceChildren(isAway(s) ? profileBadge(s) : '', el('span', { class: 'ap', text: shortPath(s.cwd) }), branch, // 원격 PC 의 세션: 경로가 그 PC 의 것임을 앞에
     el('span', { class: 'badge' + (s.live ? ' live' : ''), text: s.live ? `live · ${s.status || s.state || ''}`.replace(/ · $/, '') : (s.kind || 'transcript') }),
     el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
     el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));

@@ -957,6 +957,7 @@ html.smoked[data-surface] #addr { background-color:rgb(0 0 0 / .28); }
 .pill.ok { background:var(--ok); }
 html #tabs .tab.tab.hot:not(.active) { color:var(--fg); font-weight:600; }
 #tabs .tab .pill { flex:none; }
+#addr .pbadge { flex:none; margin-left:0; } /* 원격 PC 의 세션: 주소 줄 맨 앞 */
 #tabs .tab.away .label::before { content:'@'; margin-right:3px; color:var(--warn); font-weight:700; } /* 원격 PC 의 세션 (machine name in the tab's tooltip) */
 
 /* ---- command palette ---- */
