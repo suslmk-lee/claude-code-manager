@@ -20,6 +20,7 @@ const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
 const appusage = require('./appusage'); // 사내 앱 사용 기록 (QuantumMate)
 const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
+const machines = require('./machines'); // 원격 PC (실험 기능 'remote'): 다른 PC 의 세션을 이 앱에서
 
 data.setCacheDir(path.join(app.getPath('userData'), 'cache'));
 
@@ -64,10 +65,13 @@ function createWindow() {
 }
 
 // ---- read APIs ----
-ipcMain.handle('sessions:list', () => data.listSessions());
+ipcMain.handle('sessions:list', async () => { // 원격 PC 의 세션도 한 목록에 (전체 통계는 이 PC 것만)
+  const [here, away] = await Promise.all([data.listSessions(), machines.listSessions()]);
+  return away.length ? [...here, ...away].sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity)) : here;
+});
 ipcMain.handle('session:stats', (_e, id) => data.sessionStats(id));
 ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
-ipcMain.handle('profiles:list', () => data.profiles());
+ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('folder:plan', (_e, req) => require('./move').planMove(req));
 ipcMain.handle('folder:move', (_e, req) => require('./move').moveFolder(req));
@@ -193,10 +197,12 @@ const ptyLast = new Map();    // ptyId → { at, sawPrompt }
 function openPty(args, cwd, cols, rows, shell = false, profile) {
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
-  let exe = L.bin;
-  if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load
+  let exe = L.bin, spawnArgs;
+  const away = machines.ptySpec(profile, args, cwd, shell); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
+  if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
+  else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load
   else if (isWin && /\.(cmd|bat)$/i.test(exe)) { args = ['/c', exe, ...args]; exe = process.env.ComSpec || 'cmd.exe'; } // ConPTY can't launch scripts directly
-  const p = pty.spawn(exe, args, {
+  const p = pty.spawn(exe, spawnArgs || args, {
     name: 'xterm-256color', cols: cols || 120, rows: rows || 40,
     cwd: cwd && fs.existsSync(cwd) ? cwd : app.getPath('home'),
     env: { ...L.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'en_US.UTF-8' },
@@ -208,8 +214,17 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
   p.onExit(({ exitCode }) => { ptys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
   return id;
 }
-ipcMain.handle('pty:open', (_e, { args = [], cwd, cols, rows, shell, profile }) => {
+ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile }) => {
   if (shell) return openPty([], cwd, cols, rows, true, profile); // plain shell in the session's folder (the 셸 panel)
+  if (args[0] === '--resume' && machines.byProfile(profile)) { // 원격 PC 의 꺼진 세션: 그 PC 의 데몬에서 켜고 붙는다 (ssh 안의 대화형 claude 는 그 Mac 키체인 로그인을 못 읽음)
+    const short = String(args[1]).slice(0, 8); // 멈춘 백그라운드 세션은 그 자리에서 (respawn: 같은 세션), 아니면 --bg --resume (폰 원격 resume 과 같은 순서)
+    if ((await data.agentAction('respawn', short, profile).catch(() => ({}))).ok) args = ['attach', short];
+    else {
+      const r = await data.resumeInBackground({ sessionId: args[1], cwd, profile });
+      if (!r.ok || !r.id) throw new Error(r.untrusted ? '원격 PC 가 아직 이 폴더를 신뢰하지 않습니다. 그 PC 에서 이 폴더로 claude 를 한 번 열어 주세요' : (r.output || '원격 세션을 켜지 못했습니다'));
+      args = ['attach', r.id];
+    }
+  }
   const existing = args[0] === 'attach' && attachPtys.get(args[1]);
   if (existing && ptys.has(existing)) { // the chat tab already attached: reuse, nudge the TUI to repaint at this size
     const p = ptys.get(existing);
@@ -302,7 +317,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
     return { ok: r.ok, note: r.ok ? (r.copy ? '원래 세션이 다른 곳에서 쓰이고 있어 사본으로 켜졌습니다' : '') : r.output };
   },
   start: async ({ from, name, prompt, handoff }) => {
-    if (!ccmy.isDir(from.cwd)) return { ok: false, note: '폴더를 찾지 못했습니다' };
+    if (!String(from.profile || '').startsWith('@') && !ccmy.isDir(from.cwd)) return { ok: false, note: '폴더를 찾지 못했습니다' }; // 원격 PC 의 폴더는 그 PC 가 확인
     const o = await ccmyDeps.newOpts(), r = await data.newSession({ ...o, cwd: from.cwd, name, prompt: ccmy.withHandoff(prompt, from.cwd, handoff), profile: from.profile || o.profile });
     if (!r.ok) return { ok: false, note: r.untrusted ? '아직 Claude Code 가 신뢰하지 않는 폴더입니다. Mac 에서 새 세션(+)으로 한 번 열어 주세요' : r.output };
     await ccmyDeps.changed(r.id);
@@ -323,18 +338,20 @@ ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
 // 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
 ipcMain.handle('lab:list', () => lab.list());
-ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); return { ok: !!f, list: lab.list() }; });
-ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); return lab.list(); });
+ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); return { ok: !!f, list: lab.list() }; });
+ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); return lab.list(); });
 ipcMain.handle('ccmy:linkTail', (_e, id) => ccmylink.tail(id));
 ipcMain.handle('ccmy:linkOpen', (_e, id) => shell.openPath(ccmylink.file(id)));
 ipcMain.handle('ccmy:openHome', () => { fs.mkdirSync(ccmymem.home(), { recursive: true }); return shell.openPath(ccmymem.home()); });
 
 // ---- live transcript tail (one watched file at a time) ----
-let tail = null; // { sessionId, file, offset, watcher, timer }
-function stopTail() { if (tail) { tail.watcher?.close(); clearTimeout(tail.timer); tail = null; } }
+let tail = null; // { sessionId, file, offset, watcher, timer } · 원격 PC 의 세션이면 { sessionId, away } (그 PC 의 host.js 가 append 를 보냄)
+function stopTail() { if (tail) { tail.away?.call('unwatch', []).catch(() => {}); tail.watcher?.close(); clearTimeout(tail.timer); tail = null; } }
 ipcMain.handle('transcript:watch', async (_e, sessionId) => {
   if (tail?.sessionId === sessionId) return true;
   stopTail();
+  const away = machines.bySession(sessionId);
+  if (away) { tail = { sessionId, away }; return away.call('watch', [sessionId]).catch(() => false); }
   const file = await data.findTranscript(sessionId);
   if (!file) return false;
   const t = { sessionId, file, offset: fs.statSync(file).size, watcher: null, timer: null, busy: false };
@@ -356,6 +373,53 @@ ipcMain.handle('transcript:watch', async (_e, sessionId) => {
   return true;
 });
 ipcMain.handle('transcript:unwatch', () => { stopTail(); return true; });
+// ---- 원격 PC (src/machines.js · src/host.js): 실험 기능 'remote' 가 켜져 있을 때만 연결한다 ----
+machines.init(app.getPath('userData'), {
+  changed: () => { send('machines:changed', machines.list()); send('sessions:changed'); },
+  event: (_name, ev) => {
+    if (ev.ev === 'changed') send('sessions:changed');
+    else if (ev.ev === 'append' && tail?.away && tail.sessionId === ev.sessionId) send('transcript:append', { sessionId: ev.sessionId, turns: ev.turns });
+  },
+});
+function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }
+remotePc(lab.enabled('remote'));
+app.on('will-quit', () => machines.stop());
+ipcMain.handle('machines:list', () => machines.list());
+ipcMain.handle('machines:add', (_e, req) => machines.add(req));
+ipcMain.handle('machines:remove', (_e, name) => machines.remove(name));
+ipcMain.handle('machines:reconnect', (_e, name) => machines.reconnect(name));
+// 이 PC 를 원격 PC 로 :: 다른 PC 가 붙을 수 있는지 (ssh 22 포트 · node · claude · 데몬 서비스) 와 알려 줄 주소
+ipcMain.handle('machines:self', async () => {
+  const os = require('os'), net = require('net'), { execFile } = require('child_process');
+  const sh = (cmd, args) => new Promise((r) => execFile(cmd, args, { env: data.env(), timeout: 5000 }, (err, out) => r(err ? '' : String(out).trim())));
+  const ssh = await new Promise((r) => { const c = net.connect(22, '127.0.0.1'); c.setTimeout(1500); c.on('connect', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); c.on('timeout', () => { c.destroy(); r(false); }); });
+  const node = await sh('/bin/sh', ['-c', 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$PATH"; command -v node || ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | tail -n 1']);
+  const host = isMac ? (await sh('/usr/sbin/scutil', ['--get', 'LocalHostName'])) + '.local' : os.hostname();
+  const tailscale = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address))?.address || ''; // 100.64.0.0/10
+  const pub = ['id_ed25519.pub', 'id_ecdsa.pub', 'id_rsa.pub'].map((f) => path.join(os.homedir(), '.ssh', f)).find((f) => fs.existsSync(f));
+  const claude = data.findClaude();
+  return { platform: process.platform, user: os.userInfo().username, host, tailscale, ssh, node, claude: claude !== 'claude' && fs.existsSync(claude) ? claude : '',
+    daemon: await require('./host').daemonState(), pubKey: pub ? fs.readFileSync(pub, 'utf8').trim() : '' };
+});
+ipcMain.handle('machines:keygen', () => new Promise((resolve, reject) => { // 이 PC 의 ssh 키가 없을 때만 (있는 키는 건드리지 않는다)
+  const os = require('os'), f = path.join(os.homedir(), '.ssh', 'id_ed25519');
+  if (fs.existsSync(f)) return resolve(fs.readFileSync(f + '.pub', 'utf8').trim());
+  fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+  require('child_process').execFile('ssh-keygen', ['-t', 'ed25519', '-N', '', '-q', '-f', f], { env: data.env() }, (err) => (err ? reject(err) : resolve(fs.readFileSync(f + '.pub', 'utf8').trim())));
+}));
+// 다른 PC 의 공개키를 이 PC 의 ~/.ssh/authorized_keys 에 :: 그 PC 가 이 PC 를 원격 PC 로 등록할 수 있게. 한 줄짜리 공개키만 받는다
+ipcMain.handle('machines:authorize', (_e, key) => {
+  key = String(key || '').trim();
+  if (!/^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+={0,3}( [^\r\n]{0,200})?$/.test(key)) throw new Error('공개키 한 줄(ssh-ed25519 AAAA… 이름)을 붙여 넣으세요');
+  const dir = path.join(require('os').homedir(), '.ssh'), f = path.join(dir, 'authorized_keys');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const had = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  if (had.split('\n').some((l) => l.trim().split(' ').slice(0, 2).join(' ') === key.split(' ').slice(0, 2).join(' '))) return { added: false };
+  fs.appendFileSync(f, (had && !had.endsWith('\n') ? '\n' : '') + key + '\n');
+  fs.chmodSync(f, 0o600);
+  return { added: true };
+});
+ipcMain.handle('machines:openSharing', () => (isMac ? shell.openExternal('x-apple.systempreferences:com.apple.Sharing-Settings.extension') : null)); // 원격 로그인 켜기 (관리자 권한이라 앱이 대신 못 켬)
 ipcMain.on('pty:write', (_e, { id, data: d }) => ptys.get(id)?.write(d));
 ipcMain.on('pty:resize', (_e, { id, cols, rows }) => { try { ptys.get(id)?.resize(cols, rows); } catch { /* exited */ } });
 ipcMain.on('pty:kill', (_e, { id }) => ptys.get(id)?.kill());

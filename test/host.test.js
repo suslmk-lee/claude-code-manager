@@ -1,0 +1,55 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { spawn } = require('child_process');
+
+// src/host.js: what another PC can ask this one over ssh — only the listed data.js calls, answered line by line
+test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everything else', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'host-'));
+  try {
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'host.js')], { env: { ...process.env, CLAUDE_CONFIG_DIR: path.join(dir, '.claude') } });
+    const got = new Map();
+    let buf = '';
+    p.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\n')) !== -1; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); got.set(m.id, m); } });
+    const reqs = [
+      { id: 1, fn: 'transcript', args: ['not-a-uuid'] }, // allowed: a bad id is just "not found"
+      { id: 2, fn: 'writeMemory', args: ['/tmp/x', 'y'] }, // a real data.js export, but not for other PCs
+      { id: 3, fn: 'constructor', args: [] },
+      { id: 4, fn: 'transcript', args: 'x' },
+      { id: 5, fn: 'watch', args: ['not-a-uuid'] },
+    ];
+    p.stdin.write(reqs.map((r) => JSON.stringify(r)).join('\n') + '\nnot json\n');
+    const t0 = Date.now();
+    while (got.size < reqs.length && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(got.get(1), { id: 1, ok: true, result: null });
+    assert.match(got.get(2).error, /unknown fn/); assert.equal(got.get(2).ok, false);
+    assert.match(got.get(3).error, /unknown fn/);
+    assert.match(got.get(4).error, /bad args/);
+    assert.deepEqual(got.get(5), { id: 5, ok: true, result: false });
+    const code = await new Promise((r) => { p.on('exit', r); p.stdin.end(); }); // the ssh side closed: host ends
+    assert.equal(code, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('원격 PC machines: validates what is registered and routes only @pc profiles', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'machines-'));
+  const machines = require('../src/machines');
+  try {
+    machines.init(dir, {});
+    machines.start(); // nothing registered: no ssh is started
+    assert.deepEqual([machines.byProfile('@mini').name, machines.byProfile('@mini').profile], ['mini', 'default']);
+    assert.equal(machines.byProfile('@mini/samanda').profile, 'samanda');
+    for (const p of ['default', 'samanda', '@bad name', '@x/y z', undefined]) assert.equal(machines.byProfile(p), null);
+    assert.equal(machines.ptySpec('default', ['attach', 'abcd1234']), null);
+    assert.throws(() => machines.ptySpec('@mini', ['attach', 'abcd1234']), /연결되어 있지 않습니다/);
+    machines.stop();
+    assert.equal(machines.byProfile('@mini'), null); // feature off: everything stays local
+    assert.throws(() => machines.add({ name: 'mini', target: '-oProxyCommand=touch /tmp/x' }), /주소/);
+    assert.throws(() => machines.add({ name: 'mini', target: 'me@host; rm -rf ~' }), /주소/);
+    assert.throws(() => machines.add({ name: 'a b', target: 'me@host' }), /이름/);
+    machines.add({ name: 'mini', target: 'me@mac-mini.local' });
+    assert.throws(() => machines.add({ name: 'mini', target: 'me@other' }), /같은 이름/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'machines.json'), 'utf8')), [{ name: 'mini', target: 'me@mac-mini.local' }]);
+    assert.deepEqual(machines.remove('mini'), []);
+  } finally { machines.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

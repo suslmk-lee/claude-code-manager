@@ -8,8 +8,9 @@ const crypto = require('crypto');
 
 let CODES = { // sha256(code, trimmed and upper-cased) → feature
   'c2c0fe2173150c2beee645816d7e105408e255c16df83e69c263a8f1600aaadc': 'lead', // CCMy 조율 협업 (coordinate_sessions)
+  'd5e721e6886bfb893421ed103061bc603a6e2b5748b1bdd8c84247104c5a568e': 'remote', // 원격 PC (src/machines.js · src/host.js)
 };
-const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시' };
+const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (모양 › 원격 PC)' };
 let file = null, on = new Set();
 const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
 const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };

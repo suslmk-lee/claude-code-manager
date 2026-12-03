@@ -424,6 +424,8 @@ function linksLabel(job) {
   const pr = n > 1 ? `${n} PRs` : n === 1 ? (job.prs[0].href?.includes('/merge_requests/') ? '!' : '#') + job.prs[0].id : '';
   return [pr, job.frames ? '⧉' + (job.frames > 1 ? job.frames : '') : ''].filter(Boolean).join(' ');
 }
+const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의 세션 (src/machines.js): 폴더 · git 은 그 PC 에 있다
+const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const profileBadge = (s) => (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s) {
@@ -433,7 +435,7 @@ function sessionRow(s) {
     el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
-      s.live ? gitMark(el('span', { class: 'pb' }), sessionDir(s), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
+      s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
     el('span', { class: 'detail', text: detail }),
     el('span', { class: 'links', text: linksLabel(s.job) }),
     el('span', { class: 'age', text: fmtAgo(s.lastActivity) }));
@@ -474,7 +476,7 @@ function statusLine(s) {
     pr?.url ? [sep(), el('a', { class: 'sl-pr', href: pr.url, target: '_blank', 'data-tip': pr.url, text: `${/merge_requests/.test(pr.url) ? 'MR !' : 'PR #'}${pr.number}` })] : null,
     (s.job?.prs?.length || 0) > 1 ? el('span', { class: 'msg', text: ` (+${s.job.prs.length - 1})` }) : null,
   ].flat().filter((x) => x != null));
-  gitMark(line.querySelector('.sl-branch'), s.workCwd || s.cwd, brName(s) || '…', brName(s) || 'no git');
+  gitMark(line.querySelector('.sl-branch'), hereDir(s, s.workCwd || s.cwd), brName(s) || '…', brName(s) || 'no git');
   if (!s.profile || s.profile === 'default') getUsage().then((u) => { const e = line.querySelector('.sl-usage'); if (!e) return; if (!u) { e.textContent = '사용량 캐시 없음'; return; }
     e.replaceChildren(
       el('span', { 'data-tip': `5시간 창 사용률 · ${fmtUntil(u.fiveHour.resetsAt) || '곧'} 뒤 초기화` }, '5h ', el('b', { class: u.fiveHour.pct >= 80 ? 'warn' : '', text: `${u.fiveHour.pct}%` }), ` (${fmtUntil(u.fiveHour.resetsAt)})`),
@@ -535,7 +537,7 @@ function renderAddr() {
   const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
   if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
   const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: brName(s) });
-  if (!s.local) gitMark(branch, s.workCwd || s.cwd, brName(s));
+  if (!s.local) gitMark(branch, hereDir(s, s.workCwd || s.cwd), brName(s));
   a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
   a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;
   a.replaceChildren(el('span', { class: 'ap', text: shortPath(s.cwd) }), branch,
@@ -1023,12 +1025,15 @@ function applyModelOptions() {
     seenModels.set(id, []);
     api.globalStats({ profile: id }).then((g) => { seenModels.set(id, Object.entries(g.byModel || {}).filter(([m]) => m !== '<synthetic>').sort((a, b) => b[1].output - a[1].output).map(([m]) => m)); if (($('#new-profile').value || 'default') === id) applyModelOptions(); }).catch(() => {});
   }
-  const base = id === 'default' ? inp.__aliases : [p?.model].filter(Boolean);
+  const base = baseProfile(id) === 'default' ? inp.__aliases : [p?.model].filter(Boolean);
   inp.__opts = [...new Set([...base, ...seenModels.get(id)])].map((v) => ({ value: v, text: v }));
 }
 const isAnthropicModel = (m) => !!m && (/^claude-/.test(m) || ($('#new-model').__aliases || []).includes(m));
+const baseProfile = (id) => id.replace(/^@[^/]+\/?/, '') || 'default'; // '@pc' = 그 PC 의 기본 프로필, '@pc/x' = 그 PC 의 x
 function modelHint() {
-  const id = $('#new-profile').value || 'default', p = S.profiles.find((x) => x.id === id), other = id !== 'default';
+  const id = $('#new-profile').value || 'default', p = S.profiles.find((x) => x.id === id), other = baseProfile(id) !== 'default';
+  $('#new-pick').disabled = id.startsWith('@'); // 폴더 고르기 창은 이 PC 의 폴더만: 원격 PC 는 경로를 직접 적는다
+  $('#new-pick').title = id.startsWith('@') ? '원격 PC 의 폴더는 경로를 직접 적어 주세요' : '';
   $('#new-model').placeholder = other ? `비워 두면 프로파일 모델 (${p?.model || '설정값'})` : '기본값 (settings.json)';
   applyModelOptions();
   // effort is an Anthropic-model setting (thinking budget): meaningless for a gateway profile's model, so it is left off
@@ -1058,6 +1063,7 @@ dlg.onclose = async () => {
   }
   dropPlaceholder(); renderSessionList(); renderTabs(); renderDetail();
   if (!r.untrusted) return alert(r.output || '세션 생성 실패');
+  if (String(opts.profile).startsWith('@')) return alert('원격 PC 가 아직 이 폴더를 신뢰하지 않습니다. 그 PC 에서 이 폴더로 claude 를 한 번 열어 신뢰해 주세요.'); // ssh 안의 대화형 claude 는 그 Mac 의 키체인 로그인을 못 읽는다
   // Untrusted folder: open claude interactively in our terminal so the trust prompt can be answered.
   const flags = Object.entries({ name, ...opts }).flatMap(([k, v]) => { const f = { name: '--name', model: '--model', effort: '--effort', permissionMode: '--permission-mode', agent: '--agent' }[k]; return v && f ? [f, v] : []; });
   const local = { sessionId: 'local-' + Date.now(), local: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default', args: [...flags, ...(prompt ? [prompt] : [])] };

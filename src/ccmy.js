@@ -133,7 +133,7 @@ function start(key, deps, emitAll, model) {
       { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션에 줄 첫 지시'), handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
       async ({ from, folder, name, prompt, handoff }) => {
         const x = from ? await find(from) : null, cwd = x?.cwd || folder;
-        if (!isDir(cwd)) return out('폴더를 찾지 못했습니다. 기존 세션의 id(from) 나 실제로 있는 절대 경로(folder)를 주세요.');
+        if (!String(x?.profile || '').startsWith('@') && !isDir(cwd)) return out('폴더를 찾지 못했습니다. 기존 세션의 id(from) 나 실제로 있는 절대 경로(folder)를 주세요.');
         try {
           const o = await deps.newOpts(), r = await data.newSession({ ...o, cwd, name, prompt: withHandoff(prompt, cwd, handoff), profile: x?.profile || o.profile });
           if (!r.ok) return out(r.untrusted ? '이 폴더는 아직 Claude Code가 신뢰하는 폴더가 아니라 시작하지 못했습니다. 사용자가 앱의 새 세션(+)으로 그 폴더를 한 번 직접 열어야 합니다.' : '시작 실패: ' + r.output);

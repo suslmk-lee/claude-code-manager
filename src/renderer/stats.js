@@ -207,7 +207,7 @@ function renderStats() {
       el('h3', { text: '전체 통계' }),
       el('span', { class: 'msg', text: `${fmtLocalDate(g.firstTs)} → ${fmtLocalDate(g.lastTs)} · 트랜스크립트가 있는 세션 ${fmtN(g.sessions)}개 · 날짜는 현지 시간(KST) 기준` }),
       el('span', { class: 'spacer' }),
-      S.profiles.length > 1 ? seg([['', '모든 프로파일'], ...S.profiles.map((p) => [p.id, p.id === 'default' ? 'Claude' : p.name])], ST.profile, (v) => { ST.profile = v; ST.data = null; loadStats(); }) : null,
+      S.profiles.filter((p) => !p.remote).length > 1 ? seg([['', '모든 프로파일'], ...S.profiles.filter((p) => !p.remote).map((p) => [p.id, p.id === 'default' ? 'Claude' : p.name])], ST.profile, (v) => { ST.profile = v; ST.data = null; loadStats(); }) : null, // 통계는 이 PC 의 것만
       seg([[7, '7일'], [30, '30일'], [90, '90일'], [0, '전체']], ST.range, (v) => { ST.range = Number(v); renderStats(); }),
       el('button', { text: '↻ 다시 집계', onclick: () => { ST.data = null; loadStats(); } }),
       viewCloseBtn()),

@@ -1,5 +1,5 @@
 // Folder tree beside the session: the selected session's base folder (never its worktree), read one level at a time.
-/* global S, $, el, cur, shellCwd, setView, api, ctx, hideCtx, hideTip */
+/* global S, $, el, cur, shellCwd, setView, api, ctx, hideCtx, hideTip, isAway */
 const TREE_HIDE = new Set(['.git', 'node_modules', '.DS_Store']);
 const TREE = { on: false, all: false, root: null, open: new Set(), cache: new Map(), draw: 0, shut: false };
 const TREE_KINDS = [[/^\.git(ignore|attributes|modules|keep)$/, 'git'], [/\.(md|markdown|mdx)$/i, 'md'], [/\.jsonc?$/i, 'json'], [/\.py$/i, 'py'], [/\.(sh|bash|zsh|fish|command)$/i, 'sh'], [/\.(js|mjs|cjs|jsx)$/i, 'js'], [/\.tsx?$/i, 'ts'],
@@ -51,9 +51,11 @@ function treeRefresh() { TREE.cache.clear(); treeDraw(); }
 // called whenever the selected session may have changed
 function treeSync() {
   if (!TREE.on) return;
-  const s = cur(), root = s ? shellCwd(s) || null : null;
-  if (root === TREE.root) return;
-  TREE.root = root; treeBody.scrollTop = 0; treeRefresh();
+  const s = cur(), away = isAway(s), root = s && !away ? shellCwd(s) || null : null;
+  if (root === TREE.root && !away) return;
+  TREE.root = root; treeBody.scrollTop = 0;
+  if (away) { ++TREE.draw; treeRoot.hidden = true; return treeBody.replaceChildren(el('div', { class: 'tree-note', text: '원격 PC 세션의 폴더는 아직 볼 수 없습니다' })); } // 같은 경로가 이 PC 에도 있으면 엉뚱한 폴더가 보인다
+  treeRefresh();
 }
 function treeToggle(on = !TREE.on) {
   TREE.on = on; try { localStorage.setItem('treeOn', on ? '1' : '0'); } catch { /* not kept */ }

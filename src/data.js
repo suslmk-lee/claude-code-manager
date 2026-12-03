@@ -11,6 +11,10 @@ const HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 const PROJECTS = path.join(HOME, 'projects');
 const JOBS = path.join(HOME, 'jobs');
 let CACHE = path.join(os.tmpdir(), 'claude-code-manager-cache');
+// 원격 PC (src/machines.js, 12/4) :: 프로필이 '@이름[/프로필]' 이거나 그 PC 에서 온 세션이면 그 PC 의 host.js 로 넘긴다.
+// 원격 쪽에서 도는 data.js (host.js) 에서는 비어 있어 언제나 그 PC 안에서 처리한다
+let away = null; // { byProfile(p), bySession(id) } → { call(fn, args), profile: 그 PC 안의 프로필 } | null
+const awayP = (p) => away && away.byProfile(p), awayS = (id) => away && away.bySession(id);
 
 const IS_WIN = process.platform === 'win32';
 const EXTRA_PATH = IS_WIN
@@ -282,6 +286,7 @@ async function gitInfo(cwd) {
 const pinsFile = (p) => pdir(p, 'jobs', 'pins.json'); // fleet view pins: a plain array of short ids
 const readPins = (p = profile()) => readJson(pinsFile(p), []);
 async function setPinned(short, on, profileId) {
+  const h = awayP(profileId); if (h) return h.call('setPinned', [short, on, h.profile]);
   if (!/^[0-9a-f]{8}$/.test(short)) throw new Error('bad id');
   const p = profile(profileId);
   const pins = (await readPins(p)).filter((x) => x !== short);
@@ -469,6 +474,7 @@ async function scanFrom(file, s) {
 }
 
 async function sessionStats(sessionId) {
+  const h = awayS(sessionId); if (h) return h.call('sessionStats', [sessionId]);
   const sessions = await listSessions();
   const sess = sessions.find((x) => x.sessionId === sessionId);
   if (!sess?.file) return null;
@@ -575,6 +581,7 @@ async function findTranscript(sessionId) {
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
 const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }
 async function tailTurns(sessionId, bytes = 256 * 1024) {
+  const h = awayS(sessionId); if (h) return h.call('tailTurns', [sessionId, bytes]);
   const c = TAIL_CACHE.get(sessionId);
   const file = c && fs.existsSync(c.file) ? c.file : await findTranscript(sessionId);
   if (!file) return null;
@@ -606,6 +613,7 @@ async function tailTurns(sessionId, bytes = 256 * 1024) {
   return turns;
 }
 async function transcript(sessionId, { from, limit = 200 } = {}) {
+  const h = awayS(sessionId); if (h) return h.call('transcript', [sessionId, { from, limit }]);
   const file = await findTranscript(sessionId);
   if (!file) return null;
   const turns = await loadTurns(file, sessionId);
@@ -816,6 +824,7 @@ async function deleteMemory(file) {
 
 // Hand a (closed) chat session to the daemon: `--bg --resume` keeps the same id when nothing else runs it.
 async function resumeInBackground({ sessionId, cwd, name, profile: profileId }) {
+  const h = awayP(profileId); if (h) return h.call('resumeInBackground', [{ sessionId, cwd, name, profile: h.profile }]);
   if (!UUID.test(sessionId)) throw new Error('bad id');
   const r = await claude(['--bg', ...sessionFlags({ name }), '--resume', sessionId], { cwd, profile: profileId, launch: true });
   const output = (r.stdout + r.stderr).trim();
@@ -830,6 +839,7 @@ async function resumeInBackground({ sessionId, cwd, name, profile: profileId }) 
 // transcript's custom-title.json. A live worker owns its own in-memory name, so for live
 // sessions the renderer additionally sends `/rename` through the attached terminal.
 async function renameSession({ sessionId, projectDir, profile: profileId, name }) {
+  const h = awayP(profileId); if (h) return h.call('renameSession', [{ sessionId, projectDir, profile: h.profile, name }]);
   name = String(name || '').trim();
   if (!name || !UUID.test(sessionId)) throw new Error('bad rename');
   const done = [], p = profile(profileId);
@@ -855,6 +865,7 @@ async function renameSession({ sessionId, projectDir, profile: profileId, name }
 
 // For sessions that only exist as a transcript (no background job): remove the .jsonl and its sidecar dir.
 async function deleteTranscript({ sessionId, projectDir, profile: profileId }) {
+  const h = awayP(profileId); if (h) return h.call('deleteTranscript', [{ sessionId, projectDir, profile: h.profile }]);
   if (!UUID.test(sessionId) || !DIR.test(projectDir)) throw new Error('bad id');
   const base = pdir(profile(profileId), 'projects', projectDir, sessionId);
   await fsp.rm(base + '.jsonl', { force: true });
@@ -886,6 +897,7 @@ async function scanWorkspace(root) {
 // ---------- session lifecycle (delegated to the CLI) ----------
 
 async function agentAction(action, id, profileId) {
+  const h = awayP(profileId); if (h) return h.call('agentAction', [action, id, h.profile]);
   if (!['stop', 'rm', 'respawn'].includes(action)) throw new Error('bad action');
   const r = await claude([action, id], { profile: profileId, launch: action === 'respawn' });
   return { ok: r.code === 0, output: (r.stdout + r.stderr).trim() };
@@ -907,6 +919,7 @@ function sessionFlags({ name, model, effort, permissionMode, agent } = {}) {
 }
 
 async function newSession(opts) {
+  const h = awayP(opts.profile); if (h) return h.call('newSession', [{ ...opts, profile: h.profile }]);
   const { cwd, prompt } = opts;
   const args = ['--bg', ...sessionFlags(opts)];
   if (prompt) args.push(prompt);
@@ -920,5 +933,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

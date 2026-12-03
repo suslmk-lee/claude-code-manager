@@ -155,6 +155,59 @@ function uiSwatch(a) { // mini app window: header strip with the accent dot, bod
     el('span', { class: 'body' }, el('i', { style: `background:${a.fg};width:72%` }), el('i', { style: `background:${a.dim};width:50%` }), el('i', { style: `background:${a.acc};width:30%;height:5px` })));
 }
 let lookPage = 'app'; // the section last viewed; reopening lands there
+let LAB_ON = new Set(); // 켜 둔 실험 기능 (src/lab.js): 원격 PC 쪽 화면은 켜져 있을 때만
+api.labList().then((l) => { LAB_ON = new Set(l.map((x) => x.id)); }).catch(() => {});
+// 모양 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
+const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
+function machinesPage() {
+  const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
+  const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), el('span', { text: label }), ...rest);
+  const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
+  // A. this PC as a remote PC
+  const self = el('div', { class: 'ccmy-notes' }), keyMsg = el('span', { class: 'hint' });
+  const keyIn = el('input', { placeholder: '등록할 PC 의 공개키 (ssh-ed25519 AAAA… 이름) 를 붙여 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !keyIn.value.trim()) return;
+    try { const r = await api.machineAuthorize(keyIn.value); keyMsg.textContent = r.added ? '추가했습니다. 그 PC 에서 이 PC 를 등록하세요.' : '이미 들어 있는 키입니다.'; keyIn.value = ''; } catch (err) { keyMsg.textContent = errText(err); }
+  } });
+  const selfP = api.machineSelf();
+  selfP.then((r) => self.replaceChildren(...[ // replaceChildren would print a null as text
+    row(r.ssh, '원격 로그인 (SSH)', r.ssh ? null : el('button', { text: r.platform === 'darwin' ? '설정 열기' : '안내', onclick: () => (r.platform === 'darwin' ? api.machineOpenSharing() : alert('sshd (OpenSSH 서버) 를 켜 주세요')) })),
+    row(!!r.node, r.node ? `Node · ${r.node}` : 'Node (brew install node 등으로 설치)'),
+    row(!!r.claude, r.claude ? `Claude Code · ${r.claude}` : 'Claude Code'),
+    r.daemon.needed ? row(r.daemon.installed && r.daemon.loaded ? true : '처음에', '데몬 서비스 (로그인 세션에서 Claude 데몬 · 키체인)', r.daemon.installed ? null : el('span', { class: 'hint', text: '원격에서 처음 세션을 켤 때 설치' })) : null,
+    el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: '주소' }), el('span', { text: `${r.user}@${r.host}` }), copyBtn(`${r.user}@${r.host}`)),
+    r.tailscale ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: 'Tailscale' }), el('span', { text: `${r.user}@${r.tailscale}` }), copyBtn(`${r.user}@${r.tailscale}`)) : null,
+  ].filter(Boolean))).catch((e) => self.replaceChildren(el('p', { class: 'hint', text: errText(e) })));
+  // B. other PCs
+  const mine = el('div', { class: 'ccmy-notes' }), list = el('div', { class: 'ccmy-notes' }), addMsg = el('span', { class: 'hint' });
+  const showKey = (k) => mine.replaceChildren(k ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: '내 공개키' }), el('span', { text: k.length > 70 ? k.slice(0, 40) + '…' + k.slice(-24) : k, title: k }), copyBtn(k))
+    : el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag off', text: '없음' }), el('span', { text: '이 PC 에 ssh 키가 없습니다' }), el('button', { text: '키 만들기', onclick: async () => { try { showKey(await api.machineKeygen()); } catch (e) { alert(errText(e)); } } })));
+  selfP.then((r) => showKey(r.pubKey)).catch(() => showKey(''));
+  const fill = (ms) => {
+    if (!list.isConnected && list.dataset.drawn) return off(); // the page was closed or switched
+    list.dataset.drawn = '1';
+    list.replaceChildren(...(ms.length ? ms.map((m) => row(m.status === 'online' ? true : ['auth', 'node', 'error', 'offline'].includes(m.status) ? false : MACHINE_ST[m.status] || m.status,
+      `${m.name} · ${m.target}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`,
+      m.status === 'online' ? null : el('span', { class: 'hint', text: m.status === 'auth' ? '이 PC 의 공개키를 그 PC 에 추가하세요' : (MACHINE_ST[m.status] || '') + (m.error ? ` :: ${m.error}` : '') }),
+      el('button', { text: '다시 연결', onclick: async () => fill(await api.machineReconnect(m.name)) }),
+      el('button', { class: 'x', text: '×', 'aria-label': '삭제', 'data-tip': '등록 삭제 (그 PC 의 세션은 그대로)', onclick: async () => { if (confirm(`${m.name} 등록을 지울까요? 그 PC 의 세션은 그대로 남습니다.`)) fill(await api.machineRemove(m.name)); } })))
+      : [el('p', { class: 'hint', text: '등록한 PC 가 없습니다.' })]));
+  };
+  const off = api.onMachinesChanged(fill);
+  api.machines().then(fill);
+  const nameIn = el('input', { placeholder: '이름 (예: mini)', maxlength: '24', style: 'width:130px;flex:none' });
+  const targetIn = el('input', { placeholder: '주소 (사용자@호스트 · 예: me@mac-mini.local)', autocomplete: 'off' });
+  const add = async () => { try { fill(await api.machineAdd(nameIn.value, targetIn.value)); nameIn.value = targetIn.value = ''; addMsg.textContent = ''; } catch (e) { addMsg.textContent = errText(e); } };
+  targetIn.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) add(); };
+  return el('div', {},
+    el('div', { class: 'look-label', text: '이 PC 를 원격 PC 로' }),
+    el('p', { class: 'hint', text: '다른 PC 의 CCM 이 이 PC 에 ssh 로 들어와 이 PC 의 세션을 보고 켭니다. 아래가 모두 「됨」이고, 등록하는 PC 의 공개키를 추가하면 됩니다. 이 PC 에 로그인되어 있어야 합니다 (화면 잠금은 괜찮음).' }),
+    self, el('div', { class: 'ccmy-note-add' }, keyIn), keyMsg,
+    el('div', { class: 'look-label', text: '다른 PC 등록' }),
+    el('p', { class: 'hint', text: '1) 내 공개키를 복사해 그 PC 의 「이 PC 를 원격 PC 로」에 추가  2) 이름과 그 PC 에 보이는 주소로 등록. 같은 Wi-Fi 면 .local 주소, 다른 네트워크면 Tailscale 주소를 씁니다. 그 PC 의 세션은 이름 앞에 @이름 이 붙어 목록에 함께 나옵니다.' }),
+    mine, list, el('div', { class: 'ccmy-note-add' }, nameIn, targetIn, el('button', { text: '등록', onclick: add })), addMsg,
+    el('p', { class: 'hint', text: '세션은 그 PC 에서 돌고, 이 앱을 닫아도 계속됩니다. 터미널 · 대화 · 폰 원격은 그대로 쓸 수 있고, 폴더 트리 · 통계 · 메모리는 이 PC 의 것만 보입니다.' }));
+}
 function closeLook() { const d = $('#term-look'); if (d) { if (d.open) d.close(); d.remove(); } }
 // 모양: a centred modal — sections down the left (앱 테마 · 카드 스타일 · 터미널 · 터미널 테마), the chosen one on the right
 // a number field bound to LOOK[key], clamped to lo…hi
@@ -218,7 +271,7 @@ function openLook() {
       el('div', { class: 'look-label', text: '실험 기능' }),
       (() => { // features still being verified: off until their code is entered (src/lab.js)
         const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
-        const fill = (items) => list.replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
+        const fill = (items) => (LAB_ON = new Set(items.map((x) => x.id)), list).replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
         const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
         api.labList().then(fill);
         return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
@@ -251,6 +304,7 @@ function openLook() {
         el('p', { class: 'hint', text: '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때(이어서 진행 포함) 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 이어서 진행의 금지 항목은 풀리지 않습니다.' }),
         el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyJournal === 'off' ? null : '', onchange: (e) => { LOOK.ccmyJournal = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업 일지 쓰기'),
         el('p', { class: 'hint', text: '10초 넘게 작업한 세션이 멈출 때마다 한 일을 한 줄로 요약해 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다. 한 줄마다 haiku 를 한 번 부릅니다.' })); }],
+    ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage]] : []),
     ['termTheme', '터미널 테마', () => el('div', { class: 'theme-list' }, ...TERM_THEMES.map((t) => el('div', { class: 'theme-row glass' + (t.id === LOOK.theme ? ' sel' : ''), 'data-id': t.id, onclick: () => { LOOK.theme = t.id; applyLook(); } },
       swatch(t), el('span', { class: 'theme-name', text: t.name }))))],
   ];
@@ -262,6 +316,7 @@ function openLook() {
     ccmyAuto: '<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 4.500V9h-4.500M19 12a7 7 0 0 1-12 4.900L5 15M5 19.500V15h4.5"/>',
     ccmyMem: '<path d="M6 4.500h9.500L19 8v11.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3.5"/>',
     ccmy: '<rect x="5" y="8" width="14" height="11" rx="4"/><path d="M12 8V4.500M9.5 13.500h.01M14.5 13.500h.01"/>',
+    machines: '<rect x="3.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M7 16h4M9 12.500V16"/><rect x="15" y="9.5" width="5.5" height="10" rx="1.5"/><path d="M17.5 17h.01"/>',
     termTheme: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.500M13 15h3.5"/>',
   };
   const main = el('div', { class: 'look-main' });

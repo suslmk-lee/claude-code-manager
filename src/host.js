@@ -1,0 +1,143 @@
+'use strict';
+// 원격 PC 쪽 (12/4) :: 등록한 PC 의 CCM (src/machines.js) 이 ssh 로 ~/.ccm-host/ 에 data.js 와 함께 올려 `node host.js` 로 띄운다.
+// 표준 입출력 한 줄 JSON :: 요청 {id, fn, args} → 답 {id, ok, result | error}. 알림 {ev:'changed'} · {ev:'append', sessionId, turns}
+// ssh 가 끊기면 stdin 이 닫혀 같이 끝난다. 세션은 이 PC 의 Claude Code 데몬에서 돌아 그대로 남는다
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const readline = require('readline');
+const { execFile } = require('child_process');
+const data = require('./data');
+
+// macOS :: ssh 로 들어온 프로세스는 키체인을 못 읽어 거기서 띄운 데몬은 Claude 로그인 · gh 가 안 된다.
+// 그래서 데몬은 로그인 세션(gui/<uid>)의 LaunchAgent 로 띄우고, ssh 에서는 kickstart 로 깨우기만 한다
+const LABEL = 'com.ccm.claude-daemon';
+const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', LABEL + '.plist');
+const DIR = path.join(os.homedir(), '.ccm-host');
+const SERVICE = () => `gui/${process.getuid()}/${LABEL}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { env: data.env(), timeout: 15000 }, (err, out, errOut) => resolve({ code: err ? 1 : 0, out: `${out}${errOut}`.trim() })));
+// 세션이 쓰는 PATH :: 훅 · MCP 가 node 를 찾도록 이 node 의 폴더도 (CCM 앱 안에서 불릴 때는 Electron 이라 빼고)
+const hostPath = () => [...(process.versions.electron ? [] : [path.dirname(process.execPath)]), data.env().PATH].join(path.delimiter);
+
+const xml = (s) => `<string>${String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</string>`;
+const plist = () => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- CCM 원격 PC :: Claude Code 데몬을 로그인 세션에서 띄워 키체인(Claude 로그인 · gh)을 쓰게 한다. 다른 PC 의 CCM 이 ssh 로 kickstart 한다 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>${xml(LABEL)}
+  <key>ProgramArguments</key><array>${xml(data.findClaude())}${xml('daemon')}${xml('run')}</array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key>${xml(hostPath())}</dict>
+  <key>WorkingDirectory</key>${xml(os.homedir())}
+  <key>RunAtLoad</key><false/>
+  <key>KeepAlive</key><false/>
+  <key>ProcessType</key>${xml('Interactive')}
+  <key>StandardOutPath</key>${xml(path.join(DIR, 'daemon-launchd.log'))}
+  <key>StandardErrorPath</key>${xml(path.join(DIR, 'daemon-launchd.log'))}
+</dict>
+</plist>
+`;
+async function daemonState() {
+  if (process.platform !== 'darwin') return { needed: false };
+  return { needed: true, installed: fs.existsSync(PLIST), loaded: (await run('launchctl', ['print', SERVICE()])).code === 0 };
+}
+async function setupDaemon() {
+  if (process.platform !== 'darwin') return { ok: true };
+  const want = plist(), st = await daemonState();
+  if (st.loaded && fs.existsSync(PLIST) && fs.readFileSync(PLIST, 'utf8') === want) return { ok: true };
+  fs.mkdirSync(path.dirname(PLIST), { recursive: true });
+  fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(PLIST, want);
+  if (st.loaded) { // 바뀐 설정 (claude 경로 · PATH) 으로 다시 올린다. bootout 은 바로 돌아오고 내려가는 중에 bootstrap 하면 오류 5
+    await run('launchctl', ['bootout', SERVICE()]);
+    for (let i = 0; i < 40 && (await run('launchctl', ['print', SERVICE()])).code === 0; i++) await sleep(250);
+  }
+  const r = await run('launchctl', ['bootstrap', `gui/${process.getuid()}`, PLIST]);
+  return r.code === 0 ? { ok: true } : { ok: false, output: r.out || 'launchctl bootstrap 실패 (이 PC 에 로그인되어 있어야 합니다)' };
+}
+// --bg · resume · respawn 앞에 :: 데몬이 없으면 ssh 쪽 CLI 가 로그인 안 된 데몬을 스스로 띄우므로 먼저 로그인 세션의 데몬을 깨운다
+async function ensureDaemon() {
+  if (process.platform !== 'darwin') return;
+  const st = await setupDaemon();
+  if (!st.ok) throw new Error(`원격 PC 데몬 서비스를 올리지 못했습니다 :: ${st.output}`);
+  await run('launchctl', ['kickstart', SERVICE()]); // 이미 돌고 있으면 그대로 (-k 없음)
+  for (let i = 0; i < 40; i++) {
+    if (/control\.sock:\s*reachable/.test((await run(data.findClaude(), ['daemon', 'status'])).out)) return;
+    await sleep(250);
+  }
+  throw new Error('원격 PC 의 Claude 데몬이 뜨지 않습니다. 그 PC 에 로그인(화면 잠금은 괜찮음)되어 있는지 확인하세요');
+}
+
+async function info() {
+  return {
+    platform: process.platform, hostname: os.hostname(), user: os.userInfo().username, home: os.homedir(), node: process.version,
+    claude: data.findClaude(), cliVersion: await data.cliVersion(), path: hostPath(), daemon: await daemonState(),
+    profiles: data.profiles().map(({ id, name, dir, model }) => ({ id, name, dir, model })),
+  };
+}
+
+const emit = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
+
+// 보고 있는 대화 하나의 새 줄 (main.js transcript:watch 와 같은 방식)
+let tail = null;
+function unwatch() { if (tail) { tail.watcher?.close(); clearTimeout(tail.timer); tail = null; } return true; }
+async function watch(sessionId) {
+  if (tail?.sessionId === sessionId) return true;
+  unwatch();
+  const file = await data.findTranscript(sessionId);
+  if (!file) return false;
+  const t = { sessionId, file, offset: fs.statSync(file).size, watcher: null, timer: null, busy: false };
+  const pump = async () => {
+    if (t.busy || tail !== t) return;
+    t.busy = true;
+    try {
+      const size = fs.statSync(t.file).size;
+      if (size < t.offset) t.offset = 0;
+      if (size > t.offset) {
+        const turns = [];
+        t.offset = await data.streamLines(t.file, t.offset, (line) => data.ingestTurn(line, turns));
+        if (turns.length && tail === t) emit({ ev: 'append', sessionId, turns });
+      }
+    } catch { /* file rotated */ } finally { t.busy = false; }
+  };
+  try { t.watcher = fs.watch(t.file, () => { clearTimeout(t.timer); t.timer = setTimeout(pump, 150); }); } catch { return false; }
+  tail = t;
+  return true;
+}
+
+// 세션 목록이 바뀌는 곳 (main.js 의 watch 와 같은 곳들, 프로필마다) → {ev:'changed'}
+function watchChanges() {
+  let t;
+  const fire = () => { clearTimeout(t); t = setTimeout(() => emit({ ev: 'changed' }), 500); };
+  const w = (dir, opts, filter) => { try { fs.watch(dir, opts, (_e, n) => { if (!filter || filter(String(n || ''))) fire(); }); } catch { /* not there yet, or no recursive watch (old Node on Linux) */ } };
+  for (const p of data.profiles()) {
+    w(path.join(p.dir, 'sessions'), {});
+    w(path.join(p.dir, 'jobs'), { recursive: true }, (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
+    w(path.join(p.dir, 'projects'), { recursive: true }, (n) => n.endsWith('custom-title.json'));
+  }
+}
+
+// 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
+const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'newSession', 'resumeInBackground', 'cliVersion']);
+const HOST_FNS = { info, setupDaemon, watch, unwatch };
+async function handle(fn, args) {
+  if (!Array.isArray(args)) throw new Error('bad args');
+  if (Object.hasOwn(HOST_FNS, fn)) return HOST_FNS[fn](...args);
+  if (!DATA_FNS.has(fn)) throw new Error(`unknown fn: ${fn}`);
+  if (fn === 'newSession' || fn === 'resumeInBackground' || (fn === 'agentAction' && args[0] === 'respawn')) await ensureDaemon();
+  return data[fn](...args);
+}
+
+function serve() {
+  data.setCacheDir(path.join(DIR, 'cache'));
+  process.stdout.on('error', () => process.exit(0)); // the other side is gone
+  readline.createInterface({ input: process.stdin }).on('line', async (line) => {
+    let req; try { req = JSON.parse(line); } catch { return; }
+    try { emit({ id: req.id, ok: true, result: await handle(req.fn, req.args) }); } catch (e) { emit({ id: req.id, ok: false, error: String(e?.message || e) }); }
+  }).on('close', () => process.exit(0));
+  watchChanges();
+}
+
+if (require.main === module) serve();
+module.exports = { daemonState, setupDaemon, handle };

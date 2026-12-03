@@ -162,7 +162,21 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (모양 › CCMy › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
-  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`).
+  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`).
+- **원격 PC** (실험 기능 `remote`, 모양 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
+  keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
+  BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/host.js` to
+  `~/.ccm-host/` there when they change (needs Node and Claude Code on that PC). `host.js` answers JSON lines on stdio with an
+  allowlist of data.js calls (list, transcript, stats, pin, rename, delete, stop/rm/respawn, new, resume) and pushes
+  `changed` / `append` events. Its sessions come back with profile `@name` (`@name/<profile>`) and data.js routes every call
+  for such a profile or session there (`data.setRemote`); the terminal is `ssh -tt … claude attach`, a stopped session is
+  respawned (or `--bg --resume`d) on that PC first. On macOS an ssh login cannot read the keychain, so a daemon started from
+  ssh is logged out: host.js installs a LaunchAgent (`com.ccm.claude-daemon`, `claude daemon run` in the GUI session) and
+  `launchctl kickstart`s it before new · resume · respawn, so sessions run on the subscription with gh working. The PC must
+  have a user logged in (a locked screen is fine). Same network: `user@<name>.local`; elsewhere: the Tailscale address.
+  The page also checks this PC for being registered (Remote Login, node, claude, daemon service), shows its address and
+  public key, and adds another PC's public key to `~/.ssh/authorized_keys`. Global stats, memory and the folder tree stay
+  local; a folder the remote has not trusted must be opened there once.
 - **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 모양 › 기억. `notes.md`:
   지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder (이어서 진행
   included); saved from the conversation only after a 저장 click, never from an 이어서 진행 decision, and they cannot lift

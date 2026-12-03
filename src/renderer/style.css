@@ -877,6 +877,7 @@ html #ccmy .ccmy-bulk { all:unset; align-self:stretch; text-align:center; paddin
 .ccmy-msg.confirm.auto, .ccmy-card.auto { border-color:color-mix(in srgb, #5b8def 45%, var(--line)); background:color-mix(in srgb, #5b8def 7%, var(--bg)); }
 /* 모양 › 기억: CCMy's kept notes */
 .ccmy-notes { display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+.ccmy-note .ccmy-tag.off { background:var(--warn); color:#1a1a1a; } .ccmy-note .ccmy-tag.wait { background:var(--line2); color:var(--fg); } /* 모양 › 원격 PC */
 .ccmy-note { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; font-size:13px; } .ccmy-note > span:nth-child(2) { flex:1; overflow-wrap:anywhere; } .ccmy-note .ccmy-tag { flex:none; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ccmy-note-add { display:flex; gap:8px; margin:8px 0 4px; } .ccmy-note-add select { width:130px; flex:none; } .ccmy-note-add input { flex:1; }
 
