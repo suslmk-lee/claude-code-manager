@@ -29,7 +29,8 @@ function init(userDir, d) {
   try { teams = JSON.parse(fs.readFileSync(path.join(dir, 'teams.json'), 'utf8')); } catch { teams = []; }
   if (!Array.isArray(teams)) teams = [];
 }
-// the socket the MCP servers call into, and the server script copied out of the app bundle (a path that survives updates)
+// the socket the MCP servers call into, and the server script copied out of the app bundle (a path that survives updates).
+// ccm-browser (src/browserctl.js, 실험 기능 'browser') shares it: its requests carry fn 'browser'.
 function listen() {
   if (server) return;
   const tag = crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8); // the DEV app has its own userData, so its own socket
@@ -50,7 +51,7 @@ function listen() {
       const i = buf.indexOf('\n');
       if (i === -1) { if (buf.length > 1 << 20) c.destroy(); return; }
       got = true;
-      let r; try { const q = JSON.parse(buf.slice(0, i)); r = await call(q.me, q.fn, q.args || {}); } catch (e) { r = { error: e.message }; }
+      let r; try { const q = JSON.parse(buf.slice(0, i)); r = await (q.fn === 'browser' ? deps.browser(q.me, q.args || {}) : call(q.me, q.fn, q.args || {})); } catch (e) { r = { error: e.message }; }
       if (!c.destroyed) c.end(JSON.stringify(r) + '\n');
     });
   });
@@ -218,4 +219,4 @@ function removeMember(id, short) {
   if (m) { t.members = t.members.filter((x) => x !== m); save(); log(t, `팀원 뺌 ${m.name} (사용자)`); deps.changed(); }
   return teams;
 }
-module.exports = { init, listen, close, list, start, end, removeMember, logFile, call, brief, MAX };
+module.exports = { init, listen, close, list, start, end, removeMember, logFile, call, brief, MAX, sockPath: () => sock };

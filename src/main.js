@@ -153,14 +153,18 @@ function scheduleUpdateChecks() {
 }
 // browser pane screenshots: captured here (the sandboxed renderer has no Buffer for toPNG) and saved under
 // userData/shots so Claude can Read them by path; a small data URL comes back for the chip thumbnail
-ipcMain.handle('shots:capture', async (_e, { wcId, rect, name }) => {
-  const wc = webContents.fromId(wcId);
-  if (!wc) throw new Error('webview not found');
-  const img = await wc.capturePage(rect || undefined);
+function saveShot(img, name) {
   const dir = path.join(app.getPath('userData'), 'shots');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${Date.now()}-${String(name || 'shot').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40)}.png`);
   fs.writeFileSync(file, img.toPNG());
+  return file;
+}
+ipcMain.handle('shots:capture', async (_e, { wcId, rect, name }) => {
+  const wc = webContents.fromId(wcId);
+  if (!wc) throw new Error('webview not found');
+  const img = await wc.capturePage(rect || undefined);
+  const file = saveShot(img, name);
   const size = img.getSize();
   return { file, thumb: img.resize({ height: 36 }).toDataURL(), width: size.width, height: size.height };
 });
@@ -338,8 +342,8 @@ ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
 // 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
 ipcMain.handle('lab:list', () => lab.list());
-ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); if (f === 'team') team.listen(); return { ok: !!f, list: lab.list() }; });
-ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); if (feature === 'team') team.close(); return lab.list(); });
+ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); if (f === 'team' || f === 'browser') teamSock(); return { ok: !!f, list: lab.list() }; });
+ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); if (feature === 'team' || feature === 'browser') teamSock(); return lab.list(); });
 // 협업 모드 (src/team.js, 실험 기능 'team'): the team sessions' ccm tools come in over a socket; the window shows each team as its 나란히 보기 group
 const team = require('./team');
 team.init(app.getPath('userData'), {
@@ -347,8 +351,20 @@ team.init(app.getPath('userData'), {
   agents: (profile) => data.listAgents({ id: profile || 'default' }),
   stop: (short, profile) => data.agentAction('stop', short, profile),
   changed: () => send('team:changed', team.list()),
+  browser: (me, args) => browserctl.run(me, args),
 });
-if (lab.enabled('team')) team.listen();
+// 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
+const browserctl = require('./browserctl');
+browserctl.init({
+  userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
+  ensure: (sid, what) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmBrowserEnsure(${JSON.stringify(sid)}, ${JSON.stringify(what)})`) : Promise.resolve({ error: 'CCM 창이 닫혀 있습니다.' })),
+});
+// the socket is up while either feature is on; the skill folder exists only while 브라우저 조작 is
+function teamSock() {
+  if (lab.enabled('team') || lab.enabled('browser')) team.listen(); else team.close();
+  if (lab.enabled('browser')) browserctl.install(team.sockPath()); else browserctl.uninstall();
+}
+teamSock();
 ipcMain.handle('team:list', () => team.list());
 ipcMain.handle('team:start', (_e, req) => (lab.enabled('team') ? team.start(req) : { ok: false, output: '협업 모드가 꺼져 있습니다 (실험 기능)' }));
 ipcMain.handle('team:end', (_e, id) => team.end(id));

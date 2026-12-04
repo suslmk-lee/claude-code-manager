@@ -1,11 +1,13 @@
 'use strict';
-/* global $, el, S, api, cur, shortPath, renderDetail */
+/* global $, el, S, api, cur, shortPath, renderDetail, renderAddr, loadSessions */
 // Right-hand browser pane per session: a persistent <webview> (never re-attached, only shown/hidden),
 // an element picker, and picked-element chips that ride along with the next chat message or get pasted into the terminal.
 
 const BR = new Map(); // sessionId → { open, url, view, picks: [], picking }
 const pane = $('#browser-pane');
 const urlKey = (s) => 'browserUrl:' + (s.projectDir || s.cwd || s.sessionId);
+// the toolbar, status and error box are shared: a page not on screen (e.g. one Claude drives) must not draw over the one that is
+const shown = (b) => !!b.view && !b.view.classList.contains('hidden') && !pane.classList.contains('hidden');
 
 function brState(s) {
   let b = BR.get(s.sessionId);
@@ -28,11 +30,11 @@ function ensureView(b) {
     else if (e.channel === 'ready') { b.ready = true; renderToolbar(b); }
     else if (e.channel === 'pick-cancel') { b.picking = false; renderToolbar(b); }
   });
-  v.addEventListener('did-navigate', (e) => { b.url = e.url; try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ } b.ready = false; renderToolbar(b); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); }); // new document: ask the picker if it is there
+  v.addEventListener('did-navigate', (e) => { b.url = e.url; try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ } b.ready = false; b.error = null; if (shown(b)) $('#br-views .br-error')?.remove(); renderToolbar(b); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); }); // new document: ask the picker if it is there
   v.addEventListener('did-navigate-in-page', (e) => { b.url = e.url; renderToolbar(b); });
   v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame !== false && e.errorCode !== -3) showLoadError(b, e.errorCode, e.errorDescription, e.validatedURL); });
-  v.addEventListener('did-start-loading', () => { b.error = null; $('#br-views .br-error')?.remove(); $('#br-status').textContent = '로딩…'; });
-  v.addEventListener('did-stop-loading', () => { if (!b.error) $('#br-status').textContent = ''; });
+  v.addEventListener('did-start-loading', () => { b.error = null; if (!shown(b)) return; $('#br-views .br-error')?.remove(); $('#br-status').textContent = '로딩…'; });
+  v.addEventListener('did-stop-loading', () => { if (shown(b) && !b.error) $('#br-status').textContent = ''; });
   v.addEventListener('dom-ready', () => { b.domReady = true; if (b.pendingUrl) { const u = b.pendingUrl; b.pendingUrl = null; v.loadURL(u); } });
   v.addEventListener('console-message', (e) => { // Electron levels: 0 verbose, 1 info, 2 warning, 3 error
     if (e.level < 2 || /^%cElectron Security Warning/.test(e.message)) return;
@@ -53,10 +55,12 @@ function syncBrowserPane(s) {
   if (!open) return;
   ensureView(b);
   for (const [id, x] of BR) if (x.view) x.view.classList.toggle('hidden', id !== s.sessionId);
+  $('#br-views .br-error')?.remove(); if (b.error) showLoadError(b, b.error.code, b.error.desc, b.error.url);
   renderToolbar(b); renderChips(b);
 }
 
 function renderToolbar(b) {
+  if (!shown(b)) return;
   const v = b.view;
   $('#br-toolbar').replaceChildren(
     el('button', { text: '◀', 'data-tip': '뒤로', onclick: () => v?.canGoBack() && v.goBack() }),
@@ -71,6 +75,24 @@ function renderToolbar(b) {
     el('button', { text: '✕', 'data-tip': '패널 닫기', onclick: () => { b.open = false; syncBrowserPane(b.s); renderDetail(); } }),
     el('span', { id: 'br-status', class: 'msg' }),
     el('span', { class: 'msg ' + (b.ready ? 'ok' : ''), 'data-tip': b.ready ? '요소 선택기가 페이지에 주입됐습니다' : '선택기 대기 중 (페이지 로드 후 준비됨)', text: b.ready ? '● 선택기' : '○ 선택기' }));
+  $('#br-agent').replaceChildren(...(b.agent || b.stopped ? [el('span', { text: b.stopped ? 'Claude 의 조작을 멈췄습니다' : `Claude 가 조작 중 · ${b.agent}` }),
+    el('button', { text: b.stopped ? '다시 허용' : '멈추기', 'data-tip': b.stopped ? 'Claude 가 다시 이 패널을 조작할 수 있게 합니다' : '이 세션의 ccm-browser 명령을 거절합니다 (Claude 에게 멈췄다고 알림)', onclick: () => { b.stopped = !b.stopped; renderToolbar(b); } })] : []));
+}
+
+// 브라우저 조작 (실험 기능 'browser', src/browserctl.js): main asks here for the page when a session's Claude runs ccm-browser.
+// The pane opens (on screen only if that session is), the strip above the page names the last action, 멈추기 refuses.
+async function ccmBrowserEnsure(sid, what) {
+  const find = () => S.sessions.find((x) => x.sessionId === sid);
+  let s = find();
+  if (!s) { await loadSessions(); s = find(); }
+  if (!s) return { error: 'CCM 세션 목록에 이 세션이 없습니다. CCM 에 보이는 세션에서만 쓸 수 있습니다.' };
+  const b = brState(s);
+  if (b.stopped) return { error: '사용자가 이 세션의 브라우저 조작을 멈췄습니다. 조작을 그만두고 사용자에게 물어보세요.' };
+  const v = ensureView(b);
+  b.open = true; b.agent = what;
+  if (cur()?.sessionId === sid && S.view === 'sessions') { syncBrowserPane(s); renderAddr(); } else v.classList.add('hidden', 'agent'); // style.css: drawn while hidden
+  if (!b.domReady) await new Promise((r) => { v.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); });
+  return { wcId: v.getWebContentsId(), console: b.console.slice(-20) };
 }
 const sameUrl = (a, b) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 function go(b, url) {
@@ -90,6 +112,7 @@ const LOAD_HINTS = {
 };
 function showLoadError(b, code, desc, url) {
   b.error = { code, desc, url };
+  if (!shown(b)) return;
   $('#br-status').textContent = `로드 실패 ${desc || code}`;
   const isCert = /CERT|SSL/i.test(desc || '');
   $('#br-views .br-error')?.remove();

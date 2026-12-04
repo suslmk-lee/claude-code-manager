@@ -168,7 +168,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
-  협업 모드 (`team`).
+  협업 모드 (`team`), 브라우저 조작 (`browser`).
 - **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
   directs them, each with its own persona and model. Every team session is a `claude --bg` with `--append-system-prompt`
   (team, role, persona, rules), `--model` and the `ccm` MCP server (`--mcp-config`, tools allowed by `--allowedTools mcp__ccm`):
@@ -180,6 +180,16 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (`<userData>/teams/<id>.md`, click 협업 on the block) and ending the team — × on the purple 「협업」 block (or the lead's
   pane) keeps every session and tab but its tools answer that the team is over. A team is shown as the 나란히 보기 group, lead
   first, panes headed with role and model; × on a member's pane takes it out of the team. Teams are kept in `<userData>/teams.json`.
+- **브라우저 조작** (실험 기능 `browser`) — a session's Claude drives the 브라우저 pane beside it, like ego-browser drives a real
+  browser: `ccm-browser open | snapshot | click N | type N text | key K | scroll | text | shot | console | js | back | forward |
+  reload | wait | info`. While on, every profile gets the skill `<profile>/skills/ccm-browser/` (SKILL.md + a wrapper that runs
+  `src/ccmbrowser.js` with the app binary as Node); the command sends one request over the team socket, known by
+  `CLAUDE_CODE_SESSION_ID`. `src/browserctl.js` asks the window for that session's webview (opened if needed; on screen only
+  when that session is) and works it through the DevTools Protocol: `snapshot` numbers what can be pressed or typed into,
+  clicks and keys are real input events, `shot` saves a PNG under `<userData>/shots`. Logins are the pane's own (`persist:browser`).
+  No confirmations: a strip above the page names Claude's last action and 멈추기 makes the command refuse until 다시 허용.
+  A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
+  driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
 - **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/host.js` to
