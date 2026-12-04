@@ -192,7 +192,6 @@ body.resizing { cursor:ns-resize; user-select:none; }
 .split-tools { position:absolute; top:5px; right:6px; display:flex; gap:4px; }
 .split-layout { padding:0 6px; font-size:11px; }
 .split-layout { margin-left:auto; line-height:22px; }
-.tab .side { font-size:11px; color:var(--acc); margin-right:-2px; flex:none; }
 .term-box.local-clicks .xterm.enable-mouse-events { cursor:text; } /* clicks stay local: the pointer says the text is selectable */
 .term-bar { display:flex; gap:8px; align-items:center; padding:4px 6px; color:var(--dim); font-size:11px; }
 /* 나란히 보기 창의 머리줄 :: ① · 세션 이름 · 원격 PC. 띠는 테마의 강조색, 원격 PC 의 창은 노란색. 혼자 볼 때는 주소 줄이 이름을 보여 준다 */
@@ -969,6 +968,17 @@ html #tabs .tab.tab.hot:not(.active) { color:var(--fg); font-weight:600; }
 #tabs .tab .pill { flex:none; }
 #addr .pbadge { flex:none; margin-left:0; } /* 원격 PC 의 세션: 주소 줄 맨 앞 */
 #tabs .tab.away .label::before { content:'@'; margin-right:3px; color:var(--warn); font-weight:700; } /* 원격 PC 의 세션 (machine name in the tab's tooltip) */
+/* 나란히 보기로 함께 보는 탭: 테두리 하나로 묶은 한 덩어리 · 지금 창은 칸이 채워짐 · 탭마다의 × 대신 끝에 하나 (나란히 보기만 푼다) */
+#tabs .tgroup { display:flex; align-items:center; flex:0 1 auto; min-width:0; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; border:1px solid color-mix(in srgb, var(--acc) 45%, transparent); border-radius:9px; -webkit-app-region:no-drag; }
+#tabs .tgroup.on { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 10%, transparent); }
+html #tabs .tgroup .tab.tab { height:28px; border-radius:7px; padding:0 8px; min-width:70px; max-width:170px; flex:0 1 auto; }
+html #tabs .tgroup .tab.tab.active { background:color-mix(in srgb, var(--acc) 24%, transparent); box-shadow:none; }
+html #tabs .tgroup .tab.tab.active::before, html #tabs .tgroup .tab.tab.active::after { display:none; }
+#tabs .tgroup .tab .x { display:none; }
+#tabs .tgroup .gicon { display:flex; padding:0 6px 0 4px; color:var(--acc); cursor:pointer; }
+#tabs .tgroup .gicon svg { width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#tabs .tgroup > .x { padding:0 4px; border-radius:4px; color:var(--dim); line-height:1; cursor:pointer; }
+#tabs .tgroup > .x:hover { background:var(--sel); color:var(--fg); }
 
 /* ---- command palette ---- */
 dialog.palette { width:min(620px, 92vw); margin-top:12vh; padding:0; overflow:hidden; border-radius:14px; }

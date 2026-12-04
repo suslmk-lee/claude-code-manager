@@ -225,11 +225,16 @@ const loadTabs = () => { try { return JSON.parse(localStorage.getItem('openTabs'
 const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, group: S.group, layout: S.layout, sizes: S.sizes, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
 function renderTabs() {
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
+  if (S.group) { // the group's tabs sit together, in pane order, where its first tab was
+    const first = S.tabs.findIndex((id) => S.group.includes(id)), rest = S.tabs.filter((id) => !S.group.includes(id));
+    if (first !== -1) { rest.splice(first, 0, ...S.group.filter((id) => S.tabs.includes(id))); S.tabs = rest; }
+  }
   saveTabs();
   const all = [...S.local, ...S.sessions];
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
   const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
-  $('#tabs').replaceChildren(...S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean).map((s) => {
+  const shown = S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean);
+  const els = shown.map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
     const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (S.group?.includes(s.sessionId) ? ' paired' : '') + (isAway(s) ? ' away' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
@@ -242,19 +247,28 @@ function renderTabs() {
       ondrop: (e) => { e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
-      S.group?.includes(s.sessionId) ? el('span', { class: 'side', text: '①②③④'[S.group.indexOf(s.sessionId)], 'data-tip': `나란히 보기의 ${S.group.indexOf(s.sessionId) + 1}번 창` }) : null,
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
-  }));
+  });
+  // 나란히 보기: 함께 보는 탭은 테두리 하나로 묶은 한 덩어리. 끝의 × 는 나란히 보기만 풀고 탭은 그대로 둔다
+  const gi = shown.flatMap((s, i) => (S.group?.includes(s.sessionId) ? [i] : []));
+  if (gi.length) els.splice(gi[0], gi.length, el('div', { class: 'tgroup' + (S.view === 'sessions' && S.group.includes(S.sel) ? ' on' : '') },
+    el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : S.group[0]) }, svgIcon(ICON.grid)),
+    ...els.slice(gi[0], gi[0] + gi.length),
+    el('span', { class: 'x', text: '×', 'data-tip': '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); setGroup(null); } })));
+  $('#tabs').replaceChildren(...els);
   requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
 }
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
-  const arr = S.tabs.filter((x) => x !== from);
-  arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, from);
+  const g = S.group?.includes(from) ? S.group : null;
+  if (g?.includes(to)) { const arr = g.filter((x) => x !== from); arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, from); S.group = arr; renderTabs(); renderDetail(); return; } // inside the group: the panes' order
+  if (S.group?.includes(to)) to = after ? S.group.at(-1) : S.group[0]; // onto the group: before or after it as a whole
+  const move = g || [from], arr = S.tabs.filter((x) => !move.includes(x)); // a group tab dragged out takes the whole group along
+  arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, ...move);
   S.tabs = arr;
   renderTabs();
 }
