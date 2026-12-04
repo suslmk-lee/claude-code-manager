@@ -147,6 +147,8 @@ function setNeedsOff(ids, off = true) {
 // A stopped session keeps the job's last state (done / working) so a hollow ring still tells how it was left.
 const activity = (s) => needsInput(s) ? 'blocked' : s.live ? (s.status === 'busy' ? 'working' : 'idle') : (s.state === 'blocked' ? 'idle' : s.state || s.status || ''); // a released wait reads as idle
 let prevNeeds = null; // null until the first load, so sessions already waiting at startup do not fire
+// 원격 PC 의 세션은 그 PC 가 붙을 때(켠 뒤 · 다시 연결) 한꺼번에 온다: 그 전부터 기다리던 것은 새 일이 아니니 알리지 않는다
+const bootAt = Date.now(), pcSeen = new Map(); let pcsBefore = new Set(); // 원격 PC → when its list was last here · the PCs listed last time
 // 작업 완료 알림 (설정 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
 // on screen in the focused window stay quiet; needs-input has its own notification above.
 const workingSince = new Map(); // sessionId → when it was first seen working
@@ -182,7 +184,9 @@ function trackDone() {
 function trackNeedsInput() {
   trackDone();
   const now = new Set(S.sessions.filter(needsInput).map((s) => s.sessionId));
-  if (prevNeeds) for (const id of now) if (!prevNeeds.has(id)) notifyNeedsInput(S.sessions.find((s) => s.sessionId === id));
+  const t = Date.now(), news = (s) => !s.machine || pcsBefore.has(s.machine) || (s.lastActivity || 0) > (pcSeen.get(s.machine) ?? bootAt);
+  if (prevNeeds) for (const id of now) { const s = S.sessions.find((x) => x.sessionId === id); if (!prevNeeds.has(id) && news(s)) notifyNeedsInput(s); }
+  pcsBefore = new Set(S.sessions.map((s) => s.machine).filter(Boolean)); for (const m of pcsBefore) pcSeen.set(m, t);
   for (const id of [...S.unseen]) if (!now.has(id)) S.unseen.delete(id);
   for (const id of [...freshDone]) if (!S.sessions.some((s) => s.sessionId === id)) freshDone.delete(id);
   prevNeeds = now;
