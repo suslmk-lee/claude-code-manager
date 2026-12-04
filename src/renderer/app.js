@@ -248,6 +248,7 @@ function renderTabs() {
       ondrop: (e) => { if (S.group?.includes(s.sessionId) && takes()) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
+      n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
@@ -1284,6 +1285,19 @@ api.onShortcut(({ action, arg }) => runAction(action, arg));
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); selectTabN(Number(e.code.slice(5))); }
 }, true);
+// ⌘ (Ctrl elsewhere) held alone for a moment shows each tab's ⌘1–9; the wait keeps ⌘C · ⌘V from flashing them
+{
+  const root = document.documentElement, mod = isMac ? 'Meta' : 'Control';
+  let timer = null;
+  const off = () => { clearTimeout(timer); root.classList.remove('keys-held'); };
+  window.addEventListener('keydown', (e) => {
+    if (e.key === mod) { if (!e.repeat) { clearTimeout(timer); timer = setTimeout(() => root.classList.add('keys-held'), 300); } return; }
+    clearTimeout(timer); // a quick shortcut: no hints for it
+    if (!/^Digit[0-9]$/.test(e.code)) root.classList.remove('keys-held'); // the hints stay while digits pick tabs
+  }, true);
+  window.addEventListener('keyup', (e) => { if (e.key === mod) off(); }, true);
+  window.addEventListener('blur', off); // ⌘Tab away: the key-up never arrives here
+}
 
 // ---------- live updates ----------
 api.onSessionsChanged(loadSessions);

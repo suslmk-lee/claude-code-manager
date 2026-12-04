@@ -209,7 +209,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   running background sessions were started on an older build (from `~/.claude/sessions/*.json`); "모두 재시작"
   runs `claude respawn --all` after a confirm. A session's header shows its version badge (yellow when stale).
 - **Session head** (title, badges, actions, status line) is collapsed to a thin strip under the tabs; hovering the strip slides it down over the pane (fade/slide animation, short open/close delays), so the terminal never reflows.
-- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); drag a tab to reorder (⌘1–9 follow the new order); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
+- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); drag a tab to reorder (⌘1–9 follow the new order; hold ⌘ — Ctrl elsewhere — for a moment to see each tab's number); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
 - **Shortcuts** (app menu "탭", so they work while the terminal has focus): ⌘1–9 / ⌘0 switch tabs (⌥digit
   too, fleet-style), ⌃Tab / ⌃⇧Tab next/previous, ⌘W closes the tab (never the window), ⌘N new session,
   ⌘K opens the session list with the search box focused, ⌘⇧1–4 switch 터미널 / 대화 / 통계 / 메모리, ⌃` toggles the shell panel.
