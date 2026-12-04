@@ -215,7 +215,8 @@ async function keychainCredential() {
   keychainCred = { at: Date.now(), v };
   return v;
 }
-let credReader = async () => (await readJson(path.join(HOME, '.credentials.json'), null))?.claudeAiOauth || keychainCredential();
+// a credentials file can outlive its login (Claude Code on macOS keeps the live one in the Keychain): an expired file must not hide it
+let credReader = async () => { const f = (await readJson(path.join(HOME, '.credentials.json'), null))?.claudeAiOauth; return f?.expiresAt > Date.now() ? f : (await keychainCredential()) || f; };
 async function ownUsage() {
   if (own.body && Date.now() - own.at < USAGE_TTL) return own.body;
   if (Date.now() < own.retryAt) return null;
