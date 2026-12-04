@@ -588,6 +588,7 @@ webview.wv { flex:1; min-width:0; min-height:0; }
 .tabv::after { content:''; position:absolute; inset:0; z-index:4; pointer-events:none; opacity:0; transition:opacity .4s;
   box-shadow:inset 0 0 0 2px rgba(122,150,255,.9), inset 0 0 28px 6px rgba(140,120,255,.45), inset 0 0 90px 10px rgba(110,150,255,.18); }
 .tabv.agent-on::after { opacity:1; animation:agent-glow 2.6s ease-in-out infinite; }
+.tabv > .lock { display:none; position:absolute; inset:0; z-index:5; cursor:pointer; } .tabv.agent-on > .lock { display:block; } /* the page Claude works: a click takes it over */
 @keyframes agent-glow { 50% { opacity:.55; } }
 #br-cursor { position:absolute; left:0; top:0; z-index:6; pointer-events:none; transition:transform .45s cubic-bezier(.3,.7,.3,1); } #br-cursor[hidden] { display:none; }
 #br-cursor svg { position:absolute; left:-2px; top:-2px; width:24px; height:24px; fill:#1d2129; stroke:#fff; stroke-width:1.6; stroke-linejoin:round; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }

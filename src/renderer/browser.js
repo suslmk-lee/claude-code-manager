@@ -38,7 +38,9 @@ function refresh(b) { if (cur()?.sessionId === b.s.sessionId && S.view === 'sess
 function brNewTab(b, url, bg) {
   const t = { b, url, title: '', console: [] };
   const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
-  t.w = el('div', { class: 'tabv hidden' }, v);
+  // while Claude works this page (it glows) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
+  const lock = el('div', { class: 'lock', 'data-tip': '누르면 직접 조작합니다 (그동안 Claude 는 기다림)', onmousedown: (e) => { e.preventDefault(); b.mode = 'user'; renderAgent(b); renderTabs(); v.focus(); } });
+  t.w = el('div', { class: 'tabv hidden' }, v, lock);
   const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
   const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
   v.addEventListener('ipc-message', (e) => {
@@ -173,7 +175,11 @@ function brDriving(id) { return driving(BR.get(id)); } // app.js renderTabs
 function renderAgent(b) {
   if (!shown(b)) return; // the cursor and the bar are shared, like the toolbar: they show the pane on screen
   const views = $('#br-views'), on = driving(b), t = b.tab;
-  for (const x of b.tabs) { x.w.classList.toggle('agent-on', on && x === t); x.tabEl?.classList.toggle('ag', on && x === t); }
+  for (const x of b.tabs) {
+    const mine = on && x === t; // its page is locked (style.css .lock): keys typed into it would race Claude's too
+    x.w.classList.toggle('agent-on', mine); x.tabEl?.classList.toggle('ag', mine);
+    if (mine && document.activeElement === x.view) x.view.blur();
+  }
   let c = $('#br-cursor');
   if (!c) { c = el('div', { id: 'br-cursor' }); c.innerHTML = '<i class="halo"></i><i class="ripple"></i><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.6 1.6-3.1 6.4z"/></svg><span class="tip"></span>'; views.append(c); }
   c.hidden = !on || !vis(t);
