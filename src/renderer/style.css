@@ -981,6 +981,26 @@ html.keys-held #tabs .tab:has(.kn) .glyph { display:none; }
 #tabs .tgroup.on { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 10%, transparent); }
 #tabs .tgroup.team { --acc:var(--team); } /* 협업 모드: the same block in the team's colour, labelled 협업 */
 #tabs .tgroup.team .gicon { align-items:center; gap:4px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+/* 새 세션: 실행 방식 tabs in the title · 협업 모드's team as its four panes (#new-team) */
+#dlg-new h3 { display:flex; align-items:center; gap:10px; }
+#dlg-new .seg.modes { margin-left:auto; font-size:12px; font-weight:500; } #dlg-new .seg.modes button { padding:3px 11px; }
+#dlg-new .seg.modes button.active[data-m="team"] { background:var(--team); color:#fff; }
+#dlg-new .team-slots { display:grid; grid-template-columns:1.35fr 1fr 1fr 1fr; gap:8px; margin-top:12px; }
+#dlg-new .slot { min-width:0; padding:7px 9px; border:1px dashed var(--line); border-radius:9px; color:var(--dim); font-size:11.5px; line-height:1.45; }
+#dlg-new .slot .n { display:flex; align-items:center; gap:6px; color:var(--fg); font-weight:700; font-size:12px; }
+#dlg-new .slot .r { padding:0 6px; border-radius:5px; background:var(--team); color:#fff; font-size:10.5px; }
+#dlg-new .slot.lead { border:1px solid var(--team); background:color-mix(in srgb, var(--team) 14%, transparent); color:var(--fg); } #dlg-new .slot.lead .m { border-color:color-mix(in srgb, var(--team) 55%, transparent); color:var(--fg); }
+#dlg-new .slot .m { display:inline-block; max-width:100%; margin-top:3px; padding:0 5px; border:1px solid var(--line); border-radius:5px; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:top; }
+#dlg-new .team-cap { display:flex; align-items:center; gap:6px; margin-top:14px; color:var(--dim); font-size:12px; }
+#dlg-new .team-cap::after { content:''; flex:1; height:1px; background:var(--line); }
+#dlg-new .team-cap svg { width:14px; height:14px; color:var(--team); stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#dlg-new .field-cap { display:flex; align-items:center; gap:8px; margin:10px 0 4px; color:var(--dim); font-size:12px; }
+#dlg-new .persona-chips { display:flex; flex-wrap:wrap; gap:6px; }
+#dlg-new .persona-chips button { padding:2px 10px; border:1px solid var(--line); border-radius:999px; background:none; box-shadow:none; color:var(--dim); font-size:12px; }
+#dlg-new .persona-chips button.on { border-color:var(--team); background:color-mix(in srgb, var(--team) 22%, transparent); color:var(--fg); }
+#dlg-new #new-persona { resize:vertical; line-height:1.5; }
+#dlg-new .row.right { align-items:center; } #dlg-new .row.right .note { margin-right:auto; color:var(--dim); font-size:11px; }
+#dlg-new #new-ok.team { background:var(--team); border-color:var(--team); color:#fff; }
 #tabs .tgroup.drop-in { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 40%, transparent); } /* a tab dragged over it joins on drop */
 html #tabs .tgroup .tab.tab { height:28px; border-radius:7px; padding:0 8px; min-width:110px; max-width:170px; flex:0 1 auto; } /* the block keeps its width (the strip scrolls): its names never squeeze to nothing */
 html #tabs .tgroup .tab.tab.active { background:color-mix(in srgb, var(--acc) 24%, transparent); box-shadow:none; }

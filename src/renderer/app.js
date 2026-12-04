@@ -854,6 +854,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-5 3-9 5"/>',
   addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>', pc: '<rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>',
   tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
+  crown: '<path d="M4 18h16M5 15l-1-8 5 4 3-6 3 6 5-4-1 8z"/>',
   team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.4 4.3 4"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
 };
@@ -1064,21 +1065,43 @@ dlgMem.onclose = async () => {
 // ---------- new session ----------
 const dlg = $('#dlg-new');
 const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model' };
-// 협업 모드 (실험 기능 'team'): the lead's persona to start from; the lead gives each member its own when it makes one
+// 실행 방식: tabs in the title (백그라운드 · 챗 · 협업). 협업 모드 (실험 기능 'team') draws the team as its four panes — the lead is
+// set here (persona · model · Effort), the members are the lead's to make — and moves the name down next to the first directive
 const PERSONAS = {
-  lead: '너는 이 팀의 팀장이다. 일을 쪼개 팀원을 만들어 맡기고, 결과를 읽고 검토해 다음 지시를 내린다. 직접 코드를 고치기보다 나누고 합친다.',
-  arch: '너는 설계자 겸 팀장이다. 먼저 구조와 인터페이스를 정해 문서로 남기고, 그 경계대로 팀원에게 나눠 맡긴다. 결과가 설계와 맞는지 검토한다.',
-  pm: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.',
+  lead: { name: '팀장', text: '너는 이 팀의 팀장이다. 일을 쪼개 팀원을 만들어 맡기고, 결과를 읽고 검토해 다음 지시를 내린다. 직접 코드를 고치기보다 나누고 합친다.' },
+  arch: { name: '설계자', text: '너는 설계자 겸 팀장이다. 먼저 구조와 인터페이스를 정해 문서로 남기고, 그 경계대로 팀원에게 나눠 맡긴다. 결과가 설계와 맞는지 검토한다.' },
+  pm: { name: 'PM', text: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.' },
 };
 function teamFields() {
-  const on = $('#new-mode').value === 'team';
-  $('#new-team').hidden = !on; $('#dlg-new form > .hint').hidden = on; // the bg hint (untrusted → terminal) is not how a team starts
-  $('#new-name').placeholder = on ? '팀 이름 (선택) · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
+  const form = $('#dlg-new form'), m = $('#new-mode').value || 'bg', on = m === 'team';
+  $('#new-mode').value = m;
+  for (const b of form.querySelectorAll('#new-modes button')) b.classList.toggle('active', b.dataset.m === m);
+  $('#new-team').hidden = !on;
+  for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
+  for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
+  if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-team').after($('#new-name-label'));
+  $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
+  $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
+  $('#new-model-cap').textContent = on ? '팀장 모델' : '모델';
+  $('#new-permission-cap').textContent = on ? '권한 모드 (팀 전체)' : '권한 모드';
+  $('#new-prompt-cap').textContent = on ? '첫 지시' : '첫 프롬프트';
   $('#new-prompt').placeholder = on ? '팀장에게 줄 첫 지시 · 팀장이 일을 나눠 팀원을 만듭니다' : '비워두면 터미널에서 직접 입력';
-  if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS[$('#new-persona-pick').value];
+  $('#new-ok').textContent = on ? '팀 시작' : '시작'; $('#new-ok').classList.toggle('team', on);
+  if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS.lead.text;
+  drawTeam();
 }
-$('#new-mode').onchange = teamFields;
-$('#new-persona-pick').onchange = () => { $('#new-persona').value = PERSONAS[$('#new-persona-pick').value]; };
+function drawTeam() { // the chip follows the text; the panes show the lead's persona and model, and the members' default model
+  const text = $('#new-persona').value.trim(), k = Object.keys(PERSONAS).find((x) => PERSONAS[x].text === text) || 'own';
+  for (const b of $('#new-persona-chips').children) b.classList.toggle('on', b.dataset.k === k);
+  const lead = $('#new-model').value.trim() || '기본 모델', member = $('#new-member-model').value.trim() || '기본 모델';
+  $('#new-slots').replaceChildren(
+    el('div', { class: 'slot lead' }, el('div', { class: 'n' }, '①', el('span', { class: 'r', text: '팀장' })), el('div', { text: k === 'own' ? '직접 쓴 페르소나' : `${PERSONAS[k].name} 페르소나` }), el('span', { class: 'm', text: lead })),
+    ...['②', '③', '④'].map((n) => el('div', { class: 'slot' }, el('div', { class: 'n', text: n }), el('div', { text: '팀장이 만듦' }), el('span', { class: 'm', text: member }))));
+}
+$('#new-modes').onclick = (e) => { const b = e.target.closest('button[data-m]'); if (b) { $('#new-mode').value = b.dataset.m; teamFields(); } };
+$('#new-persona-chips').onclick = (e) => { const b = e.target.closest('button[data-k]'); if (!b) return; $('#new-persona').value = PERSONAS[b.dataset.k]?.text || ''; drawTeam(); if (b.dataset.k === 'own') $('#new-persona').focus(); };
+for (const id of ['#new-persona', '#new-model', '#new-member-model']) $(id).addEventListener('input', drawTeam);
+$('#dlg-new .ic-lead').replaceWith(svgIcon(ICON.crown)); $('#dlg-new .ic-team').replaceWith(svgIcon(ICON.team));
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
 function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여기서 새 세션")
@@ -1093,7 +1116,7 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
-  { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-mode option[value="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
+  { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-modes [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
   dlg.showModal();
 };
