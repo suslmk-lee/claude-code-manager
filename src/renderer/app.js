@@ -38,7 +38,7 @@ const shortPath = (p = '') => {
 };
 
 const S = {
-  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], booted: false, unseen: new Set(),
+  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -75,7 +75,7 @@ const closeFlyout = () => { menu.classList.remove('open'); menu.classList.add('c
 // ---------- sessions ----------
 async function loadSessions() {
   const before = S.sessions, panesBefore = panesOn();
-  [S.sessions, S.cliVersion, S.profiles] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles)]);
+  [S.sessions, S.cliVersion, S.profiles, S.teams] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles), api.teamList().catch(() => S.teams)]);
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
     S.booted = true;
@@ -83,7 +83,7 @@ async function loadSessions() {
     S.tabs = saved?.tabs || S.sessions.filter((s) => s.live).map((s) => s.sessionId);
     if (saved?.sel) S.sel = saved.sel;
     if (Array.isArray(saved?.held)) S.held = saved.held.filter((h) => typeof h?.id === 'string' && h.machine);
-    { const g = saved?.group || saved?.pair; S.group = Array.isArray(g) && g.length >= 2 && g.length <= 4 ? g : null; }
+    { const g = saved?.group || saved?.pair; S.group = Array.isArray(g) && g.length >= 1 && g.length <= 4 ? g : null; } // one: a team with only its lead (pruned below otherwise)
     if (saved?.layout === 'cols') S.layout = 'cols';
     if (Array.isArray(saved?.paneShells)) S.paneShells = new Set(saved.paneShells);
     { const z = saved?.sizes, ok = (v) => v > 0.1 && v < 0.9, cols = (c, k) => Array.isArray(c) && c.length === k && [...c, 1 - sum(c)].every(ok);
@@ -102,7 +102,8 @@ async function loadSessions() {
   S.held = S.held.filter((h) => !known(h.id) && !listed.has(h.machine));
   S.tabs = S.tabs.filter(known);
   if (!S.tabs.includes(S.sel)) S.sel = S.tabs[0] || null;
-  if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id) || S.held.some((h) => h.id === id)); if (S.group.length < 2) S.group = null; } // a pane of a 원격 PC not connected yet keeps its place in the group
+  if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id) || S.held.some((h) => h.id === id)); if (S.group.length < (groupTeam() ? 1 : 2)) S.group = null; } // a pane of a 원격 PC not connected yet keeps its place in the group
+  syncTeam();
   renderSessionList();
   renderTabs();
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
@@ -234,7 +235,8 @@ function renderTabs() {
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
   const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   const shown = S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean);
-  const takes = () => S.group && S.dragTab && !S.group.includes(S.dragTab) && S.group.length < SPLIT_MAX; // a tab dragged onto the group joins it
+  const gt = groupTeam(); // 협업 모드: the group is a team's — purple, its × ends the team, no drag-in (a session needs the team's tools)
+  const takes = () => !gt && S.group && S.dragTab && !S.group.includes(S.dragTab) && S.group.length < SPLIT_MAX; // a tab dragged onto the group joins it
   const els = shown.map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
@@ -257,21 +259,22 @@ function renderTabs() {
   });
   // 나란히 보기: 함께 보는 탭은 테두리 하나로 묶은 한 덩어리. 끝의 × 는 나란히 보기만 풀고 탭은 그대로 둔다
   const gi = shown.flatMap((s, i) => (S.group?.includes(s.sessionId) ? [i] : []));
-  if (gi.length) els.splice(gi[0], gi.length, el('div', { class: 'tgroup' + (S.view === 'sessions' && S.group.includes(S.sel) ? ' on' : ''),
+  if (gi.length) els.splice(gi[0], gi.length, el('div', { class: 'tgroup' + (gt ? ' team' : '') + (S.view === 'sessions' && S.group.includes(S.sel) ? ' on' : ''),
     // another tab dragged onto it joins as the last pane (up to four); a full group takes no drop on its own frame
     ondragover: (e) => { if (!S.dragTab) return; e.stopPropagation(); if (!takes()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; e.currentTarget.classList.add('drop-in'); },
     ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-in'); },
     ondrop: (e) => { if (!takes()) return; e.preventDefault(); e.stopPropagation(); const id = S.dragTab; S.dragTab = null; addSplit(id); } },
-    el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : shown[gi[0]].sessionId) }, svgIcon(ICON.grid)),
+    gt ? el('span', { class: 'gicon', 'data-tip': `협업 · ${gt.name} · 누르면 팀 기록 (누가 누구에게 무엇을)`, onclick: () => api.teamLog(gt.id) }, svgIcon(ICON.team), '협업')
+      : el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : shown[gi[0]].sessionId) }, svgIcon(ICON.grid)),
     ...els.slice(gi[0], gi[0] + gi.length),
-    el('span', { class: 'x', text: '×', 'data-tip': '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); setGroup(null); } })));
+    el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null); } })));
   $('#tabs').replaceChildren(...els);
   requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
 }
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
   const g = S.group?.includes(from) ? S.group : null;
-  if (g?.includes(to)) { const arr = g.filter((x) => x !== from); arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, from); S.group = arr; renderTabs(); renderDetail(); return; } // inside the group: the panes' order
+  if (g?.includes(to)) { if (groupTeam()) return; const arr = g.filter((x) => x !== from); arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, from); S.group = arr; renderTabs(); renderDetail(); return; } // inside the group: the panes' order
   const vis = (S.group || []).filter((id) => S.tabs.includes(id)); // not a pane still waiting for its 원격 PC
   if (S.group?.includes(to)) to = after ? vis.at(-1) : vis[0]; // onto a full group: before or after it as a whole
   const move = g ? vis : [from], arr = S.tabs.filter((x) => !move.includes(x)); // a group tab dragged out takes the whole group along
@@ -300,6 +303,7 @@ function openSession(id) {
   if (!S.tabs.includes(id)) S.tabs.push(id);
   S.picker = false;
   S.sel = id;
+  syncTeam(true);
   S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
   closeFlyout();
   if (S.view !== 'sessions') setView('sessions');
@@ -315,7 +319,7 @@ function closeTab(id) {
   S.paneShells.delete(id);
   S.local = S.local.filter((s) => s.sessionId !== id);
   if (S.sel === id) S.sel = S.tabs[S.tabs.length - 1] || null;
-  if (S.group?.includes(id)) { S.group = S.group.filter((x) => x !== id); if (S.group.length < 2) S.group = null; }
+  if (S.group?.includes(id)) { S.group = S.group.filter((x) => x !== id); if (S.group.length < (groupTeam() ? 1 : 2)) S.group = null; }
   renderSessionList(); renderTabs(); renderDetail();
 }
 // ---------- 나란히 보기: 2 ~ 4 sessions as a fixed group, in order (terminal sub-tab only) ----------
@@ -364,7 +368,7 @@ function splitGrip(pane, key, n) {
   return g;
 }
 const SPLIT_MAX = 4;
-const groupShown = () => !!(S.group && S.group.includes(S.sel) && S.view === 'sessions' && S.tab === 'terminal');
+const groupShown = () => !!(S.view === 'sessions' && S.tab === 'terminal' && groupSessions()); // panes on screen (a team with only its lead shows alone)
 const panesOn = () => (groupShown() && groupSessions()?.map((s) => s.sessionId).join()) || ''; // the panes on screen now
 const groupSessions = () => { if (!S.group || !S.group.includes(S.sel)) return null; const all = [...S.local, ...S.sessions], g = S.group.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean); return g.length >= 2 ? g : null; };
 function setGroup(ids) { // null or fewer than two ends it
@@ -374,6 +378,24 @@ function setGroup(ids) { // null or fewer than two ends it
 }
 const addSplit = (id) => setGroup(S.group ? [...S.group.filter((x) => x !== id), id] : [S.sel, id]); // joins as the last pane
 const dropSplit = (id) => setGroup(S.group.filter((x) => x !== id));
+// 협업 모드 (src/team.js): a team is the group — lead first, in the team's order (the numbers its tools use). The selected tab's team
+// takes the group when opened (force); otherwise a team already shown just follows its members (one added, one taken out)
+const teamOf = (id) => { const s = S.sessions.find((x) => x.sessionId === id); return s ? S.teams.find((t) => t.members.some((m) => m.short === s.short)) : null; };
+const teamMember = (t, id) => { const s = S.sessions.find((x) => x.sessionId === id); return s && t.members.find((m) => m.short === s.short); };
+const teamIds = (t) => t.members.map((m) => S.sessions.find((s) => s.short === m.short)?.sessionId).filter(Boolean);
+const groupTeam = () => (S.group || []).map(teamOf).find(Boolean) || null;
+function syncTeam(force) {
+  const t = (force && teamOf(S.sel)) || groupTeam(), ids = t ? teamIds(t) : [];
+  if (!ids.length) return;
+  for (const id of ids) if (!S.tabs.includes(id)) S.tabs.push(id);
+  S.group = ids;
+}
+async function endTeam(t) { // the sessions and tabs stay; their ccm tools answer that the team is over
+  const ids = teamIds(t);
+  S.teams = await api.teamEnd(t.id);
+  if (S.group?.some((id) => ids.includes(id))) S.group = null;
+  renderTabs(); renderDetail();
+}
 // ⌘\ or the ＋ 창 button opens an empty pane with a picker: the user chooses which tab or session goes there
 function toggleSplit() {
   if (S.picker) { S.picker = false; return renderDetail(); }
@@ -401,7 +423,7 @@ function pickerPane(taken) {
 }
 // the active pane moves to the first place (the tall one in the 1+2 tile); already first → it trades with the second
 function swapSplit(id = S.sel) {
-  if (!S.group?.includes(id)) return;
+  if (!S.group?.includes(id) || groupTeam()) return;
   const rest = S.group.filter((x) => x !== id);
   S.group = S.group[0] === id ? [rest[0], id, ...rest.slice(1)] : [id, ...rest];
   renderTabs(); renderDetail();
@@ -612,19 +634,23 @@ function renderDetail() {
     pane.classList.add('split', `n${n}`, inCols(n) ? 'lay-cols' : 'lay-tile');
     applySplitSizes(pane, n);
     if (n > 2) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 · 지금: ${inCols(n) ? `긴 창 ${n}열` : n === 3 ? '긴 창 1 + 짧은 창 2' : '2×2'}`, onclick: toggleLayout }, svgIcon(inCols(n) ? ICON.cols : n === 3 ? ICON.tile : ICON.grid)), tabs.lastChild);
-    if (group && !picking && n < SPLIT_MAX) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
+    const gt = group && groupTeam();
+    if (group && !picking && n < SPLIT_MAX && !gt) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
     shown.forEach((x, i) => {
-      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : '') + (isAway(x) ? ' away' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
+      const tm = gt && teamMember(gt, x.sessionId);
+      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : '') + (isAway(x) ? ' away' : '') + (tm ? ' team' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
       pane.append(col);
       showTerminal(x, col, x.sessionId === S.sel && !picking);
       const bar = S.terms.get(x.sessionId)?.bar; // the pane's head: ① · name · 원격 PC (hidden by CSS when the terminal shows alone: the address row names it)
       if (bar) { bar.querySelector('.pane-id')?.remove(); bar.children[0].after(el('span', { class: 'pane-id' }, el('span', { class: 'num', text: '①②③④'[i] }), el('span', { class: 'name', text: x.name }),
+        tm ? el('span', { class: 'role' + (tm.lead ? ' lead' : ''), text: tm.role }) : null, tm?.model ? el('span', { class: 'model', text: tm.model }) : null,
         isAway(x) ? el('span', { class: 'mach', 'data-tip': `원격 PC ${x.machine} 의 세션` }, svgIcon(ICON.pc), x.machine) : null)); }
       if (group && S.paneShells.has(x.sessionId)) { const f = S.focusShell === x.sessionId; col.append(shellPanel(x, col, { key: 'shellHPane', def: 170, min: 80, room: 100, focus: f })); }
       if (group) col.append(el('div', { class: 'split-tools' },
         el('button', { class: S.paneShells.has(x.sessionId) ? 'toggled' : '', 'data-tip': '이 창의 셸 열기/숨기기 (⌃`)', onclick: () => toggleShell(x.sessionId) }, svgIcon(ICON.shell)),
-        i ? el('button', { 'data-tip': '첫 번째 자리로 (긴 창)', onclick: () => swapSplit(x.sessionId) }, svgIcon(ICON.first)) : null,
-        el('button', { 'data-tip': '나란히 보기에서 빼기 (탭은 그대로)', onclick: () => dropSplit(x.sessionId) }, svgIcon(ICON.x))));
+        i && !gt ? el('button', { 'data-tip': '첫 번째 자리로 (긴 창)', onclick: () => swapSplit(x.sessionId) }, svgIcon(ICON.first)) : null,
+        tm ? el('button', { 'data-tip': tm.lead ? '협업 끝내기 (세션과 탭은 그대로)' : '팀에서 빼기 (세션과 탭은 그대로)', onclick: () => (tm.lead ? endTeam(gt) : api.teamRemove(gt.id, tm.short)) }, svgIcon(ICON.x))
+          : el('button', { 'data-tip': '나란히 보기에서 빼기 (탭은 그대로)', onclick: () => dropSplit(x.sessionId) }, svgIcon(ICON.x))));
     });
     S.focusShell = null;
     if (picking) pane.append(pickerPane(shown.map((x) => x.sessionId)));
@@ -828,6 +854,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-5 3-9 5"/>',
   addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>', pc: '<rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>',
   tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
+  team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.4 4.3 4"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
 };
 const svgIcon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24">${d}</svg>`; return w.firstChild; };
@@ -1036,7 +1063,22 @@ dlgMem.onclose = async () => {
 
 // ---------- new session ----------
 const dlg = $('#dlg-new');
-const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode' };
+const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model' };
+// 협업 모드 (실험 기능 'team'): the lead's persona to start from; the lead gives each member its own when it makes one
+const PERSONAS = {
+  lead: '너는 이 팀의 팀장이다. 일을 쪼개 팀원을 만들어 맡기고, 결과를 읽고 검토해 다음 지시를 내린다. 직접 코드를 고치기보다 나누고 합친다.',
+  arch: '너는 설계자 겸 팀장이다. 먼저 구조와 인터페이스를 정해 문서로 남기고, 그 경계대로 팀원에게 나눠 맡긴다. 결과가 설계와 맞는지 검토한다.',
+  pm: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.',
+};
+function teamFields() {
+  const on = $('#new-mode').value === 'team';
+  $('#new-team').hidden = !on; $('#dlg-new form > .hint').hidden = on; // the bg hint (untrusted → terminal) is not how a team starts
+  $('#new-name').placeholder = on ? '팀 이름 (선택) · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
+  $('#new-prompt').placeholder = on ? '팀장에게 줄 첫 지시 · 팀장이 일을 나눠 팀원을 만듭니다' : '비워두면 터미널에서 직접 입력';
+  if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS[$('#new-persona-pick').value];
+}
+$('#new-mode').onchange = teamFields;
+$('#new-persona-pick').onchange = () => { $('#new-persona').value = PERSONAS[$('#new-persona-pick').value]; };
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
 function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여기서 새 세션")
@@ -1051,6 +1093,8 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
+  { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-mode option[value="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
+  teamFields();
   dlg.showModal();
 };
 $('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) $('#new-cwd').value = d; };
@@ -1086,14 +1130,15 @@ dlg.onclose = async () => {
   if (dlg.returnValue !== 'ok') return;
   const cwd = $('#new-cwd').value, name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
   if (!cwd) return alert('작업 폴더를 선택하세요');
-  const { mode, ...opts } = readOpts();
-  try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode })); } catch { /* fine */ }
+  const { mode, persona, memberModel, ...opts } = readOpts();
+  try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel })); } catch { /* fine */ }
+  if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session
   const ph = { sessionId: 'starting-' + Date.now(), local: true, starting: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default' };
   S.local.push(ph); S.tab = 'terminal'; openSession(ph.sessionId);
   const dropPlaceholder = (replaceWith) => { const i = S.tabs.indexOf(ph.sessionId); S.local = S.local.filter((x) => x !== ph); if (replaceWith && i !== -1 && !S.tabs.includes(replaceWith)) S.tabs[i] = replaceWith; else S.tabs = S.tabs.filter((x) => x !== ph.sessionId); if (S.sel === ph.sessionId) S.sel = replaceWith || S.tabs[0] || null; }; // the session may already be a tab (opened from the list meanwhile)
-  const r = await api.newSession({ cwd, name, prompt, ...opts }).catch((e) => ({ ok: false, output: e.message }));
+  const r = await (mode === 'team' ? api.teamStart({ cwd, name, task: prompt, persona, memberModel, ...opts }) : api.newSession({ cwd, name, prompt, ...opts })).catch((e) => ({ ok: false, output: e.message }));
   if (r.ok) {
     await loadSessions();
     const s = S.sessions.find((x) => x.short === r.id);
@@ -1102,7 +1147,7 @@ dlg.onclose = async () => {
     return;
   }
   dropPlaceholder(); renderSessionList(); renderTabs(); renderDetail();
-  if (!r.untrusted) return alert(r.output || '세션 생성 실패');
+  if (!r.untrusted || mode === 'team') return alert(r.output || '세션 생성 실패'); // a team needs a folder Claude Code already trusts
   if (String(opts.profile).startsWith('@')) return alert('원격 PC 가 아직 이 폴더를 신뢰하지 않습니다. 그 PC 에서 이 폴더로 claude 를 한 번 열어 신뢰해 주세요.'); // ssh 안의 대화형 claude 는 그 Mac 의 키체인 로그인을 못 읽는다
   // Untrusted folder: open claude interactively in our terminal so the trust prompt can be answered.
   const flags = Object.entries({ name, ...opts }).flatMap(([k, v]) => { const f = { name: '--name', model: '--model', effort: '--effort', permissionMode: '--permission-mode', agent: '--agent' }[k]; return v && f ? [f, v] : []; });
@@ -1127,8 +1172,9 @@ function showCtx(e, s) {
     s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
     t?.ptyId ? item(s.live ? '떼기 (detach)' : '터미널 닫기', () => api.ptyKill(t.ptyId))
       : (!s.live || bg) ? item(s.live ? '붙기 (attach)' : '이어가기 (resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); }) : null,
-    ...(S.group?.includes(s.sessionId) ? [item('나란히 보기에서 빼기', () => dropSplit(s.sessionId)), item('나란히 보기 끄기 (전체)', () => setGroup(null))]
-      : S.group ? [S.group.length < SPLIT_MAX ? item(`나란히 보기에 추가 (${S.group.length + 1}번 창)`, () => addSplit(s.sessionId)) : null]
+    ...(teamOf(s.sessionId) ? (() => { const t = teamOf(s.sessionId), m = teamMember(t, s.sessionId); return [m.lead ? null : item('팀에서 빼기 (세션은 그대로)', () => api.teamRemove(t.id, m.short)), item('팀 기록 열기', () => api.teamLog(t.id)), item('협업 끝내기 (세션은 그대로)', () => endTeam(t))]; })()
+      : S.group?.includes(s.sessionId) ? [item('나란히 보기에서 빼기', () => dropSplit(s.sessionId)), item('나란히 보기 끄기 (전체)', () => setGroup(null))]
+      : S.group ? [S.group.length < SPLIT_MAX && !groupTeam() ? item(`나란히 보기에 추가 (${S.group.length + 1}번 창)`, () => addSplit(s.sessionId)) : null]
       : [s.sessionId !== S.sel && cur() ? item('오른쪽에 나란히 보기', () => addSplit(s.sessionId)) : null]),
     el('div', { class: 'sep' }),
     s.local ? null : item('이름 변경…', () => renameFlow(s)),
@@ -1301,6 +1347,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- live updates ----------
 api.onSessionsChanged(loadSessions);
+api.onTeamChanged(() => loadSessions()); // 협업 모드: a member added or taken out (src/team.js)
 api.onMemoryChanged(() => { S.memory = null; if (S.view === 'memory') loadMemory(); });
 $('#btn-refresh').onclick = () => { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); };
 // ---------- 단축키 안내: the menu's own table (main.js SHORTCUTS) plus the few keys handled in the page ----------

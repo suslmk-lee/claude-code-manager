@@ -141,6 +141,8 @@ test('sessionFlags builds claude flags and rejects flag-like or unknown values',
   assert.throws(() => data.sessionFlags({ effort: 'ultra' }));
   assert.throws(() => data.sessionFlags({ permissionMode: 'yolo' }));
   assert.throws(() => data.sessionFlags({ model: '--dangerously-skip-permissions' }));
+  assert.deepEqual(data.sessionFlags({ appendSystemPrompt: '[팀] 너는 팀장', mcpConfig: '{"mcpServers":{}}', allowedTools: 'mcp__ccm' }), // 협업 모드
+    ['--append-system-prompt', '[팀] 너는 팀장', '--mcp-config', '{"mcpServers":{}}', '--allowedTools', 'mcp__ccm']);
 });
 
 test('transcript turns and full-text search', async () => {

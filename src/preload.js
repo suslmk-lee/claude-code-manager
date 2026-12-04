@@ -77,6 +77,12 @@ contextBridge.exposeInMainWorld('api', {
   labList: () => ipcRenderer.invoke('lab:list'),
   labUnlock: (code) => ipcRenderer.invoke('lab:unlock', code),
   labLock: (feature) => ipcRenderer.invoke('lab:lock', feature),
+  teamList: () => ipcRenderer.invoke('team:list'), // 협업 모드 (src/team.js)
+  teamStart: (req) => ipcRenderer.invoke('team:start', req),
+  teamEnd: (id) => ipcRenderer.invoke('team:end', id),
+  teamRemove: (id, short) => ipcRenderer.invoke('team:remove', { id, short }),
+  teamLog: (id) => ipcRenderer.invoke('team:log', id),
+  onTeamChanged: on('team:changed'),
   machines: () => ipcRenderer.invoke('machines:list'), // 원격 PC (src/machines.js)
   machineAdd: (name, target) => ipcRenderer.invoke('machines:add', { name, target }),
   machineRemove: (name) => ipcRenderer.invoke('machines:remove', name),

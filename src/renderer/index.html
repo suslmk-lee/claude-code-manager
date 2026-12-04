@@ -84,7 +84,16 @@
       <label>실행 방식 <select id="new-mode">
         <option value="bg">백그라운드 세션 — 터미널 탭에서 진행 (claude --bg)</option>
         <option value="chat">챗 — 앱 안에서 대화 (SDK)</option>
+        <option value="team" hidden>협업 모드 — 팀장 세션이 팀원을 옆 창에 만들고 지시 (실험)</option>
       </select></label>
+      <div id="new-team" hidden>
+        <div class="grid2">
+          <label>팀장 페르소나 <select id="new-persona-pick"><option value="lead">팀장 — 나누고 맡기고 합친다</option><option value="arch">설계자 — 구조부터 정하고 나눈다</option><option value="pm">PM — 요구를 정리하고 검수한다</option></select></label>
+          <label>팀원 기본 모델 <input id="new-member-model" list="model-list" placeholder="비우면 기본값" autocomplete="off"></label>
+        </div>
+        <label>페르소나 내용 (팀장) <textarea id="new-persona" rows="3"></textarea></label>
+        <p class="hint">아래 모델 · Effort 는 팀장 것, 권한 모드는 팀 전체. 팀장이 ccm 도구로 팀원 (최대 3명, 각자 페르소나 · 모델) 을 옆 창에 만들고 확인 없이 지시합니다. 그만두려면 보라색 「협업」 묶음의 ×.</p>
+      </div>
       <label>이름 <input id="new-name" placeholder="세션 이름 (선택)"></label>
       <div class="grid2">
         <label>모델 <input id="new-model" list="model-list" placeholder="기본값 (settings.json)" autocomplete="off">

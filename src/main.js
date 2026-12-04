@@ -338,8 +338,22 @@ ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
 // 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
 ipcMain.handle('lab:list', () => lab.list());
-ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); return { ok: !!f, list: lab.list() }; });
-ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); return lab.list(); });
+ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); if (f === 'team') team.listen(); return { ok: !!f, list: lab.list() }; });
+ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); if (feature === 'team') team.close(); return lab.list(); });
+// 협업 모드 (src/team.js, 실험 기능 'team'): the team sessions' ccm tools come in over a socket; the window shows each team as its 나란히 보기 group
+const team = require('./team');
+team.init(app.getPath('userData'), {
+  newSession: data.newSession, send: sendToSession, tail: data.tailTurns,
+  agents: (profile) => data.listAgents({ id: profile || 'default' }),
+  stop: (short, profile) => data.agentAction('stop', short, profile),
+  changed: () => send('team:changed', team.list()),
+});
+if (lab.enabled('team')) team.listen();
+ipcMain.handle('team:list', () => team.list());
+ipcMain.handle('team:start', (_e, req) => (lab.enabled('team') ? team.start(req) : { ok: false, output: '협업 모드가 꺼져 있습니다 (실험 기능)' }));
+ipcMain.handle('team:end', (_e, id) => team.end(id));
+ipcMain.handle('team:remove', (_e, { id, short }) => team.removeMember(id, short));
+ipcMain.handle('team:log', (_e, id) => shell.openPath(team.logFile(String(id).replace(/[^a-z0-9]/g, ''))));
 ipcMain.handle('ccmy:linkTail', (_e, id) => ccmylink.tail(id));
 ipcMain.handle('ccmy:linkOpen', (_e, id) => shell.openPath(ccmylink.file(id)));
 ipcMain.handle('ccmy:openHome', () => { fs.mkdirSync(ccmymem.home(), { recursive: true }); return shell.openPath(ccmymem.home()); });

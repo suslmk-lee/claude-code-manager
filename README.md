@@ -164,7 +164,19 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (모양 › CCMy › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
-  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`).
+  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
+  협업 모드 (`team`).
+- **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
+  directs them, each with its own persona and model. Every team session is a `claude --bg` with `--append-system-prompt`
+  (team, role, persona, rules), `--model` and the `ccm` MCP server (`--mcp-config`, tools allowed by `--allowedTools mcp__ccm`):
+  `src/teammcp.js`, copied to `<userData>` and run by the app binary as Node (`ELECTRON_RUN_AS_NODE`), forwards each call over
+  a local socket (`<userData>/team.sock`) to `src/team.js`, which knows the caller by `CLAUDE_CODE_SESSION_ID`. Tools: `team`
+  (members and states), `send` (typed into the other session as `[보낸이 → 받는이] …`), `read` (its recent turns), `wait`
+  (until it finishes, is waiting on the user, or the minutes run out; then its last reply), and for the lead `add_member`
+  (name, role, persona, task, model) and `remove_member`. No confirmations: the limits are the four panes, the team log
+  (`<userData>/teams/<id>.md`, click 협업 on the block) and ending the team — × on the purple 「협업」 block (or the lead's
+  pane) keeps every session and tab but its tools answer that the team is over. A team is shown as the 나란히 보기 group, lead
+  first, panes headed with role and model; × on a member's pane takes it out of the team. Teams are kept in `<userData>/teams.json`.
 - **원격 PC** (실험 기능 `remote`, 모양 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/host.js` to

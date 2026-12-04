@@ -907,7 +907,7 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PERMISSION_MODES = ['auto', 'acceptEdits', 'plan', 'manual', 'dontAsk', 'bypassPermissions'];
 // Flags shared by `claude --bg` and the interactive fallback. Values are passed as argv (no shell), so the
 // only thing to refuse is something that would parse as another flag.
-function sessionFlags({ name, model, effort, permissionMode, agent } = {}) {
+function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools } = {}) {
   const clean = (v) => { v = String(v || '').trim(); if (v.startsWith('-')) throw new Error(`bad value: ${v}`); return v; };
   const args = [];
   if (clean(name)) args.push('--name', clean(name));
@@ -915,6 +915,10 @@ function sessionFlags({ name, model, effort, permissionMode, agent } = {}) {
   if (clean(effort)) { if (!EFFORTS.includes(effort)) throw new Error('bad effort'); args.push('--effort', effort); }
   if (clean(permissionMode)) { if (!PERMISSION_MODES.includes(permissionMode)) throw new Error('bad permission mode'); args.push('--permission-mode', permissionMode); }
   if (clean(agent)) args.push('--agent', clean(agent));
+  // 협업 모드 (src/team.js): persona, the team's MCP server and its tools allowed without a prompt
+  if (clean(appendSystemPrompt)) args.push('--append-system-prompt', clean(appendSystemPrompt));
+  if (clean(mcpConfig)) args.push('--mcp-config', clean(mcpConfig));
+  if (clean(allowedTools)) args.push('--allowedTools', clean(allowedTools));
   return args;
 }
 
@@ -922,7 +926,7 @@ async function newSession(opts) {
   const h = awayP(opts.profile); if (h) return h.call('newSession', [{ ...opts, profile: h.profile }]);
   const { cwd, prompt } = opts;
   const args = ['--bg', ...sessionFlags(opts)];
-  if (prompt) args.push(prompt);
+  if (prompt) args.push('--', prompt); // after --: list flags (--allowedTools, --mcp-config) would take it as one more value, and a prompt starting with - stays a prompt
   const r = await claude(args, { cwd, profile: opts.profile, launch: true });
   const output = (r.stdout + r.stderr).trim();
   if (r.code !== 0) return { ok: false, untrusted: /not trusted/i.test(output), output };
