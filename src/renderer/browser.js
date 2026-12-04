@@ -122,6 +122,7 @@ function syncBrowserPane(s) {
 }
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const ib = (icon, tip, onclick, cls = '') => el('button', { class: `icon sq ${cls}`, 'data-tip': tip, 'aria-label': tip, onclick }, svgIcon(ICON[icon])); // the top bar's icon buttons
 function renderBrTabs(b) {
   if (!shown(b)) return;
   const sp = b.split, full = b.tabs.length >= MAX_TABS;
@@ -133,10 +134,11 @@ function renderBrTabs(b) {
         el('span', { class: 'tt', text: name }),
         b.tabs.length > 1 ? el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기', onclick: (e) => { e.stopPropagation(); brCloseTab(t); } }) : null);
     }),
-    el('button', { class: 'plus', text: '＋', disabled: full ? '' : null, 'data-tip': full ? `탭은 ${MAX_TABS}개까지` : '새 탭', onclick: () => { brNewTab(b, 'about:blank'); refresh(b); $('#br-toolbar .br-url')?.focus(); } }),
+    Object.assign(ib('plus', full ? `탭은 ${MAX_TABS}개까지` : '새 탭', () => { brNewTab(b, 'about:blank'); refresh(b); $('#br-toolbar .br-url')?.focus(); }, 'plus'), { disabled: full }),
     el('span', { class: 'gap' }),
-    el('button', { class: sp?.dir === 'col' ? 'toggled' : '', text: '⬓ 나란히 · 위아래', 'data-tip': '두 탭을 위아래로 같이 봅니다 (경계를 끌어 크기 조절 · 다시 누르면 하나로)', onclick: () => setSplit(b, 'col') }),
-    el('button', { class: sp?.dir === 'row' ? 'toggled' : '', text: '⬒ 좌우', 'data-tip': '두 탭을 좌우로 같이 봅니다 (다시 누르면 하나로)', onclick: () => setSplit(b, 'row') }));
+    el('span', { class: 'lbl', text: '나란히' }),
+    ib('rows', '두 탭을 위아래로 같이 보기 · 경계를 끌어 크기 조절 · 다시 누르면 하나로', () => setSplit(b, 'col'), sp?.dir === 'col' ? 'active' : ''),
+    ib('halves', '두 탭을 좌우로 같이 보기 · 다시 누르면 하나로', () => setSplit(b, 'row'), sp?.dir === 'row' ? 'active' : ''));
 }
 
 function renderToolbar(b) {
@@ -146,19 +148,19 @@ function renderToolbar(b) {
   const typing = was && document.activeElement === was && was.tab === t ? [was.value, was.selectionStart, was.selectionEnd] : null;
   const url = el('input', { class: 'br-url', value: typing ? typing[0] : t.url === 'about:blank' ? '' : t.url, placeholder: '주소', spellcheck: 'false' });
   url.tab = t; url.onkeydown = (e) => { if (e.key === 'Enter') go(b, url.value); }; url.onfocus = () => url.select();
+  const n = t.console.filter((c) => c.level === 'error').length, w = t.console.length - n;
   $('#br-toolbar').replaceChildren(
-    el('button', { text: '◀', 'data-tip': '뒤로', onclick: () => v.canGoBack() && v.goBack() }),
-    el('button', { text: '▶', 'data-tip': '앞으로', onclick: () => v.canGoForward() && v.goForward() }),
-    el('button', { text: '↻', 'data-tip': '새로고침', onclick: () => v.reload() }),
-    url,
-    el('button', { class: 'primary' + (t.picking ? ' picking' : ''), text: t.picking ? '선택 중… (Esc 취소)' : '요소 선택', 'data-tip': '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } }),
-    el('button', { text: '📷', 'data-tip': '페이지 스크린샷을 찍어 선택 목록에 추가', onclick: () => shotPage(b) }),
-    (() => { const n = t.console.filter((c) => c.level === 'error').length, w = t.console.length - n;
-      return el('button', { class: n ? 'has-errors' : '', text: `콘솔 ${n}${w ? `+${w}` : ''}`, 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) }); })(),
-    el('button', { text: '⚙', 'data-tip': '개발자 도구', onclick: () => v.openDevTools() }),
-    el('button', { text: '✕', 'data-tip': '패널 닫기', onclick: () => slide(() => { b.open = false; renderDetail(); }) }),
-    el('span', { id: 'br-status', class: 'msg', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' }),
-    el('span', { class: 'msg ' + (t.ready ? 'ok' : ''), 'data-tip': t.ready ? '요소 선택기가 페이지에 주입됐습니다' : '선택기 대기 중 (페이지 로드 후 준비됨)', text: t.ready ? '● 선택기' : '○ 선택기' }));
+    ib('back', '뒤로', () => v.canGoBack() && v.goBack()),
+    ib('fwd', '앞으로', () => v.canGoForward() && v.goForward()),
+    ib('reload', '새로고침', () => v.reload()),
+    el('div', { class: 'br-urlw' }, url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
+    el('button', { class: 'icon pick' + (t.picking ? ' active' : '') + (t.ready ? '' : ' wait'), 'data-tip': t.ready ? '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개' : '선택기 준비 중 (페이지가 다 열리면 됩니다)', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } },
+      svgIcon(ICON.pick), t.picking ? '선택 중 · Esc' : '요소 선택'),
+    ib('camera', '페이지 스크린샷을 찍어 선택 목록에 추가', () => shotPage(b)),
+    el('button', { class: 'icon sq', 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') + '\n\n누르면 선택 목록에 추가' : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) },
+      svgIcon(ICON.shell), n || w ? el('b', { class: 'n' + (n ? ' bad' : ''), text: String(n || w) }) : null),
+    ib('code', '개발자 도구', () => v.openDevTools()),
+    ib('x', '패널 닫기', () => slide(() => { b.open = false; renderDetail(); })));
   if (typing) { url.focus(); url.setSelectionRange(typing[1], typing[2]); }
 }
 

@@ -537,20 +537,29 @@ html .tree-row { background-image:repeating-linear-gradient(90deg, color-mix(in 
 #br-divider:hover { background:color-mix(in srgb, var(--acc) 25%, transparent); }
 body.dragging { cursor:col-resize; user-select:none; }
 body.dragging webview { pointer-events:none; } body.dragging.rows { cursor:row-resize; }
-/* the pane's tabs (browser.js renderBrTabs): the toolbar's tab joins the toolbar below; its 나란히 partner is lit more faintly */
-#br-tabs { display:flex; align-items:flex-end; gap:2px; min-width:0; padding:5px 8px 0; background:var(--bg); border-bottom:1px solid var(--line); }
-#br-tabs .btab { flex:0 1 210px; min-width:56px; display:flex; align-items:center; gap:7px; height:29px; padding:0 6px 0 10px; border-radius:8px 8px 0 0; font-size:12px; color:var(--dim); white-space:nowrap; cursor:pointer; }
-#br-tabs .btab:hover { background:var(--hover); color:var(--fg); }
-#br-tabs .btab.on { background:var(--panel); color:var(--fg); box-shadow:inset 0 2px 0 var(--acc); }
-#br-tabs .btab.sp { background:color-mix(in srgb, var(--panel) 60%, var(--bg)); color:var(--fg); box-shadow:inset 0 2px 0 color-mix(in srgb, var(--acc) 45%, transparent); }
+/* the pane's tabs (browser.js renderBrTabs): shaped like the top tabs, per card style; the chosen one joins the bar below,
+   its 나란히 partner is underlined */
+#br-tabs { display:flex; align-items:flex-end; min-width:0; height:36px; padding:0 8px 0 12px; background:var(--chrome); }
+html #br-tabs .btab { position:relative; flex:0 1 200px; min-width:60px; height:30px; display:flex; align-items:center; gap:7px; padding:0 6px 0 10px; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; font-size:12px; color:var(--dim); white-space:nowrap; cursor:pointer; }
+html #br-tabs .btab:hover { background:color-mix(in srgb, var(--fg) 6%, transparent); color:var(--fg); }
+html #br-tabs .btab.on { background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); color:var(--fg); }
+html #br-tabs .btab.sp { color:var(--fg); box-shadow:inset 0 -2px 0 color-mix(in srgb, var(--acc) 60%, transparent); } /* also on screen (나란히), not the bar's */
+#br-tabs .btab::before, #br-tabs .btab::after { content:''; display:none; position:absolute; bottom:0; width:10px; height:10px; pointer-events:none; }
+#br-tabs .btab.on::before { display:block; left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
+#br-tabs .btab.on::after { display:block; right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
+#br-tabs .btab:not(.on):not(.sp):not(:hover) + .btab:not(.on):not(.sp):not(:hover)::before { display:block; left:0; top:8px; bottom:8px; width:1px; height:auto; background:var(--line); }
+html[data-surface="brutal"] #br-tabs .btab.on::before, html[data-surface="brutal"] #br-tabs .btab.on::after { display:none; }
 #br-tabs .fav { flex:none; width:15px; height:15px; border-radius:4px; background:color-mix(in srgb, var(--fg) 22%, transparent); color:#fff; font:700 9.5px/15px system-ui, sans-serif; font-style:normal; text-align:center; }
 #br-tabs .tt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #br-tabs .btab.ag .tt::before { content:'▸ '; color:#8fa8ff; } /* Claude works this tab */
-#br-tabs .x { flex:none; width:17px; height:17px; border-radius:4px; text-align:center; line-height:17px; color:var(--dim); } #br-tabs .x:hover { background:var(--sel); color:var(--fg); }
-#br-tabs button { flex:none; align-self:center; margin:0 0 4px; padding:2px 9px; font-size:12px; } #br-tabs .gap { flex:1; }
-#br-toolbar { display:flex; gap:4px; align-items:center; padding:6px 8px; border-bottom:1px solid var(--line); }
-.br-url { flex:1; font:12px ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace; padding:4px 8px; }
-#br-toolbar button.picking { background:var(--warn); border-color:var(--warn); color:#1a1a1a; }
+#br-tabs .x { flex:none; width:18px; height:18px; display:grid; place-items:center; border-radius:5px; color:var(--dim); visibility:hidden; } #br-tabs .x:hover { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
+#br-tabs .btab:hover .x, #br-tabs .btab.on .x { visibility:visible; }
+#br-tabs .gap { flex:1; } #br-tabs .lbl { flex:none; align-self:center; margin:0 2px 3px 6px; font-size:11.5px; color:var(--dim); white-space:nowrap; }
+/* the pane's bar: the top bar's icon buttons and address box (their card-style rules list #br-toolbar too) */
+#br-toolbar { display:flex; gap:2px; align-items:center; padding:5px 8px; background:var(--bar); border-bottom:1px solid var(--line); }
+.br-urlw { flex:1; min-width:0; position:relative; margin:0 4px; }
+#br-status { position:absolute; right:12px; top:50%; transform:translateY(-50%); max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dim); pointer-events:none; }
+#br-toolbar button .n { min-width:15px; height:15px; margin-left:-3px; padding:0 4px; border-radius:8px; background:var(--warn); color:#14110f; font-size:10px; font-weight:700; line-height:15px; } #br-toolbar button .n.bad { background:var(--bad); color:#fff; }
 #br-views { flex:1; min-height:0; display:flex; background:#fff; }
 .tabv { flex:1; min-width:0; min-height:0; display:flex; position:relative; } /* one tab: its page (never moved) and its error box */
 webview.wv { flex:1; min-width:0; min-height:0; }
@@ -575,7 +584,6 @@ webview.wv { flex:1; min-width:0; min-height:0; }
 .chip .x { cursor:pointer; color:var(--dim); } .chip .x:hover { color:var(--fg); }
 .chip-thumb { height:28px; max-width:120px; border:1px solid var(--line); border-radius:3px; align-self:center; }
 .chip button.mini { padding:1px 7px; font-size:11px; }
-#br-toolbar button.has-errors { color:var(--bad); border-color:var(--bad); }
 /* 브라우저 조작 (browser.js renderAgent): Claude's cursor, a glow round the page while it has control, and the control bar */
 .tabv::after { content:''; position:absolute; inset:0; z-index:4; pointer-events:none; opacity:0; transition:opacity .4s;
   box-shadow:inset 0 0 0 2px rgba(122,150,255,.9), inset 0 0 28px 6px rgba(140,120,255,.45), inset 0 0 90px 10px rgba(110,150,255,.18); }
@@ -969,11 +977,11 @@ html #tabs .tab.tab:not(.active):not(:hover) + .tab.tab:not(.active):not(:hover)
 html #tabs .tab.tab.drop-before { box-shadow:-3px 0 0 var(--acc); } html #tabs .tab.tab.drop-after { box-shadow:3px 0 0 var(--acc); }
 html header #btn-new { border-color:transparent; background:transparent; box-shadow:none; border-radius:50%; color:var(--dim); margin-bottom:4px; } html header #btn-new:hover { background:color-mix(in srgb, var(--fg) 9%, transparent); color:var(--fg); }
 #toolbar { display:flex; align-items:center; gap:6px; padding:5px 12px; min-height:42px; background:var(--bar); border-bottom:1px solid var(--line); position:relative; z-index:29; }
-html #toolbar button.icon { padding:6px 8px; border-color:transparent; background:transparent; box-shadow:none; color:var(--dim); } html #toolbar button.icon svg { width:15px; height:15px; } html #toolbar button.sq { width:30px; height:30px; padding:0; }
-html #toolbar button.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); } html #toolbar button.icon.active { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
+html #toolbar button.icon, html #br-toolbar button.icon, html #br-tabs button.icon { padding:6px 8px; border-color:transparent; background:transparent; box-shadow:none; color:var(--dim); } html #toolbar button.icon svg, html #br-toolbar button.icon svg, html #br-tabs button.icon svg { width:15px; height:15px; } html #toolbar button.sq, html #br-toolbar button.sq, html #br-tabs button.sq { width:30px; height:30px; padding:0; }
+html #toolbar button.icon:hover, html #br-toolbar button.icon:hover, html #br-tabs button.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); } html #toolbar button.icon.active, html #br-toolbar button.icon.active, html #br-tabs button.icon.active { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
 #addr-wrap { flex:1; min-width:0; position:relative; }
-html #addr { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 12px 0 14px; border-radius:15px; background:var(--bg); border:1px solid transparent; font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap; overflow:hidden; }
-html #addr:hover:not(:disabled) { border-color:var(--line2); } html #addr.open { border-color:var(--acc); } html #addr:focus-visible { outline:2px solid var(--acc); outline-offset:1px; } html #addr:disabled { cursor:default; }
+html #addr, html #br-toolbar .br-url { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 12px 0 14px; border-radius:15px; background:var(--bg); border:1px solid transparent; font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap; overflow:hidden; }
+html #addr:hover:not(:disabled), html #br-toolbar .br-url:hover:not(:disabled) { border-color:var(--line2); } html #addr.open, html #br-toolbar .br-url.open { border-color:var(--acc); } html #addr:focus-visible, html #br-toolbar .br-url:focus-visible { outline:2px solid var(--acc); outline-offset:1px; } html #addr:disabled, html #br-toolbar .br-url:disabled { cursor:default; }
 #addr .ap { min-width:60px; overflow:hidden; text-overflow:ellipsis; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab { font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab.dirty { color:var(--warn); } #addr .ab:empty { display:none; }
 #addr .badge { flex:none; } #addr .ar { margin-left:auto; display:flex; gap:12px; flex:none; font:11.5px ui-monospace, Menlo, Consolas, monospace; } #addr .ar .warn { color:var(--warn); } #addr .ar .auto { color:var(--warn); } #addr .ac { flex:none; font-size:11px; }
 @media (max-width:1150px) { #addr .ar { display:none; } }
@@ -988,7 +996,7 @@ html.smoked { --chrome:transparent; --bar:color-mix(in srgb, var(--panel) 52%, t
 html.smoked body { background:var(--page-bg), var(--bg); background-attachment:fixed; }
 html.smoked :is(#view-sessions, #session-detail, .view) { background:transparent; }
 html.smoked #tree-pane, html.smoked #browser-pane { background:color-mix(in srgb, var(--panel) 46%, transparent); }
-html.smoked #addr { background:rgb(0 0 0 / .28); }
+html.smoked #addr, html.smoked #br-toolbar .br-url { background:rgb(0 0 0 / .28); }
 html.smoked #tabs .tab.tab:not(.active) { color:color-mix(in srgb, var(--fg) 72%, transparent); }
 
 /* ---- motion on a switch (app.js moveIn) ---- */
@@ -1013,15 +1021,15 @@ html[data-surface="brutal"] #tabs .tab.tab.active::before, html[data-surface="br
 
 /* ---- the card style on the tool row too: the address pill and the lit icon button ---- */
 html[data-surface="glass"] #addr { background:linear-gradient(135deg, color-mix(in srgb, var(--fg) 9%, transparent), color-mix(in srgb, var(--fg) 3%, transparent) 60%, color-mix(in srgb, var(--fg) 6%, transparent)); box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.07); }
-html[data-surface="glass"] #toolbar button.icon.active { background:linear-gradient(135deg, color-mix(in srgb, var(--fg) 16%, transparent), color-mix(in srgb, var(--fg) 6%, transparent)); box-shadow:inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08); }
-html[data-surface="mono"] #addr { background:transparent; border-color:var(--line); border-radius:7px; } html[data-surface="mono"] #toolbar button.icon { border-radius:7px; } html[data-surface="mono"] #toolbar button.icon.active { background:color-mix(in srgb, var(--fg) 8%, var(--panel)); border-color:var(--line); }
-html[data-surface="tonal"] #addr { background:color-mix(in srgb, var(--fg) 6%, var(--bg)); border-radius:999px; } html[data-surface="tonal"] #toolbar button.icon { border-radius:999px; } html[data-surface="tonal"] #toolbar button.icon.active { background:color-mix(in srgb, var(--acc) 24%, var(--bg)); color:var(--fg); }
-html[data-surface="neo"] #addr { background:var(--bg); box-shadow:inset 3px 3px 7px rgba(0,0,0,.5), inset -3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent); border-radius:12px; } html[data-surface="neo"] #toolbar button.icon { border-radius:10px; } html[data-surface="neo"] #toolbar button.icon.active { background:var(--bg); box-shadow:inset 2px 2px 5px rgba(0,0,0,.5), inset -2px -2px 5px color-mix(in srgb, var(--fg) 6%, transparent); }
-html[data-surface="paper"] #addr { background:var(--bg); border-radius:8px; box-shadow:inset 0 1px 2px rgba(0,0,0,.45), 0 1px 0 color-mix(in srgb, var(--fg) 7%, var(--panel)); } html[data-surface="paper"] #toolbar button.icon { border-radius:8px; } html[data-surface="paper"] #toolbar button.icon.active { background:var(--raised); box-shadow:0 2px 0 color-mix(in srgb, var(--acc) 60%, var(--panel)), 0 3px 6px rgba(0,0,0,.35); }
-html[data-surface="glow"] #addr { background:color-mix(in srgb, var(--acc) 3%, var(--bg)); border-color:color-mix(in srgb, var(--acc) 32%, transparent); border-radius:8px; box-shadow:0 0 14px -8px var(--acc); } html[data-surface="glow"] #toolbar button.icon { border-radius:7px; } html[data-surface="glow"] #toolbar button.icon.active { background:color-mix(in srgb, var(--acc) 10%, var(--bg)); border-color:var(--acc); color:var(--acc); box-shadow:0 0 12px -4px var(--acc); }
-html[data-surface="aurora"] #addr { background:color-mix(in srgb, var(--fg) 5%, transparent); border-color:color-mix(in srgb, var(--fg) 9%, transparent); } html[data-surface="aurora"] #toolbar button.icon.active { background:color-mix(in srgb, var(--acc) 22%, transparent); border-color:color-mix(in srgb, var(--acc) 45%, transparent); color:var(--fg); }
-html[data-surface="brutal"] #addr { background:var(--bg); border:2px solid var(--fg); border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon { border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon.active { background:var(--fg); color:var(--bg); }
-html.smoked[data-surface] #addr { background-color:rgb(0 0 0 / .28); }
+html[data-surface="glass"] #toolbar button.icon.active, html[data-surface="glass"] #br-toolbar button.icon.active, html[data-surface="glass"] #br-tabs button.icon.active { background:linear-gradient(135deg, color-mix(in srgb, var(--fg) 16%, transparent), color-mix(in srgb, var(--fg) 6%, transparent)); box-shadow:inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08); }
+html[data-surface="mono"] #addr, html[data-surface="mono"] #br-toolbar .br-url { background:transparent; border-color:var(--line); border-radius:7px; } html[data-surface="mono"] #toolbar button.icon, html[data-surface="mono"] #br-toolbar button.icon, html[data-surface="mono"] #br-tabs button.icon { border-radius:7px; } html[data-surface="mono"] #toolbar button.icon.active, html[data-surface="mono"] #br-toolbar button.icon.active, html[data-surface="mono"] #br-tabs button.icon.active { background:color-mix(in srgb, var(--fg) 8%, var(--panel)); border-color:var(--line); }
+html[data-surface="tonal"] #addr, html[data-surface="tonal"] #br-toolbar .br-url { background:color-mix(in srgb, var(--fg) 6%, var(--bg)); border-radius:999px; } html[data-surface="tonal"] #toolbar button.icon, html[data-surface="tonal"] #br-toolbar button.icon, html[data-surface="tonal"] #br-tabs button.icon { border-radius:999px; } html[data-surface="tonal"] #toolbar button.icon.active, html[data-surface="tonal"] #br-toolbar button.icon.active, html[data-surface="tonal"] #br-tabs button.icon.active { background:color-mix(in srgb, var(--acc) 24%, var(--bg)); color:var(--fg); }
+html[data-surface="neo"] #addr, html[data-surface="neo"] #br-toolbar .br-url { background:var(--bg); box-shadow:inset 3px 3px 7px rgba(0,0,0,.5), inset -3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent); border-radius:12px; } html[data-surface="neo"] #toolbar button.icon, html[data-surface="neo"] #br-toolbar button.icon, html[data-surface="neo"] #br-tabs button.icon { border-radius:10px; } html[data-surface="neo"] #toolbar button.icon.active, html[data-surface="neo"] #br-toolbar button.icon.active, html[data-surface="neo"] #br-tabs button.icon.active { background:var(--bg); box-shadow:inset 2px 2px 5px rgba(0,0,0,.5), inset -2px -2px 5px color-mix(in srgb, var(--fg) 6%, transparent); }
+html[data-surface="paper"] #addr, html[data-surface="paper"] #br-toolbar .br-url { background:var(--bg); border-radius:8px; box-shadow:inset 0 1px 2px rgba(0,0,0,.45), 0 1px 0 color-mix(in srgb, var(--fg) 7%, var(--panel)); } html[data-surface="paper"] #toolbar button.icon, html[data-surface="paper"] #br-toolbar button.icon, html[data-surface="paper"] #br-tabs button.icon { border-radius:8px; } html[data-surface="paper"] #toolbar button.icon.active, html[data-surface="paper"] #br-toolbar button.icon.active, html[data-surface="paper"] #br-tabs button.icon.active { background:var(--raised); box-shadow:0 2px 0 color-mix(in srgb, var(--acc) 60%, var(--panel)), 0 3px 6px rgba(0,0,0,.35); }
+html[data-surface="glow"] #addr, html[data-surface="glow"] #br-toolbar .br-url { background:color-mix(in srgb, var(--acc) 3%, var(--bg)); border-color:color-mix(in srgb, var(--acc) 32%, transparent); border-radius:8px; box-shadow:0 0 14px -8px var(--acc); } html[data-surface="glow"] #toolbar button.icon, html[data-surface="glow"] #br-toolbar button.icon, html[data-surface="glow"] #br-tabs button.icon { border-radius:7px; } html[data-surface="glow"] #toolbar button.icon.active, html[data-surface="glow"] #br-toolbar button.icon.active, html[data-surface="glow"] #br-tabs button.icon.active { background:color-mix(in srgb, var(--acc) 10%, var(--bg)); border-color:var(--acc); color:var(--acc); box-shadow:0 0 12px -4px var(--acc); }
+html[data-surface="aurora"] #addr, html[data-surface="aurora"] #br-toolbar .br-url { background:color-mix(in srgb, var(--fg) 5%, transparent); border-color:color-mix(in srgb, var(--fg) 9%, transparent); } html[data-surface="aurora"] #toolbar button.icon.active, html[data-surface="aurora"] #br-toolbar button.icon.active, html[data-surface="aurora"] #br-tabs button.icon.active { background:color-mix(in srgb, var(--acc) 22%, transparent); border-color:color-mix(in srgb, var(--acc) 45%, transparent); color:var(--fg); }
+html[data-surface="brutal"] #addr, html[data-surface="brutal"] #br-toolbar .br-url { background:var(--bg); border:2px solid var(--fg); border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon, html[data-surface="brutal"] #br-toolbar button.icon, html[data-surface="brutal"] #br-tabs button.icon { border-radius:2px; } html[data-surface="brutal"] #toolbar button.icon.active, html[data-surface="brutal"] #br-toolbar button.icon.active, html[data-surface="brutal"] #br-tabs button.icon.active { background:var(--fg); color:var(--bg); }
+html.smoked[data-surface] #addr, html.smoked[data-surface] #br-toolbar .br-url { background-color:rgb(0 0 0 / .28); }
 
 /* ---- session states: yellow = answer needed, green = finished and not looked at yet, grey = resting ---- */
 .glyph.idle, .glyph.done { color:color-mix(in srgb, var(--dim) 70%, var(--bg)); } .glyph.idle.live { box-shadow:none; }
@@ -1123,3 +1131,9 @@ dialog.peek:focus, dialog.peek:focus-visible { outline:none; }
 .ws-livecard { cursor:default; } .ws-livecard .ws-head { cursor:default; } .ws-livecard.cur { box-shadow:inset 0 0 0 1px var(--line2); }
 .ws-path { margin:2px 0 0 14px; color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ws-flash { animation:ws-flash 1.6s ease-out; } @keyframes ws-flash { 0%, 40% { box-shadow:0 0 0 2px var(--acc); } 100% { box-shadow:0 0 0 2px transparent; } }
+/* the browser pane's bar and tabs, over the top bar's rules they borrow (#addr, #toolbar button.icon) */
+html #br-toolbar .br-url { width:100%; cursor:text; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace; padding:0 70px 0 13px; }
+html #br-toolbar .br-url:focus { border-color:var(--acc); } html #br-toolbar .br-url::placeholder { color:var(--dim); }
+html #br-toolbar button.pick { height:30px; padding:0 10px 0 8px; gap:6px; font-size:12px; } html #br-toolbar button.pick.wait { opacity:.55; }
+html #br-toolbar button.pick.active { color:var(--acc); }
+html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; height:28px; padding:0; } html #br-tabs button.icon svg { width:15px; height:15px; }
