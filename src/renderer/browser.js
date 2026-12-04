@@ -19,7 +19,13 @@ function brState(s) {
   }
   return b;
 }
-function toggleBrowser(s) { const b = brState(s); b.open = !b.open; syncBrowserPane(s); }
+function toggleBrowser(s) { const b = brState(s); slide(() => { b.open = !b.open; renderDetail(); }); } // renderDetail syncs the pane
+// the pane comes and goes (and 나란히 보기 folds or unfolds round it) by sliding between a picture of before and after (a view
+// transition, style.css): the real layout changes at once, so terminals and the page resize once instead of on every frame
+function slide(fn) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
+  document.startViewTransition(fn);
+}
 
 function ensureView(b) {
   if (b.view) return b.view;
@@ -52,6 +58,8 @@ function syncBrowserPane(s) {
   const b = s && BR.get(s.sessionId);
   const open = !!(b && b.open && S.view === 'sessions');
   pane.classList.toggle('hidden', !open);
+  // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
+  $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!S.group?.includes(s.sessionId));
   if (!open) return;
   ensureView(b);
   for (const [id, x] of BR) if (x.view) x.view.classList.toggle('hidden', id !== s.sessionId);
@@ -72,7 +80,7 @@ function renderToolbar(b) {
     (() => { const n = b.console.filter((c) => c.level === 'error').length, w = b.console.length - n;
       return el('button', { class: n ? 'has-errors' : '', text: `콘솔 ${n}${w ? `+${w}` : ''}`, 'data-tip': b.console.length ? b.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) }); })(),
     el('button', { text: '⚙', 'data-tip': '개발자 도구', onclick: () => v?.openDevTools() }),
-    el('button', { text: '✕', 'data-tip': '패널 닫기', onclick: () => { b.open = false; syncBrowserPane(b.s); renderDetail(); } }),
+    el('button', { text: '✕', 'data-tip': '패널 닫기', onclick: () => slide(() => { b.open = false; renderDetail(); }) }),
     el('span', { id: 'br-status', class: 'msg' }),
     el('span', { class: 'msg ' + (b.ready ? 'ok' : ''), 'data-tip': b.ready ? '요소 선택기가 페이지에 주입됐습니다' : '선택기 대기 중 (페이지 로드 후 준비됨)', text: b.ready ? '● 선택기' : '○ 선택기' }));
 }
@@ -116,10 +124,11 @@ async function ccmBrowserEnsure(sid, what, label) {
   const b = brState(s);
   if (b.mode === 'stopped') return { error: '사용자가 이 세션의 브라우저 조작을 멈췄습니다. 조작을 그만두고 사용자에게 물어보세요.' };
   if (b.mode === 'user') return { error: '사용자가 지금 이 브라우저를 직접 조작하고 있습니다. 사용자가 돌려줄 때까지 잠시 기다렸다가 다시 하거나, 다 됐는지 사용자에게 물어보세요.' };
-  const v = ensureView(b), was = driving(b);
+  const v = ensureView(b), was = driving(b), opening = !b.open;
   b.open = true; b.busy = true; b.agent = { what, label, at: Date.now() };
-  if (cur()?.sessionId === sid && S.view === 'sessions') { syncBrowserPane(s); renderAddr(); } else v.classList.add('hidden', 'agent'); // style.css: drawn while hidden
-  renderAgent(b); if (!was) renderTabs();
+  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); renderAgent(b); }; if (opening) slide(show); else show(); }
+  else { v.classList.add('hidden', 'agent'); renderAgent(b); } // style.css: drawn while hidden
+  if (!was) renderTabs();
   if (!b.domReady) await new Promise((r) => { v.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); });
   return { wcId: v.getWebContentsId(), console: b.console.slice(-20) };
 }
@@ -244,5 +253,7 @@ function renderChips(b) {
   const div = $('#br-divider'); let dragging = false;
   div.onmousedown = (e) => { dragging = true; e.preventDefault(); document.body.classList.add('dragging'); };
   window.addEventListener('mousemove', (e) => { if (!dragging) return; const w = Math.min(Math.max(window.innerWidth - e.clientX, 320), window.innerWidth * 0.8); pane.style.width = w + 'px'; });
-  window.addEventListener('mouseup', () => { if (dragging) { dragging = false; document.body.classList.remove('dragging'); } });
+  // kept as a share of the window, so it fits the next window too (style.css: 50% · 56% on a wide window until dragged)
+  window.addEventListener('mouseup', () => { if (!dragging) return; dragging = false; document.body.classList.remove('dragging'); const f = pane.getBoundingClientRect().width / window.innerWidth; pane.style.width = `${(f * 100).toFixed(1)}%`; try { localStorage.setItem('browserW', f.toFixed(3)); } catch { /* not kept */ } });
+  try { const f = +localStorage.getItem('browserW'); if (f > 0.15 && f < 0.85) pane.style.width = `${(f * 100).toFixed(1)}%`; } catch { /* default width */ }
 })();

@@ -116,6 +116,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Any other tab shows alone and the group returns when one of its tabs is selected. Layouts: 2 = side by side; 3 and 4 = 타일
   (3: one tall + two stacked, 4: 2×2) ↔ 세로 (all in columns, for wide screens) by the layout button (⌘⌥\).
   Drag a border to resize (double-click evens it out; sizes are remembered). Per pane: ⇤ moves it to the first place, × takes it out.
+  When the active pane has its 브라우저 open, the group slides into 브라우저 배치: that pane fills the left, the page the right
+  (50%, 56% on a 16:10+ window; dragging the edge is remembered), the others fold to their heads below it (state, 「입력」,
+  what they are doing) — click a head to go there. A pane without the browser slides the grid back.
   ⌘\\ (or ＋ 창 once a group exists) opens an empty pane with a picker — open tabs first, then other sessions, with a
   search box (Enter takes the first hit, Esc cancels); the chosen session fills that pane and becomes the active one.
   Each pane has its own shell under its terminal (the pane's shell icon, or ⌃` for the active pane; drag its top edge);

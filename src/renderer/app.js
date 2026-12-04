@@ -105,7 +105,7 @@ async function loadSessions() {
   if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id) || S.held.some((h) => h.id === id)); if (S.group.length < (groupTeam() ? 1 : 2)) S.group = null; } // a pane of a 원격 PC not connected yet keeps its place in the group
   syncTeam();
   renderSessionList();
-  renderTabs();
+  renderTabs(); paintFolds();
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
@@ -434,13 +434,27 @@ function toggleLayout() { S.layout = S.layout === 'cols' ? 'tile' : 'cols'; save
 function activatePane(id, refocus = true) { // refocus false: the click already put focus where the user wants it (terminal or its shell)
   const t = S.terms.get(id);
   if (id === S.sel || !S.group?.includes(id)) { if (refocus) t?.term.focus(); return; }
+  const was = S.sel;
   S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
-  renderTabs(); renderSessionList();
-  for (const c of document.querySelectorAll('.split-col')) c.classList.toggle('on', c.dataset.id === id);
-  const s = cur(); renderAddr();
-  renderShellPanel(); if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
-  $('#session-detail .shell-toggle')?.replaceWith(shellToggleBtn());
-  if (refocus) t?.term.focus();
+  const paint = () => {
+    renderTabs(); renderSessionList();
+    for (const c of document.querySelectorAll('.split-col')) c.classList.toggle('on', c.dataset.id === id);
+    const s = cur(); renderAddr();
+    renderShellPanel(); if (typeof syncBrowserPane === 'function') syncBrowserPane(s);
+    $('#session-detail .shell-toggle')?.replaceWith(shellToggleBtn());
+    if (refocus) t?.term.focus();
+  };
+  // the browser comes, goes or changes hands: the panes fold and unfold round it (browser.js slide)
+  if (typeof BR !== 'undefined' && (BR.get(was)?.open || BR.get(id)?.open)) slide(paint); else paint();
+}
+// 나란히 보기 with the browser: a pane folded below the one using it shows its head — state, 「입력」, what it is doing
+function paintFolds() {
+  const all = [...S.local, ...S.sessions];
+  for (const f of document.querySelectorAll('.split-col > .fold')) {
+    const id = f.parentElement.dataset.id, x = all.find((s) => s.sessionId === id);
+    if (x) f.replaceChildren(el('span', { class: `glyph ${activity(x)}${fresh(x)} ${x.live || x.local ? 'live' : 'off'}` }), el('b', { text: `${'①②③④'[S.group?.indexOf(id)] || ''} ${x.name}` }),
+      ...(S.unseen.has(id) ? [el('span', { class: 'pill', text: '입력' })] : []), el('small', { text: x.job?.needs || x.job?.detail || '' })); // replaceChildren would print a null
+  }
 }
 function focusSplit(dir) { const g = groupShown() && groupSessions()?.map((s) => s.sessionId); if (!g) return; const n = g.length, i = g.indexOf(S.sel); activatePane(g[(i + (dir === 'right' ? 1 : n - 1)) % n]); } // wraps around; only the panes on screen
 function renderSessionList() {
@@ -554,7 +568,7 @@ function buildHead(s) {
     actions.push(el('button', { text: '재시작', onclick: () => act('respawn', s) }), el('button', { class: 'danger', text: '삭제', onclick: () => deleteFlow(s) }));
   }
   if (s.job) actions.unshift(el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }));
-  if (!s.local || s.chatNew) actions.unshift(el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => { toggleBrowser(s); renderDetail(); } }));
+  if (!s.local || s.chatNew) actions.unshift(el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }));
   return el('div', { class: 'detail-head', id: 'detail-head' },
     el('h2', {}, s.name, profileBadge(s)),
     el('span', { class: 'path', text: `${shortPath(s.cwd)}  ·  ${s.sessionId}` }),
@@ -605,7 +619,7 @@ function renderAddr() {
     el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
     el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
   $('#addr-acts').replaceChildren(...[
-    !s.local || s.chatNew ? el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => { toggleBrowser(s); renderDetail(); } }) : null,
+    !s.local || s.chatNew ? el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }) : null,
     s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
   pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s));
 }
@@ -639,7 +653,9 @@ function renderDetail() {
     if (group && !picking && n < SPLIT_MAX && !gt) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
     shown.forEach((x, i) => {
       const tm = gt && teamMember(gt, x.sessionId);
-      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : '') + (isAway(x) ? ' away' : '') + (tm ? ' team' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
+      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : '') + (isAway(x) ? ' away' : '') + (tm ? ' team' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); },
+        onclick: () => { if (x.sessionId !== S.sel && pane.classList.contains('focus')) activatePane(x.sessionId); } }, el('div', { class: 'fold' })); // a folded pane: its head opens it
+      col.style.viewTransitionName = `split-${i}`; // style.css: slides as one picture
       pane.append(col);
       showTerminal(x, col, x.sessionId === S.sel && !picking);
       const bar = S.terms.get(x.sessionId)?.bar; // the pane's head: ① · name · 원격 PC (hidden by CSS when the terminal shows alone: the address row names it)
@@ -654,6 +670,7 @@ function renderDetail() {
           : el('button', { 'data-tip': '나란히 보기에서 빼기 (탭은 그대로)', onclick: () => dropSplit(x.sessionId) }, svgIcon(ICON.x))));
     });
     S.focusShell = null;
+    if (group && !picking) { pane.style.setProperty('--folds', n - 1); pane.classList.toggle('focus', typeof BR !== 'undefined' && !!BR.get(S.sel)?.open); paintFolds(); }
     if (picking) pane.append(pickerPane(shown.map((x) => x.sessionId)));
     pane.append(...(inCols(n) ? colsOf(n).map((_, i) => 'c' + i) : n > 2 ? ['x', 'y'] : ['x']).map((k) => splitGrip(pane, k, n)));
     new ResizeObserver(() => pane.isConnected && placeGrips(pane)).observe(pane);
