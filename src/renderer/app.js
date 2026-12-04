@@ -253,6 +253,7 @@ function renderTabs() {
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
+      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions') ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;

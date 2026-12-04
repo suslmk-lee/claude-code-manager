@@ -357,7 +357,8 @@ team.init(app.getPath('userData'), {
 const browserctl = require('./browserctl');
 browserctl.init({
   userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
-  ensure: (sid, what) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmBrowserEnsure(${JSON.stringify(sid)}, ${JSON.stringify(what)})`) : Promise.resolve({ error: 'CCM 창이 닫혀 있습니다.' })),
+  // a call into the window's browser.js (ccmBrowserEnsure · ccmBrowserCursor · ccmBrowserDone), arguments as JSON
+  win: (fn, ...a) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`) : Promise.resolve({ error: 'CCM 창이 닫혀 있습니다.' })),
 });
 // the socket is up while either feature is on; the skill folder exists only while 브라우저 조작 is
 function teamSock() {

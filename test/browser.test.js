@@ -56,7 +56,7 @@ test('browserctl: the skill goes into every profile while on, and away when off'
 test('browserctl: refuses while the feature is off and names unknown commands', async () => {
   browserctl.init({ enabled: () => false });
   assert.match((await browserctl.run('s', { cmd: 'info' })).error, /꺼져 있습니다/);
-  browserctl.init({ enabled: () => true, ensure: async () => ({ error: '멈췄습니다' }) });
+  browserctl.init({ enabled: () => true, win: async () => ({ error: '멈췄습니다' }) });
   assert.match((await browserctl.run('s', { cmd: 'rm' })).error, /모르는 명령: rm/);
   assert.equal((await browserctl.run('s', { cmd: 'info' })).error, '멈췄습니다');
 });

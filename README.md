@@ -187,7 +187,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `CLAUDE_CODE_SESSION_ID`. `src/browserctl.js` asks the window for that session's webview (opened if needed; on screen only
   when that session is) and works it through the DevTools Protocol: `snapshot` numbers what can be pressed or typed into,
   clicks and keys are real input events, `shot` saves a PNG under `<userData>/shots`. Logins are the pane's own (`persist:browser`).
-  No confirmations: a strip above the page names Claude's last action and 멈추기 makes the command refuse until 다시 허용.
+  No confirmations, but it shows: a cursor travels to what Claude presses (dotted halo, a ripple as it clicks, a bubble saying
+  what it does), the page glows blue while Claude has control, and a bar at the bottom carries 직접 하기 (Claude's commands
+  wait until 「Claude 에게 돌려주기」) and 멈추기 (they refuse until 다시 허용); a tab being driven shows 「▸ 브라우저」.
+  Off screen there is no cursor and no wait. All of it fades 15 s after the last command.
   A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
   driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
 - **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
