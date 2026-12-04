@@ -584,12 +584,22 @@ webview.wv { flex:1; min-width:0; min-height:0; }
 .chip .x { cursor:pointer; color:var(--dim); } .chip .x:hover { color:var(--fg); }
 .chip-thumb { height:28px; max-width:120px; border:1px solid var(--line); border-radius:3px; align-self:center; }
 .chip button.mini { padding:1px 7px; font-size:11px; }
-/* 브라우저 조작 (browser.js renderAgent): Claude's cursor, a glow round the page while it has control, and the control bar */
-.tabv::after { content:''; position:absolute; inset:0; z-index:4; pointer-events:none; opacity:0; transition:opacity .4s;
-  box-shadow:inset 0 0 0 2px rgba(122,150,255,.9), inset 0 0 28px 6px rgba(140,120,255,.45), inset 0 0 90px 10px rgba(110,150,255,.18); }
-.tabv.agent-on::after { opacity:1; animation:agent-glow 2.6s ease-in-out infinite; }
+/* 브라우저 조작 (browser.js renderAgent): Claude's cursor, a turning net round the page while it has control, and the control bar */
 .tabv > .lock { display:none; position:absolute; inset:0; z-index:5; cursor:pointer; } .tabv.agent-on > .lock { display:block; } /* the page Claude works: a click takes it over */
-@keyframes agent-glow { 50% { opacity:.55; } }
+/* the net: strongest at the edge, gone ~80px in (.net's mask) · a coloured crosshatch (::before's mask) that turns with --a */
+@property --net-a { syntax:'<angle>'; inherits:true; initial-value:0deg; }
+@keyframes net-turn { to { --net-a:360deg; } }
+.lock .net { position:absolute; inset:0; pointer-events:none; animation:net-turn 24s linear infinite;
+  -webkit-mask:linear-gradient(to right, #000, rgba(0,0,0,.45) 26px, transparent 78px, transparent calc(100% - 78px), rgba(0,0,0,.45) calc(100% - 26px), #000),
+    linear-gradient(to bottom, #000, rgba(0,0,0,.45) 26px, transparent 78px, transparent calc(100% - 78px), rgba(0,0,0,.45) calc(100% - 26px), #000);
+  -webkit-mask-composite:source-over; }
+.lock .net::before { content:''; position:absolute; inset:0; background:conic-gradient(from calc(var(--net-a) * 2), #4f7cff, #9b5cff, #ff5ca8, #ffb14f, #4fd1c5, #4f7cff);
+  -webkit-mask:repeating-linear-gradient(calc(var(--net-a) + 45deg), transparent 0 11px, #000 11px 12.6px), repeating-linear-gradient(calc(var(--net-a) - 45deg), transparent 0 11px, #000 11px 12.6px);
+  -webkit-mask-composite:source-over; }
+.lock .tag { position:absolute; top:0; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:7px; padding:4px 13px 6px; border-radius:0 0 10px 10px;
+  background:linear-gradient(90deg, #4f7cff, #9b5cff 45%, #ff5ca8); color:#fff; font-size:12px; font-weight:600; white-space:nowrap; box-shadow:0 3px 10px rgba(40,30,160,.3); pointer-events:none; }
+.lock .tag svg { width:13px; height:13px; fill:none; stroke:#fff; stroke-width:2; animation:ccm-spin 4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .lock .net, .lock .tag svg { animation:none; } }
 #br-cursor { position:absolute; left:0; top:0; z-index:6; pointer-events:none; transition:transform .45s cubic-bezier(.3,.7,.3,1); } #br-cursor[hidden] { display:none; }
 #br-cursor svg { position:absolute; left:-2px; top:-2px; width:24px; height:24px; fill:#1d2129; stroke:#fff; stroke-width:1.6; stroke-linejoin:round; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 #br-cursor .halo { position:absolute; left:-17px; top:-17px; width:34px; height:34px; border-radius:50%; border:2px dotted rgba(110,130,255,.85); animation:ccm-spin 6s linear infinite; }

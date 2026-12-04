@@ -38,8 +38,9 @@ function refresh(b) { if (cur()?.sessionId === b.s.sessionId && S.view === 'sess
 function brNewTab(b, url, bg) {
   const t = { b, url, title: '', console: [] };
   const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
-  // while Claude works this page (it glows) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
-  const lock = el('div', { class: 'lock', 'data-tip': '누르면 직접 조작합니다 (그동안 Claude 는 기다림)', onmousedown: (e) => { e.preventDefault(); b.mode = 'user'; renderAgent(b); renderTabs(); v.focus(); } });
+  // while Claude works this page (a turning net round its edge) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
+  const lock = el('div', { class: 'lock', 'data-tip': '누르면 직접 조작합니다 (그동안 Claude 는 기다림)', onmousedown: (e) => { e.preventDefault(); b.mode = 'user'; renderAgent(b); renderTabs(); v.focus(); } },
+    el('i', { class: 'net' }), el('span', { class: 'tag' }, svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>'), 'CCM 이 조작 중'));
   t.w = el('div', { class: 'tabv hidden' }, v, lock);
   const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
   const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
@@ -167,8 +168,8 @@ function renderToolbar(b) {
 }
 
 // ---- 브라우저 조작 (실험 기능 'browser', src/browserctl.js): main calls these around each ccm-browser command. What Claude does
-// shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), a glow round the
-// page it works (b.tab) and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
+// shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), a turning net round the
+// edge of the page it works (b.tab) with 「CCM 이 조작 중」, and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
 const AGENT_IDLE = 15000; // no command for this long: the glow, cursor and bar go
 const driving = (b) => !!b && !b.mode && !!b.agent && (b.busy || Date.now() - b.agent.at < AGENT_IDLE);
 function brDriving(id) { return driving(BR.get(id)); } // app.js renderTabs
