@@ -272,10 +272,20 @@ function renderTabs() {
     gt ? el('span', { class: 'gicon', 'data-tip': `협업 · ${gt.name} · 누르면 팀 기록 (누가 누구에게 무엇을)`, onclick: () => api.teamLog(gt.id) }, svgIcon(ICON.team), '협업')
       : el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : shown[gi[0]].sessionId) }, svgIcon(ICON.grid)),
     ...els.slice(gi[0], gi[0] + gi.length),
-    el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null); } })));
+    el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null); } }),
+    el('i', { class: 'tg-ink' })));
   $('#tabs').replaceChildren(...els);
+  // the group's underline: from where it was to the tab now chosen (the strip is drawn anew each time, so its place is kept here)
+  const ink = $('#tabs .tg-ink'), on = $('#tabs .tgroup .tab.active');
+  if (ink && on) {
+    const at = [on.offsetLeft + 12, on.offsetTop + on.offsetHeight - 3, on.offsetWidth - 24];
+    const put = ([x, y, w]) => { ink.style.transform = `translate(${x}px, ${y}px)`; ink.style.width = `${w}px`; };
+    if (tgInk) { ink.style.transition = 'none'; put(tgInk); ink.classList.add('on'); void ink.offsetWidth; ink.style.transition = ''; } // already showing: no fade-in on a redraw
+    put(at); ink.classList.add('on'); tgInk = at;
+  } else tgInk = null;
   requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
 }
+let tgInk = null; // [x, y, width] of the group's underline as last drawn
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
   const g = S.group?.includes(from) ? S.group : null;
@@ -1336,21 +1346,25 @@ async function renderProfile() {
 }
 async function renderProfilePop() {
   const a = S.account, u = await getUsage();
-  const bar = (pct) => el('div', { class: 'bar' }, el('i', { class: pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : '', style: `width:${Math.min(100, pct || 0)}%` }));
   if (!a || !a.loggedIn) { ppop.replaceChildren(el('h4', { text: '로그인되어 있지 않습니다' }), el('p', { class: 'msg', text: '터미널에서 claude 를 실행해 로그인하면 여기에 계정이 표시됩니다.' })); return; }
+  const lvl = (p) => (p >= 90 ? 'bad' : p >= 70 ? 'warn' : 'ok'), plan = planLabel(a);
+  // one line per window: its name · a bar of 20 cells · % · when it starts over
+  const line = (name, w, tip) => (typeof w?.pct === 'number' ? el('div', { class: 'pp-line', 'data-tip': tip },
+    el('span', { text: name }), el('span', { class: `pp-seg ${lvl(w.pct)}` }, Array.from({ length: 20 }, (_, i) => el('i', { class: i < Math.round(w.pct / 5) ? 'f' : '' }))),
+    el('b', { class: lvl(w.pct), text: `${w.pct}%` }), w.resetsAt ? el('small', { text: `${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` }) : null) : null);
   ppop.replaceChildren(
-    el('h4', { text: a.name || a.email }),
-    el('div', { class: 'msg', text: a.email || '' }),
-    el('div', { class: 'row2' },
-      el('span', { text: '조직' }), el('span', { text: `${a.org || '-'}${a.role ? ` · ${a.role.replace('membership_', '')}` : ''}` }),
-      el('span', { text: '플랜' }), el('span', { text: planLabel(a) + (a.billing === 'stripe_subscription' ? ' (구독)' : '') }),
-      el('span', { text: '인증' }), el('span', { text: a.authMethod || 'claude.ai' }),
-      el('span', { text: 'Claude Code' }), el('span', { text: 'v' + (S.cliVersion || '?') })),
-    u ? el('div', {},
-      el('div', { class: 'row2' }, el('span', { text: '5시간' }), el('span', { text: `${u.fiveHour.pct}% · ${fmtUntil(u.fiveHour.resetsAt) || '곧'} 뒤 초기화` })), bar(u.fiveHour.pct),
-      el('div', { class: 'row2' }, el('span', { text: '7일' }), el('span', { text: `${u.sevenDay.pct}% · ${fmtUntil(u.sevenDay.resetsAt) || '곧'} 뒤 초기화` })), bar(u.sevenDay.pct),
-      el('div', { class: 'msg', text: `사용량 캐시 ${u.fetchedAt ? fmtAgo(u.fetchedAt) + ' 갱신' : ''} · ${u.source === 'app' ? '앱이 직접 조회' : u.source === 'statusline' ? 'Claude Code 상태줄 캐시' : 'Claude Code가 세션 중에 갱신합니다'}` })) : el('div', { class: 'msg', text: '사용량 캐시 없음' }),
-    el('div', { class: 'row right', style: 'margin-top:8px' }, el('button', { text: '다시 읽기', onclick: () => { usageCache.at = 0; renderProfile().then(renderProfilePop); } })));
+    el('div', { class: 'pp-head' }, el('span', { class: 'avatar', style: `background:${avatarColor(a.email || a.name || '')}`, text: (a.name || a.email || '?').trim()[0].toUpperCase() }),
+      el('div', {}, el('h4', { text: a.name || a.email }), el('div', { class: 'msg', text: a.email || '' })),
+      el('span', { class: 'pp-plan', 'data-tip': plan + (a.billing === 'stripe_subscription' ? ' (구독)' : ''), text: plan.replace(/^Claude /, '') })),
+    el('hr'),
+    el('div', { class: 'pp-sub', text: '사용량' }),
+    ...(u ? [line('5시간', u.fiveHour, '5시간 창'), line('7일', u.sevenDay, '7일 창'), ...(u.scoped || []).map((x) => line(x.name, x, `${x.name} 모델 ${x.group === 'weekly' ? '주간' : x.group} 한도`))].filter(Boolean) // replaceChildren would print a null
+      : [el('div', { class: 'msg', text: '사용량 캐시 없음 · 세션에서 /usage 를 한 번 열면 생깁니다' })]),
+    el('hr'),
+    el('div', { class: 'pp-chips' }, el('span', { text: `${a.org || '-'}${a.role ? ` · ${a.role.replace('membership_', '')}` : ''}` }), el('span', { text: a.authMethod || 'claude.ai' }), el('span', { text: `Claude Code v${S.cliVersion || '?'}` })),
+    el('div', { class: 'pp-foot' }, el('i', { class: 'dot' + (u?.fallback ? ' warn' : ''), 'data-tip': u?.fallback || null }),
+      el('span', { text: u ? `${u.fetchedAt ? fmtAgo(u.fetchedAt) + ' 갱신' : '갱신 시각 모름'} · ${u.source === 'app' ? '앱이 직접 조회' : u.source === 'statusline' ? 'Claude Code 상태줄 캐시' : 'Claude Code가 세션 중에 갱신'}` : '사용량 캐시 없음' }),
+      el('button', { 'data-tip': '다시 읽기', 'aria-label': '다시 읽기', onclick: () => { usageCache.at = 0; renderProfile().then(renderProfilePop); } }, svgIcon(ICON.reload))));
 }
 $('#btn-profile').onclick = () => { pmenu.classList.toggle('open'); if (pmenu.classList.contains('open')) renderProfilePop(); }; // click pins it open
 pmenu.onmouseenter = () => renderProfilePop(); // the flyout opens on hover (CSS): refresh its contents then, no click needed
