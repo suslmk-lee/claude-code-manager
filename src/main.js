@@ -440,6 +440,7 @@ ipcMain.handle('machines:list', () => machines.list());
 ipcMain.handle('machines:add', (_e, req) => machines.add(req));
 ipcMain.handle('machines:remove', (_e, name) => machines.remove(name));
 ipcMain.handle('machines:reconnect', (_e, name) => machines.reconnect(name));
+ipcMain.handle('machines:retarget', (_e, { name, target }) => machines.retarget(name, target));
 // 이 PC 를 원격 PC 로 :: 다른 PC 가 붙을 수 있는지 (ssh 22 포트 · node · claude · 데몬 서비스) 와 알려 줄 주소
 ipcMain.handle('machines:self', async () => {
   const os = require('os'), net = require('net'), { execFile } = require('child_process');

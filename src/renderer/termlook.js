@@ -183,13 +183,26 @@ function machinesPage() {
   const showKey = (k) => mine.replaceChildren(k ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: '내 공개키' }), el('span', { text: k.length > 70 ? k.slice(0, 40) + '…' + k.slice(-24) : k, title: k }), copyBtn(k))
     : el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag off', text: '없음' }), el('span', { text: '이 PC 에 ssh 키가 없습니다' }), el('button', { text: '키 만들기', onclick: async () => { try { showKey(await api.machineKeygen()); } catch (e) { alert(errText(e)); } } })));
   selfP.then((r) => showKey(r.pubKey)).catch(() => showKey(''));
+  let editing = false; // a row's address is being changed: status redraws wait, or the field would lose its text and focus
+  const retarget = (m) => (e) => { // the same PC at another address (.local at home ↔ Tailscale): its name, sessions and tabs stay
+    editing = true;
+    const msg = el('div', { class: 'hint' }), inp = el('input', { value: m.target, autocomplete: 'off', spellcheck: 'false', 'aria-label': `${m.name} 의 새 주소`, 'data-own-esc': '' });
+    const done = async (ms) => { editing = false; fill(ms || (await api.machines())); };
+    const save = async () => { try { await done(await api.machineRetarget(m.name, inp.value)); } catch (err) { msg.textContent = errText(err); } };
+    inp.onkeydown = (ev) => { if (ev.isComposing) return; if (ev.key === 'Enter') save(); else if (ev.key === 'Escape') { ev.preventDefault(); done(); } }; // Escape cancels the edit, not the settings window (data-own-esc)
+    e.currentTarget.closest('.ccmy-note').replaceChildren(el('span', { class: 'ccmy-tag wait', text: m.name }),
+      el('div', { style: 'flex:1;min-width:0' }, inp, msg), el('button', { class: 'primary', text: '바꾸기', onclick: save }), el('button', { text: '취소', onclick: () => done() }));
+    inp.focus(); inp.select();
+  };
   const fill = (ms) => {
     if (!list.isConnected && list.dataset.drawn) return off(); // the page was closed or switched
+    if (editing) return;
     list.dataset.drawn = '1';
     list.replaceChildren(...(ms.length ? ms.map((m) => row(m.status === 'online' ? true : ['auth', 'node', 'error', 'offline'].includes(m.status) ? false : MACHINE_ST[m.status] || m.status,
       el('span', {}, `${m.name} · ${m.target}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`, // the error goes under the name: beside it, it squeezed the name to one letter a line
         m.status === 'online' ? null : el('div', { class: 'hint', text: m.status === 'auth' ? '이 PC 의 공개키를 그 PC 에 추가하세요'
           : (MACHINE_ST[m.status] || '') + (m.error ? ` :: ${m.error}` : '') + (/No route to host/i.test(m.error) ? ' :: 같은 네트워크인지, 그리고 이 Mac 의 시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크에서 Claude Code Manager 가 켜져 있는지 확인하세요' : '') })),
+      el('button', { text: '주소 바꾸기', 'data-tip': '같은 PC 를 다른 주소로 (예: 집 밖에서는 Tailscale 주소) · 이름 · 세션 · 탭은 그대로', onclick: retarget(m) }),
       el('button', { text: '다시 연결', onclick: async () => fill(await api.machineReconnect(m.name)) }),
       el('button', { class: 'x', text: '×', 'aria-label': '삭제', 'data-tip': '등록 삭제 (그 PC 의 세션은 그대로)', onclick: async () => { if (confirm(`${m.name} 등록을 지울까요? 그 PC 의 세션은 그대로 남습니다.`)) fill(await api.machineRemove(m.name)); } })))
       : [el('p', { class: 'hint', text: '등록한 PC 가 없습니다.' })]));
@@ -349,4 +362,4 @@ function openLook(page) {
   show(page || (PAGES.some((p) => p[0] === lookPage) ? lookPage : 'app'));
 }
 $('#btn-gear').onclick = () => openLook(); // also ⌘, (main.js SHORTCUTS 'settings') and the palette
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look')) closeLook(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look') && !e.target.closest?.('[data-own-esc]')) closeLook(); }, true); // a field marked data-own-esc cancels itself instead

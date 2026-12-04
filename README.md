@@ -218,6 +218,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   ssh is logged out: host.js installs a LaunchAgent (`com.ccm.claude-daemon`, `claude daemon run` in the GUI session) and
   `launchctl kickstart`s it before new · resume · respawn, so sessions run on the subscription with gh working. The PC must
   have a user logged in (a locked screen is fine). Same network: `user@<name>.local`; elsewhere: the Tailscale address.
+  「주소 바꾸기」 on a registered PC changes only its address (e.g. `.local` → its Tailscale name) and reconnects; the name,
+  so its sessions (`@name`) and tabs, stay.
   The page also checks this PC for being registered (Remote Login, node, claude, daemon service), shows its address and
   public key, and adds another PC's public key to `~/.ssh/authorized_keys`. Global stats, memory and the folder tree stay
   local; a folder the remote has not trusted must be opened there once.

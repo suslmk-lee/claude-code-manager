@@ -149,10 +149,11 @@ function init(dir, h) {
 function start() { if (running) return; running = true; for (const m of M.values()) connect(m); }
 function drop(m) { clearTimeout(m.timer); const p = m.proc; m.proc = null; p?.kill(); for (const w of (m.pending || new Map()).values()) w.reject(new Error('연결을 닫았습니다')); m.pending?.clear(); }
 function stop() { running = false; for (const m of M.values()) { drop(m); m.status = 'off'; m.error = ''; } bySid.clear(); hooks.changed(); }
+const BAD_TARGET = '주소는 사용자@호스트 (예: me@mac-mini.local · me@100.64.1.2)';
 function add({ name, target }) {
   name = String(name || '').trim(); target = String(target || '').trim();
   if (!NAME.test(name)) throw new Error('이름은 영문 · 숫자 · - · _ 로 24자까지');
-  if (!TARGET.test(target)) throw new Error('주소는 사용자@호스트 (예: me@mac-mini.local · me@100.64.1.2)');
+  if (!TARGET.test(target)) throw new Error(BAD_TARGET);
   if (M.has(name)) throw new Error('같은 이름의 PC 가 있습니다');
   const m = { name, target, status: 'off' };
   M.set(name, m); save(); connect(m); hooks.changed();
@@ -166,6 +167,14 @@ function remove(name) {
   return list();
 }
 function reconnect(name) { const m = M.get(name); if (m) { drop(m); m.tries = 0; connect(m); } return list(); }
+// 같은 PC 의 주소만 바꾼다 (집 Wi-Fi 의 .local ↔ Tailscale): 이름이 그대로라 그 PC 의 세션 (@이름) 과 탭도 그대로, 연결만 새 주소로
+function retarget(name, target) {
+  const m = M.get(name), t = String(target || '').trim();
+  if (!m) throw new Error('등록되지 않은 PC 입니다');
+  if (!TARGET.test(t)) throw new Error(BAD_TARGET);
+  if (t !== m.target) { m.target = t; save(); reconnect(name); hooks.changed(); }
+  return list();
+}
 const list = () => [...M.values()].map(view);
 
-module.exports = { init, start, stop, add, remove, reconnect, list, listSessions, profiles, byProfile, bySession, ptySpec, call: (name, fn, args) => call(M.get(name), fn, args) };
+module.exports = { init, start, stop, add, remove, reconnect, retarget, list, listSessions, profiles, byProfile, bySession, ptySpec, call: (name, fn, args) => call(M.get(name), fn, args) };

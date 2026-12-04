@@ -75,6 +75,11 @@ test('원격 PC machines: validates what is registered and routes only @pc profi
     machines.add({ name: 'mini', target: 'me@mac-mini.local' });
     assert.throws(() => machines.add({ name: 'mini', target: 'me@other' }), /같은 이름/);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'machines.json'), 'utf8')), [{ name: 'mini', target: 'me@mac-mini.local' }]);
+    // 주소 바꾸기: same name, new address, same checks as add
+    assert.throws(() => machines.retarget('mini', '-oProxyCommand=x'), /주소/);
+    assert.throws(() => machines.retarget('nope', 'me@x'), /등록되지 않은/);
+    assert.equal(machines.retarget('mini', ' me@mini.tail1234.ts.net ')[0].target, 'me@mini.tail1234.ts.net');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'machines.json'), 'utf8')), [{ name: 'mini', target: 'me@mini.tail1234.ts.net' }]);
     assert.deepEqual(machines.remove('mini'), []);
   } finally { machines.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

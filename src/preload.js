@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('api', {
   machineAdd: (name, target) => ipcRenderer.invoke('machines:add', { name, target }),
   machineRemove: (name) => ipcRenderer.invoke('machines:remove', name),
   machineReconnect: (name) => ipcRenderer.invoke('machines:reconnect', name),
+  machineRetarget: (name, target) => ipcRenderer.invoke('machines:retarget', { name, target }),
   machineSelf: () => ipcRenderer.invoke('machines:self'),
   machineKeygen: () => ipcRenderer.invoke('machines:keygen'),
   machineAuthorize: (key) => ipcRenderer.invoke('machines:authorize', key),
