@@ -195,6 +195,16 @@ body.resizing { cursor:ns-resize; user-select:none; }
 .tab .side { font-size:11px; color:var(--acc); margin-right:-2px; flex:none; }
 .term-box.local-clicks .xterm.enable-mouse-events { cursor:text; } /* clicks stay local: the pointer says the text is selectable */
 .term-bar { display:flex; gap:8px; align-items:center; padding:4px 6px; color:var(--dim); font-size:11px; }
+/* 나란히 보기 창의 머리줄 :: ① · 세션 이름 · 원격 PC. 띠는 테마의 강조색, 원격 PC 의 창은 노란색. 혼자 볼 때는 주소 줄이 이름을 보여 준다 */
+.term-bar .pane-id { display:none; }
+.split-col > .term-bar { --band:var(--acc); margin:0 -4px; padding:4px 92px 4px 10px; background:color-mix(in srgb, var(--band) 9%, transparent); box-shadow:inset 0 2px 0 color-mix(in srgb, var(--band) 75%, transparent); }
+.split-col.away > .term-bar { --band:var(--warn); }
+.split-col > .term-bar .pane-id { display:flex; gap:8px; align-items:center; min-width:0; }
+.pane-id .num { font-size:12px; flex:none; }
+.pane-id .name { color:var(--fg); font-weight:600; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.split-col.on .pane-id .name { color:var(--strong); }
+.pane-id .mach { display:inline-flex; gap:4px; align-items:center; color:var(--warn); font-weight:600; flex:none; }
+.pane-id .mach svg { width:12px; height:12px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 /* terminal look picker (theme gallery + font) */
 .look-head { display:flex; align-items:center; justify-content:space-between; padding:0 12px 8px; }
 .look-head .x { padding:0 6px; line-height:1.4; }

@@ -345,7 +345,7 @@ async function handoffToTerminal(st) {
     await until(async () => { await loadSessions(); return !S.sessions.find((v) => v.sessionId === sessionId)?.live; });
     TR.delete(sessionId); S.tab = 'terminal'; openSession(sessionId);
     await attach(cur()); // local `claude --resume`: the trust prompt appears in this terminal
-    const t = S.terms.get(sessionId); if (t) t.status.textContent += ' · 신뢰되지 않은 폴더라 백그라운드 대신 로컬 터미널로 이어갑니다 (신뢰 프롬프트에 답하면 계속)';
+    const t = S.terms.get(sessionId); if (t) t.status.textContent = '신뢰되지 않은 폴더라 백그라운드 대신 로컬 터미널로 이어갑니다 (신뢰 프롬프트에 답하면 계속)';
     return;
   }
   if (!r.ok) { alert(r.output || '넘기기 실패'); return; }

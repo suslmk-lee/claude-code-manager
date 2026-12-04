@@ -592,9 +592,12 @@ function renderDetail() {
     if (n > 2) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 · 지금: ${inCols(n) ? `긴 창 ${n}열` : n === 3 ? '긴 창 1 + 짧은 창 2' : '2×2'}`, onclick: toggleLayout }, svgIcon(inCols(n) ? ICON.cols : n === 3 ? ICON.tile : ICON.grid)), tabs.lastChild);
     if (group && !picking && n < SPLIT_MAX) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
     shown.forEach((x, i) => {
-      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
+      const col = el('div', { class: 'split-col' + (x.sessionId === S.sel ? ' on' : '') + (isAway(x) ? ' away' : ''), 'data-id': x.sessionId, onfocusin: () => { if (x.sessionId !== S.sel) activatePane(x.sessionId, false); } });
       pane.append(col);
       showTerminal(x, col, x.sessionId === S.sel && !picking);
+      const bar = S.terms.get(x.sessionId)?.bar; // the pane's head: ① · name · 원격 PC (hidden by CSS when the terminal shows alone: the address row names it)
+      if (bar) { bar.querySelector('.pane-id')?.remove(); bar.children[0].after(el('span', { class: 'pane-id' }, el('span', { class: 'num', text: '①②③④'[i] }), el('span', { class: 'name', text: x.name }),
+        isAway(x) ? el('span', { class: 'mach', 'data-tip': `원격 PC ${x.machine} 의 세션` }, svgIcon(ICON.pc), x.machine) : null)); }
       if (group && S.paneShells.has(x.sessionId)) { const f = S.focusShell === x.sessionId; col.append(shellPanel(x, col, { key: 'shellHPane', def: 170, min: 80, room: 100, focus: f })); }
       if (group) col.append(el('div', { class: 'split-tools' },
         el('button', { class: S.paneShells.has(x.sessionId) ? 'toggled' : '', 'data-tip': '이 창의 셸 열기/숨기기 (⌃`)', onclick: () => toggleShell(x.sessionId) }, svgIcon(ICON.shell)),
@@ -755,7 +758,7 @@ async function attach(s) {
   t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile, name: s.name }); // name: a remote session turned on with --bg --resume keeps it
   t.btn.disabled = false;
   t.setLabel();
-  t.status.textContent = 'claude ' + args.join(' ');
+  t.status.textContent = '';
   if (s.sessionId === S.sel) t.term.focus(); // the other side of a pair attaches without taking focus
 }
 // ---------- plain shell in the session's working folder (its own pty; nothing goes into the conversation) ----------
@@ -801,7 +804,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   detach: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/><path d="M4 4l16 16"/>', // the link, struck through
   down: '<path d="M6 9.5l6 6 6-6"/>', folder: '<path d="M3.5 8a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-5 3-9 5"/>',
-  addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>',
+  addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>', pc: '<rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>',
   tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
 };
