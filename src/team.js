@@ -30,7 +30,7 @@ function init(userDir, d) {
   if (!Array.isArray(teams)) teams = [];
 }
 // the socket the MCP servers call into, and the server script copied out of the app bundle (a path that survives updates).
-// ccm-browser (src/browserctl.js, 실험 기능 'browser') shares it: its requests carry fn 'browser'.
+// ccm-browser (src/browserctl.js, 실험 기능 'browser') shares it: its requests carry fn 'browser'; ccm-show's carry fn 'show'.
 function listen() {
   if (server) return;
   const tag = crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8); // the DEV app has its own userData, so its own socket
@@ -51,7 +51,7 @@ function listen() {
       const i = buf.indexOf('\n');
       if (i === -1) { if (buf.length > 1 << 20) c.destroy(); return; }
       got = true;
-      let r; try { const q = JSON.parse(buf.slice(0, i)); r = await (q.fn === 'browser' ? deps.browser(q.me, q.args || {}) : call(q.me, q.fn, q.args || {})); } catch (e) { r = { error: e.message }; }
+      let r; try { const q = JSON.parse(buf.slice(0, i)); r = await (q.fn === 'browser' ? deps.browser(q.me, q.args || {}) : q.fn === 'show' ? deps.show(q.me, q.args || {}) : call(q.me, q.fn, q.args || {})); } catch (e) { r = { error: e.message }; }
       if (!c.destroyed) c.end(JSON.stringify(r) + '\n');
     });
   });

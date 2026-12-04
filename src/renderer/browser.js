@@ -53,7 +53,7 @@ function brNewTab(b, url, bg) {
   v.addEventListener('focus', () => { if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
   v.addEventListener('did-navigate', (e) => {
     t.url = e.url; t.ready = false; clearError();
-    if (t === b.cur && /^(https?|file):/i.test(e.url)) try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ }
+    if (t === b.cur && !t.shown && /^(https?|file):/i.test(e.url)) try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ }
     bar(); strip(); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); // new document: ask the picker if it is there
   });
   v.addEventListener('did-navigate-in-page', (e) => { t.url = e.url; bar(); });
@@ -244,6 +244,27 @@ async function ccmBrowserTab(sid, op, n, m, dir) {
   }
   const side = (t) => (!inSplit(t) ? '' : ` (나란히 · ${t === b.split.a ? (b.split.dir === 'row' ? '왼쪽' : '위') : (b.split.dir === 'row' ? '오른쪽' : '아래')})`);
   return { wcId, n: b.tabs.length, text: b.tabs.map((t, i) => `${t === b.cur ? '*' : ' '} ${i + 1}  ${t.title || hostOf(t.url) || '새 탭'} — ${t.url}${side(t)}`).join('\n') + '\n(* 지금 탭 · 번호 없는 명령은 이 탭에서)' };
+}
+// ccm-show (browserctl.js · main.js): a file the session made opens in a new tab of its pane, in front. It is not the pane's
+// remembered address (a remote PC's file is temporary); off screen, a notification leads to it
+async function ccmBrowserShow(sid, url) {
+  const find = () => S.sessions.find((x) => x.sessionId === sid);
+  let s = find();
+  if (!s) { await loadSessions(); s = find(); }
+  if (!s) return { error: 'CCM 세션 목록에 이 세션이 없습니다.' };
+  const b = brState(s);
+  if (b.tabs.length >= MAX_TABS) { // the oldest shown file makes room; the user's own pages stay
+    const old = b.tabs.find((t) => t.shown && t !== b.cur);
+    if (!old) return { error: `브라우저 칸의 탭이 가득합니다 (${MAX_TABS}개). 사용자에게 탭을 닫아 달라고 하세요.` };
+    brCloseTab(old);
+  }
+  const t = brNewTab(b, url), name = decodeURIComponent(url.split('/').pop());
+  t.shown = true;
+  const opening = !b.open;
+  b.open = true;
+  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
+  else try { new Notification(`${s.name}: ${name}`, { body: '브라우저 칸에 띄웠습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* the tab is there */ }
+  return { text: `CCM 브라우저 칸에 띄웠습니다: ${name}` };
 }
 // a link that opens a window (target=_blank, window.open) opens a tab after its page's; false: main opens it in that page (full)
 function ccmBrowserPopup(wcId, url, bg) {

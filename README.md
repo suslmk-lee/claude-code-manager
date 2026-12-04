@@ -199,9 +199,17 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Off screen there is no cursor and no wait. All of it fades 15 s after the last command.
   A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
   driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
+- **ccm-show** — a session shows a file it made (a mockup PNG, an HTML page) in the 브라우저 pane of the CCM the user is
+  looking at, which may be on another PC where `open` shows nothing: `ccm-show <file> [files it uses…]` opens the first file in
+  a new tab of that session's pane (a notification when the session is off screen; not the pane's remembered address).
+  `src/ccmshow.js` asks every socket in `~/.ccm-host/show/`: `pc-<pid>.sock` from the host.js of each CCM connected over ssh
+  (it sends the files up as `{ev:'show'}`; that CCM writes them under `<userData>/shown`, emptied at each start, keeping the
+  paths relative to the first file so an HTML's images work), and `app-ccm-show.sock`, a link to this PC's team socket while
+  브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
+  call; not on Windows.
 - **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
-  BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/host.js` to
+  BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/ccmshow.js` + `src/host.js` to
   `~/.ccm-host/` there when they change (needs Node and Claude Code on that PC). `host.js` answers JSON lines on stdio with an
   allowlist of data.js calls (list, transcript, stats, pin, rename, delete, stop/rm/respawn, new, resume) and pushes
   `changed` / `append` events. Its sessions come back with profile `@name` (`@name/<profile>`) and data.js routes every call

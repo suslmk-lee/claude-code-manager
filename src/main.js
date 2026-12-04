@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const pty = require('node-pty');
 const data = require('./data');
 const chat = require('./chat');
@@ -352,6 +353,7 @@ team.init(app.getPath('userData'), {
   stop: (short, profile) => data.agentAction('stop', short, profile),
   changed: () => send('team:changed', team.list()),
   browser: (me, args) => browserctl.run(me, args),
+  show: (me, args) => browserctl.show(me, args),
 });
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');
@@ -410,8 +412,27 @@ machines.init(app.getPath('userData'), {
   event: (_name, ev) => {
     if (ev.ev === 'changed') send('sessions:changed');
     else if (ev.ev === 'append' && tail?.away && tail.sessionId === ev.sessionId) send('transcript:append', { sessionId: ev.sessionId, turns: ev.turns });
+    else if (ev.ev === 'show') showFromPc(ev);
   },
 });
+// ccm-show from a session on a remote PC (src/ccmshow.js → its host.js): the files are written under userData/shown (emptied at
+// each start: they are only to look at) and the first opens in the session's browser pane
+const SHOWN = path.join(app.getPath('userData'), 'shown');
+fs.rmSync(SHOWN, { recursive: true, force: true });
+function showFromPc({ sessionId, files }) {
+  try {
+    const dir = path.join(SHOWN, String(Date.now()));
+    const paths = files.map(({ name, data: b64 }) => {
+      const rel = path.normalize(String(name));
+      if (!rel || rel === '.' || path.isAbsolute(rel) || rel.split(path.sep)[0] === '..') return null; // the other PC names files inside this folder only
+      const f = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, Buffer.from(String(b64), 'base64'));
+      return f;
+    });
+    if (paths[0] && win && !win.isDestroyed()) win.webContents.executeJavaScript(`ccmBrowserShow(${JSON.stringify(String(sessionId))}, ${JSON.stringify(pathToFileURL(paths[0]).href)})`).catch(() => {});
+  } catch { /* a bad message from the other PC: nothing to show */ }
+}
 function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }
 remotePc(lab.enabled('remote'));
 app.on('will-quit', () => machines.stop());

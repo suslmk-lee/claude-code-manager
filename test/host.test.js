@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everything else', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'host-'));
   try {
-    const p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'host.js')], { env: { ...process.env, CLAUDE_CONFIG_DIR: path.join(dir, '.claude') } });
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'host.js')], { env: { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: path.join(dir, '.claude') } });
     const got = new Map();
     let buf = '';
     p.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\n')) !== -1; buf = buf.slice(i + 1)) { const m = JSON.parse(buf.slice(0, i)); got.set(m.id, m); } });
@@ -28,6 +28,31 @@ test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everythin
     assert.deepEqual(got.get(5), { id: 5, ok: true, result: false });
     const code = await new Promise((r) => { p.on('exit', r); p.stdin.end(); }); // the ssh side closed: host ends
     assert.equal(code, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ccm-show on a remote PC: the host of the CCM connected over ssh listens in ~/.ccm-host/show, writes the skill into each
+// profile, and sends a session's files up the line as {ev:'show'} (an HTML's sibling files keep their relative paths)
+test('원격 PC host: ccm-show sends the files up as an event', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'host-')), env = { ...process.env, HOME: dir, CLAUDE_CONFIG_DIR: path.join(dir, '.claude') };
+  const work = path.join(dir, 'work');
+  fs.mkdirSync(path.join(work, 'img'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'a.html'), '<img src="img/b.png">'); fs.writeFileSync(path.join(work, 'img', 'b.png'), 'png');
+  try {
+    const p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'host.js')], { env });
+    const evs = [];
+    let buf = '';
+    p.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\n')) !== -1; buf = buf.slice(i + 1)) evs.push(JSON.parse(buf.slice(0, i))); });
+    const sock = path.join(dir, '.ccm-host', 'show', `pc-${p.pid}.sock`), bin = path.join(dir, '.claude', 'skills', 'ccm-show', 'ccm-show');
+    for (const t0 = Date.now(); !(fs.existsSync(sock) && fs.existsSync(bin)) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(fs.readFileSync(bin, 'utf8').includes(path.join(__dirname, '..', 'src', 'ccmshow.js')));
+    const r = await new Promise((res) => { const c = spawn(bin, ['a.html', 'img/b.png'], { cwd: work, env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => res({ code, out })); });
+    assert.equal(r.code, 0); assert.match(r.out, /다른 PC 의 CCM 으로 보냈습니다.*a\.html/);
+    const ev = evs.find((e) => e.ev === 'show');
+    assert.equal(ev.sessionId, 'sess-9');
+    assert.deepEqual(ev.files.map((f) => [f.name, Buffer.from(f.data, 'base64').toString()]), [['a.html', '<img src="img/b.png">'], [path.join('img', 'b.png'), 'png']]);
+    await new Promise((r) => { p.on('exit', r); p.stdin.end(); });
+    assert.ok(!fs.existsSync(sock)); // gone with the connection
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

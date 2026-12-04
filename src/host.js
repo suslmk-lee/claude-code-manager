@@ -1,13 +1,15 @@
 'use strict';
 // 원격 PC 쪽 (12/4) :: 등록한 PC 의 CCM (src/machines.js) 이 ssh 로 ~/.ccm-host/ 에 data.js 와 함께 올려 `node host.js` 로 띄운다.
-// 표준 입출력 한 줄 JSON :: 요청 {id, fn, args} → 답 {id, ok, result | error}. 알림 {ev:'changed'} · {ev:'append', sessionId, turns}
+// 표준 입출력 한 줄 JSON :: 요청 {id, fn, args} → 답 {id, ok, result | error}. 알림 {ev:'changed'} · {ev:'append', sessionId, turns} · {ev:'show', sessionId, files}
 // ssh 가 끊기면 stdin 이 닫혀 같이 끝난다. 세션은 이 PC 의 Claude Code 데몬에서 돌아 그대로 남는다
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const readline = require('readline');
+const net = require('net');
 const { execFile } = require('child_process');
 const data = require('./data');
+const ccmshow = require('./ccmshow');
 
 // macOS :: ssh 로 들어온 프로세스는 키체인을 못 읽어 거기서 띄운 데몬은 Claude 로그인 · gh 가 안 된다.
 // 그래서 데몬은 로그인 세션(gui/<uid>)의 LaunchAgent 로 띄우고, ssh 에서는 kickstart 로 깨우기만 한다
@@ -118,6 +120,41 @@ function watchChanges() {
   }
 }
 
+// ccm-show (src/ccmshow.js): 이 PC 의 세션이 만든 파일을 지금 이 PC 에 붙어 있는 CCM 으로 올려 보낸다 → {ev:'show', sessionId, files:[{name, data}]}
+// 그 CCM 이 브라우저 칸에 띄운다. 붙어 있는 CCM 마다 이 host 가 하나씩 돌아 각자 ~/.ccm-host/show/pc-<pid>.sock 을 연다
+function showFiles(q) {
+  const files = Array.isArray(q?.args?.files) ? q.args.files.map(String) : [];
+  if (q?.fn !== 'show' || !files.length || !files.every((f) => path.isAbsolute(f))) throw new Error('잘못된 요청');
+  if (files.reduce((n, f) => n + fs.statSync(f).size, 0) > ccmshow.MAX) throw new Error(`파일이 너무 큽니다 (${ccmshow.MAX >> 20}MB 까지)`);
+  const base = path.dirname(files[0]), rel = (f) => { const r = path.relative(base, f); return r.startsWith('..') ? path.basename(f) : r; }; // the HTML's images keep their relative paths
+  emit({ ev: 'show', sessionId: String(q.me), files: files.map((f) => ({ name: rel(f), data: fs.readFileSync(f).toString('base64') })) });
+  // shortcut: the other CCM does not answer back, so a pane it could not open (no such session there) still reads as sent; add a reply event if that bites
+  return `다른 PC 의 CCM 으로 보냈습니다 — 그 화면에서 이 세션의 브라우저 칸에 열립니다: ${path.basename(files[0])}`;
+}
+function showServer() {
+  if (process.platform === 'win32') return; // shortcut: unix sockets only, so a Windows PC has no ccm-show; use a named pipe if one is ever registered
+  const sock = path.join(ccmshow.SOCKS, `pc-${process.pid}.sock`);
+  try {
+    fs.mkdirSync(ccmshow.SOCKS, { recursive: true, mode: 0o700 });
+    net.createServer((c) => {
+      let buf = '';
+      c.setEncoding('utf8');
+      c.on('error', () => {});
+      c.on('data', (d) => {
+        buf += d;
+        const i = buf.indexOf('\n');
+        if (i === -1) { if (buf.length > 1 << 20) c.destroy(); return; }
+        c.removeAllListeners('data');
+        let r; try { r = { text: showFiles(JSON.parse(buf.slice(0, i))) }; } catch (e) { r = { error: e.message }; }
+        c.end(JSON.stringify(r) + '\n');
+      });
+    }).on('error', () => {}).listen(sock);
+    process.on('exit', () => { try { fs.unlinkSync(sock); } catch { /* gone */ } });
+  } catch { return; } // no ccm-show from this PC; the rest works
+  const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+  for (const p of data.profiles()) try { ccmshow.install(path.join(p.dir, 'skills', 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
+}
+
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'newSession', 'resumeInBackground', 'cliVersion']);
 const HOST_FNS = { info, setupDaemon, watch, unwatch };
@@ -137,6 +174,7 @@ function serve() {
     try { emit({ id: req.id, ok: true, result: await handle(req.fn, req.args) }); } catch (e) { emit({ id: req.id, ok: false, error: String(e?.message || e) }); }
   }).on('close', () => process.exit(0));
   watchChanges();
+  showServer();
 }
 
 if (require.main === module) serve();

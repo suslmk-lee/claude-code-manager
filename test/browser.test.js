@@ -2,7 +2,9 @@
 const test = require('node:test'), assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawnSync, spawn } = require('child_process');
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmb-home-')); // ccm-show's sockets live in ~/.ccm-host/show: not the real one (this file runs in its own process)
 const browserctl = require('../src/browserctl');
+const ccmshow = require('../src/ccmshow');
 
 const CLI = path.join(__dirname, '../src/ccmbrowser.js');
 // a stand-in for the app's socket: records each request and answers with reply(request)
@@ -51,8 +53,43 @@ test('browserctl: the skill goes into every profile while on, and away when off'
     if (process.platform !== 'win32') assert.ok(fs.statSync(bin).mode & 0o100);
   }
   assert.equal(fs.readFileSync(path.join(user, 'ccm-browser.js'), 'utf8'), fs.readFileSync(CLI, 'utf8'));
+  if (process.platform !== 'win32') { // ccm-show: its skill, and a link from its socket list to this app's socket
+    for (const p of profiles) {
+      const d = path.join(p.dir, 'skills', 'ccm-show');
+      assert.match(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'), /^---\nname: ccm-show\n/);
+      assert.ok(fs.readFileSync(path.join(d, 'ccm-show'), 'utf8').includes(path.join(user, 'ccm-show.js')));
+    }
+    assert.equal(fs.readlinkSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')), '/tmp/it is.sock');
+  }
   browserctl.uninstall();
-  for (const p of profiles) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', 'ccm-browser')));
+  for (const p of profiles) for (const n of ['ccm-browser', 'ccm-show']) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', n)));
+  assert.ok(!fs.existsSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')));
+});
+
+test('ccm-show: asks every CCM listening in ~/.ccm-host/show, drops dead sockets, opens the first file here', { skip: process.platform === 'win32' }, async () => {
+  const SHOW = path.join(__dirname, '../src/ccmshow.js'), file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccms-')), 'a b.png');
+  const runShow = (args, env = {}) => spawnSync(process.execPath, [SHOW, ...args], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1', ...env }, encoding: 'utf8' });
+  fs.writeFileSync(file, 'png');
+  fs.mkdirSync(ccmshow.SOCKS, { recursive: true });
+  let r = runShow([file]);
+  assert.equal(r.status, 1); assert.match(r.stderr, /CCM 에 닿지 않습니다/);
+  assert.match(runShow(['nope.png']).stderr, /파일이 없습니다/);
+  const app = await fakeApp(() => ({ text: '띄웠습니다' }));
+  try {
+    fs.symlinkSync(app.sock, path.join(ccmshow.SOCKS, 'app-x.sock'));
+    fs.symlinkSync(path.join(os.tmpdir(), 'gone.sock'), path.join(ccmshow.SOCKS, 'app-gone.sock')); // a CCM that quit
+    r = await new Promise((res) => { const p = spawn(process.execPath, [SHOW, file], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1' } }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (code) => res({ code, out })); });
+    assert.equal(r.code, 0); assert.equal(r.out, '띄웠습니다\n');
+    assert.deepEqual(app.got[0], { me: 'sess-1', fn: 'show', args: { files: [file] } });
+    assert.ok(!fs.existsSync(path.join(ccmshow.SOCKS, 'app-gone.sock')) && fs.existsSync(path.join(ccmshow.SOCKS, 'app-x.sock')));
+  } finally { app.close(); fs.rmSync(path.join(ccmshow.SOCKS, 'app-x.sock'), { force: true }); }
+  const calls = [];
+  browserctl.init({ enabled: () => true, win: async (...a) => { calls.push(a); return { text: 'ok' }; } });
+  assert.deepEqual(await browserctl.show('s', { files: [file] }), { text: 'ok' });
+  assert.deepEqual(calls[0], ['ccmBrowserShow', 's', require('url').pathToFileURL(file).href]);
+  assert.match((await browserctl.show('s', { files: ['rel.png'] })).error, /잘못된 요청/);
+  browserctl.init({ enabled: () => false });
+  assert.match((await browserctl.show('s', { files: [file] })).error, /꺼져 있습니다/);
 });
 
 test('browserctl: refuses while the feature is off and names unknown commands', async () => {

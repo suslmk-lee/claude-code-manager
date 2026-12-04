@@ -1,0 +1,74 @@
+'use strict';
+// ccm-show: a Claude session shows a file it made (a mockup PNG · an HTML page …) in the browser pane of the CCM the user is
+// looking at — which may run on another PC, where `open` would show nothing. Everything that can show it listens in
+// ~/.ccm-host/show/: the host of each CCM connected over ssh (src/host.js, pc-*.sock: it sends the file up that line) and the
+// CCM on this PC (src/browserctl.js, app-*.sock: a link to its team socket). The command asks them all; the session is known
+// by CLAUDE_CODE_SESSION_ID. Run as `<node> ccmshow.js <file> [file…]` by the wrapper next to the skill.
+const net = require('net');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+const SOCKS = path.join(os.homedir(), '.ccm-host', 'show');
+const MAX = 20 << 20; // a remote PC sends the files up its ssh line, as base64 in one JSON line
+
+const SKILL = (name, bin) => `---
+name: ${name}
+description: 만든 파일(시안 PNG · HTML · SVG · PDF …)을 사용자가 보고 있는 CCM(Claude Code Manager) 의 브라우저 칸에 띄운다. 사용자는 다른 PC 의 CCM 에서 이 세션을 보고 있을 수 있어 \`open\` 으로 연 창은 보지 못한다 — 사용자에게 보여줄 파일은 open 대신 이것으로 보여 준다.
+---
+
+# ccm-show
+
+실행: \`"${bin}" <파일> [같이 보낼 파일…]\`
+
+- 첫 파일이 CCM 에서 이 세션의 브라우저 칸에 새 탭으로 열립니다. 사용자가 다른 PC 의 CCM 으로 보고 있으면 그 PC 로 복사해서 엽니다 (임시 파일 · 그 CCM 을 다시 켜면 지워짐).
+- 브라우저로 볼 수 있는 파일만: PNG · JPG · GIF · WebP · SVG · HTML · PDF · 글.
+- HTML 이 이미지 · CSS 를 따로 쓰면 그 파일들을 뒤에 같이 적습니다 (첫 파일의 폴더 기준 상대 경로가 그대로 이어짐). 한 파일로 만들 수 있으면 한 파일이 낫습니다.
+- 시안이 여러 개면 파일마다 한 번씩 부릅니다 (탭이 하나씩 생김).
+- 보낸 뒤에는 무엇을 띄웠는지 사용자에게 짧게 말합니다. 실패하면 파일 경로를 알려 줍니다.
+`;
+// the skill's folder: SKILL.md and the wrapper (sh) whose command line `run` runs this file
+function install(dir, name, run) {
+  fs.mkdirSync(dir, { recursive: true });
+  const bin = path.join(dir, 'ccm-show');
+  fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`);
+  fs.chmodSync(bin, 0o755);
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), SKILL(name, bin));
+}
+
+// one listener: { text } · { error } · null when nothing is there (a CCM gone without cleaning up: its socket is removed)
+const ask = (sock, q) => new Promise((resolve) => {
+  const c = net.connect(sock);
+  let buf = '';
+  c.setEncoding('utf8');
+  c.setTimeout(30000, () => { c.destroy(); resolve({ error: 'CCM 이 30초 안에 답하지 않았습니다.' }); });
+  c.on('connect', () => c.write(JSON.stringify(q) + '\n'));
+  c.on('data', (d) => { buf += d; });
+  c.on('end', () => { try { resolve(JSON.parse(buf)); } catch { resolve({ error: 'CCM 의 답을 읽지 못했습니다.' }); } });
+  c.on('error', (e) => { if (e.code === 'ECONNREFUSED' || e.code === 'ENOENT') try { fs.unlinkSync(sock); } catch { /* not ours to remove */ } resolve(null); });
+});
+
+async function main() {
+  const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
+  const args = process.argv.slice(2);
+  if (!args.length || /^(-h|--help|help)$/.test(args[0])) done('ccm-show <파일> [같이 보낼 파일…]  —  파일을 사용자가 보고 있는 CCM 의 브라우저 칸에 띄웁니다', 0);
+  const me = process.env.CLAUDE_CODE_SESSION_ID;
+  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code 세션에서만 쓸 수 있습니다.', 1);
+  const files = args.map((f) => path.resolve(f));
+  let size = 0;
+  for (const f of files) {
+    const st = fs.statSync(f, { throwIfNoEntry: false });
+    if (!st?.isFile()) done(`파일이 없습니다: ${f}`, 1);
+    size += st.size;
+  }
+  if (size > MAX) done(`파일이 너무 큽니다 (${Math.round(size / 1048576)}MB · ${MAX >> 20}MB 까지). 줄이거나 PNG 로 만들어 보내세요.`, 1);
+  let socks = [];
+  try { socks = fs.readdirSync(SOCKS).filter((n) => n.endsWith('.sock')).map((n) => path.join(SOCKS, n)); } catch { /* none yet */ }
+  const rs = (await Promise.all(socks.map((s) => ask(s, { me, fn: 'show', args: { files } })))).filter(Boolean);
+  const ok = rs.filter((r) => !r.error);
+  if (ok.length) done(ok.map((r) => r.text).join('\n'), 0);
+  done(rs[0]?.error || 'CCM 에 닿지 않습니다. 이 세션을 보는 CCM 이 켜져 있지 않습니다 (다른 PC 의 CCM 이면 이 PC 에 연결되어 있어야 하고, 이 PC 의 CCM 이면 설정 › 실험 기능에서 「브라우저 조작」이 켜져 있어야 합니다).', 1);
+}
+
+if (require.main === module) main();
+module.exports = { SOCKS, MAX, install };
