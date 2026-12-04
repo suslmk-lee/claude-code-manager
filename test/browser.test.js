@@ -28,6 +28,8 @@ test('ccm-browser: one request per call, answer on stdout, errors on stderr with
     assert.equal(r.code, 1); assert.equal(r.err, '모르는 명령\n');
     await runCli(app.sock, ['js'], 'return document.title'); // js with no code reads stdin (a heredoc)
     assert.deepEqual(app.got[2].args, { cmd: 'js', argv: ['return document.title'] });
+    await runCli(app.sock, ['tab', '2', 'js'], 'return 1'); // so does js on another tab
+    assert.deepEqual(app.got[3].args, { cmd: 'tab', argv: ['2', 'js', 'return 1'] });
   } finally { app.close(); }
   const off = spawnSync(process.execPath, [CLI, path.join(os.tmpdir(), 'no-such.sock'), 'info'], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'x' }, encoding: 'utf8' });
   assert.equal(off.status, 1); assert.match(off.stderr, /CCM 에 닿지 않습니다/);
@@ -59,4 +61,14 @@ test('browserctl: refuses while the feature is off and names unknown commands', 
   browserctl.init({ enabled: () => true, win: async () => ({ error: '멈췄습니다' }) });
   assert.match((await browserctl.run('s', { cmd: 'rm' })).error, /모르는 명령: rm/);
   assert.equal((await browserctl.run('s', { cmd: 'info' })).error, '멈췄습니다');
+});
+
+test('browserctl: `tab <n> <command>` runs the command on tab n; `tab <n>` alone switches to it', async () => {
+  const calls = [];
+  browserctl.init({ enabled: () => true, win: async (...a) => { calls.push(a); return { error: '멈췄습니다' }; } });
+  await browserctl.run('s', { cmd: 'tab', argv: ['2', 'click', '7'] });
+  assert.deepEqual(calls[0], ['ccmBrowserEnsure', 's', 'tab 2 click 7', '누를 곳 찾는 중', 2]);
+  await browserctl.run('s', { cmd: 'tab', argv: ['3'] });
+  assert.deepEqual(calls[1], ['ccmBrowserEnsure', 's', 'tab 3', '탭', 0]);
+  assert.match((await browserctl.run('s', { cmd: 'tab', argv: ['2', 'rm'] })).error, /모르는 명령: rm/);
 });

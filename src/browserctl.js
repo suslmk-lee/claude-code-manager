@@ -10,6 +10,7 @@ const { webContents } = require('electron');
 
 let deps = null;
 function init(d) { deps = d; }
+const MAX_TABS = 8; // browser.js MAX_TABS
 const NAME = () => (deps.dev ? 'ccm-browser-dev' : 'ccm-browser'); // the DEV app must not take over the installed app's skill
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}\n… (${s.length - n}자 생략 · 필요한 부분은 js 로 골라 읽기)` : s);
@@ -117,9 +118,12 @@ async function settle(wc) {
   return `지금: ${wc.getTitle()} — ${wc.getURL()}`;
 }
 // what the cursor's bubble says while a command runs (click and type name the element once it is found)
-const LABEL = { open: '여는 중', snapshot: '페이지 읽는 중', text: '글 읽는 중', scroll: '스크롤', shot: '화면 찍는 중', console: '콘솔 보는 중', js: '스크립트 실행 중', back: '뒤로', forward: '앞으로', reload: '새로고침', wait: '기다리는 중', info: '확인 중', key: '키', click: '누를 곳 찾는 중', type: '입력할 곳 찾는 중' };
+const LABEL = { tabs: '탭 보는 중', tab: '탭', split: '나란히 놓는 중', open: '여는 중', snapshot: '페이지 읽는 중', text: '글 읽는 중', scroll: '스크롤', shot: '화면 찍는 중', console: '콘솔 보는 중', js: '스크립트 실행 중', back: '뒤로', forward: '앞으로', reload: '새로고침', wait: '기다리는 중', info: '확인 중', key: '키', click: '누를 곳 찾는 중', type: '입력할 곳 찾는 중' };
 const labelOf = (cmd, argv) => (cmd === 'open' ? `여는 중 · ${argv.join(' ').replace(/^[a-z]+:\/\//i, '').slice(0, 40)}` : cmd === 'key' ? `키 · ${argv[0] || ''}` : cmd === 'scroll' ? (/^up$/i.test(argv[0] || '') ? '스크롤 ↑' : '스크롤 ↓') : LABEL[cmd]);
 const refOf = (argv) => { const n = Number(argv[0]); if (!Number.isInteger(n) || n < 1) throw new Error('번호가 필요합니다. 먼저 snapshot 으로 번호를 보세요.'); return n; };
+// tabs live in the window (browser.js ccmBrowserTab): it answers with the tab list, and a new tab's page
+async function tabOp(me, ...a) { const r = await deps.win('ccmBrowserTab', me, ...a); if (!r || r.error) throw new Error(r?.error || 'CCM 창이 답하지 않습니다.'); return r; }
+const tabNo = (a) => { const n = Number(a); if (!Number.isInteger(n) || n < 1) throw new Error('탭 번호가 필요합니다. tabs 로 목록을 보세요.'); return n; };
 const gone = (n) => new Error(`[${n}] 을 찾지 못했습니다. 페이지가 바뀌었을 수 있으니 snapshot 을 다시 하세요.`);
 
 const CMDS = {
@@ -179,20 +183,40 @@ const CMDS = {
     throw new Error(`20초 안에 "${a}" 가 보이지 않았습니다.`);
   },
   async info(wc) { return `${wc.getTitle()} — ${wc.getURL()}${wc.isLoading() ? ' (로딩 중)' : ''}`; },
+  async tabs(_wc, _argv, _r, me) { return (await tabOp(me, 'list')).text; },
+  async tab(_wc, argv, _r, me) {
+    if (/^new$/i.test(argv[0] || '')) {
+      const r = await tabOp(me, 'new'), wc = webContents.fromId(r.wcId);
+      return argv.length > 1 && wc ? `${await CMDS.open(wc, argv.slice(1))}\n\n${(await tabOp(me, 'list')).text}` : r.text;
+    }
+    if (/^close$/i.test(argv[0] || '')) return (await tabOp(me, 'close', tabNo(argv[1]))).text;
+    return (await tabOp(me, 'focus', tabNo(argv[0]))).text;
+  },
+  async split(_wc, argv, _r, me) {
+    if (/^off$/i.test(argv[0] || '')) return (await tabOp(me, 'split', 0)).text;
+    return (await tabOp(me, 'split', tabNo(argv[0]), tabNo(argv[1]), /^row$/i.test(argv[2] || '') ? 'row' : 'col')).text;
+  },
 };
 
-// one ccm-browser call: { cmd, argv } from session `me` → { text } or { error }
+// one ccm-browser call: { cmd, argv } from session `me` → { text } or { error }. `tab <n> <command…>` runs the command on tab n
 async function run(me, args) {
-  const cmd = String(args.cmd || ''), argv = (Array.isArray(args.argv) ? args.argv : []).map(String);
+  let cmd = String(args.cmd || ''), argv = (Array.isArray(args.argv) ? args.argv : []).map(String), n = 0;
+  const what = `${cmd} ${argv.join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (cmd === 'tab' && /^\d+$/.test(argv[0] || '') && argv.length > 1) [n, cmd, ...argv] = [Number(argv[0]), ...argv.slice(1)];
   if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 실험 기능).' };
   if (!Object.hasOwn(CMDS, cmd)) return { error: `모르는 명령: ${cmd} · ccm-browser help 로 명령을 보세요.` };
   me = String(me);
-  const r = await deps.win('ccmBrowserEnsure', me, `${cmd} ${argv.join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80), labelOf(cmd, argv)).catch((e) => ({ error: e.message }));
+  const r = await deps.win('ccmBrowserEnsure', me, what, labelOf(cmd, argv), n).catch((e) => ({ error: e.message }));
   if (!r || r.error) return { error: r?.error || 'CCM 창이 답하지 않습니다.' };
   try {
     const wc = webContents.fromId(r.wcId);
     if (!wc || wc.isDestroyed()) return { error: '브라우저 패널을 찾지 못했습니다.' };
-    return { text: await CMDS[cmd](wc, argv, r, me) };
+    let text = await CMDS[cmd](wc, argv, r, me);
+    if (cmd === 'click' || cmd === 'key') { // a link that opens a window opened a tab: say so, or the next command goes somewhere unexpected
+      const l = await deps.win('ccmBrowserTab', me, 'list').catch(() => null);
+      if (l?.n > r.tabs) text += `\n\n새 탭이 열렸습니다:\n${l.text}`;
+    }
+    return { text };
   } catch (e) { return { error: String(e.message).replace(/^Error invoking remote method[^:]*: /, '') }; } finally { deps.win('ccmBrowserDone', me).catch(() => {}); }
 }
 
@@ -223,9 +247,17 @@ description: CCM(Claude Code Manager) 에서 도는 이 세션 바로 옆의 브
 | \`back\` · \`forward\` · \`reload\` | 뒤로 · 앞으로 · 새로고침 |
 | \`wait <초 또는 글>\` | 그 글이 보일 때까지 (최대 20초) 또는 그 초만큼 기다림 |
 | \`info\` | 지금 제목 · 주소 |
+| \`tabs\` | 탭 목록 (번호 · 제목 · 주소 · \* 지금 탭 · 나란히) |
+| \`tab <번호>\` | 그 탭으로 바꿈 (사용자 화면도 바뀜) |
+| \`tab new [주소]\` | 새 탭을 열고 그 탭으로 (탭은 ${MAX_TABS}개까지) |
+| \`tab close <번호>\` | 그 탭을 닫음 |
+| \`tab <번호> <명령…>\` | 지금 탭은 그대로 두고 그 탭에서 명령 하나 (예: \`tab 2 text\`, \`tab 1 click 7\`) |
+| \`split <번호> <번호> [row]\` · \`split off\` | 두 탭을 위아래 (row: 좌우) 로 같이 띄움 · 하나로 |
 
 순서: open → snapshot → click / type → 페이지가 바뀌면 snapshot 을 다시. 번호는 snapshot 할 때마다 새로 매겨집니다.
 모양이 중요하면 shot 으로 찍어 Read 로 봅니다.
+탭 번호 없는 명령은 지금 탭(\*)에서 합니다. 새 창으로 여는 링크는 새 탭으로 열리고 그 탭이 지금 탭이 됩니다 — 결과가 이상하면 tabs 로 확인하세요.
+두 페이지를 비교할 때는 \`tab 1 text\` · \`tab 2 text\` 처럼 탭을 오가며 읽고, 사용자가 같이 봐야 하면 split 으로 띄웁니다.
 
 지킬 것:
 - 결제 · 구매 · 메일이나 메시지 보내기 · 삭제 · 게시처럼 되돌릴 수 없는 일은 사용자가 이 대화에서 분명히 시킨 경우에만 합니다.

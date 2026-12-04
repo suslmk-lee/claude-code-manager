@@ -1,20 +1,24 @@
 'use strict';
 /* global $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
-// Right-hand browser pane per session: a persistent <webview> (never re-attached, only shown/hidden),
-// an element picker, and picked-element chips that ride along with the next chat message or get pasted into the terminal.
+// Right-hand browser pane per session: tabs, each a persistent <webview> in its own box (never re-attached, only shown or
+// hidden), two of them at once (나란히), an element picker, and picked-element chips that ride along with the next chat
+// message or get pasted into the terminal.
 
-const BR = new Map(); // sessionId → { open, url, view, picks: [], picking }
+const BR = new Map(); // sessionId → { open, s, tabs: [t], cur: t (the toolbar's tab), prev, split: { a, b, dir, f } | null, picks: [], … }
+const MAX_TABS = 8;
 const pane = $('#browser-pane');
 const urlKey = (s) => 'browserUrl:' + (s.projectDir || s.cwd || s.sessionId);
-// the toolbar, status and error box are shared: a page not on screen (e.g. one Claude drives) must not draw over the one that is
-const shown = (b) => !!b.view && !b.view.classList.contains('hidden') && !pane.classList.contains('hidden');
+// the toolbar, status and cursor are shared: a page not on screen (e.g. one Claude drives) must not draw over the one that is
+const vis = (t) => !!t?.w && !t.w.classList.contains('hidden') && !pane.classList.contains('hidden');
+const shown = (b) => vis(b.cur);
+const inSplit = (t) => !!t.b.split && (t === t.b.split.a || t === t.b.split.b);
 
 function brState(s) {
   let b = BR.get(s.sessionId);
   if (!b) {
     let url = 'http://localhost:3000';
     try { url = localStorage.getItem(urlKey(s)) || url; } catch { /* default */ }
-    b = { open: false, url, view: null, picks: [], picking: false, s, console: [] };
+    b = { open: false, url, tabs: [], cur: null, prev: null, split: null, picks: [], s };
     BR.set(s.sessionId, b);
   }
   return b;
@@ -26,34 +30,78 @@ function slide(fn) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
   document.startViewTransition(fn);
 }
+const ensureTab = (b) => b.cur || brNewTab(b, b.url);
+const ready = (t) => (t.domReady ? null : new Promise((r) => { t.view.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); }));
+// redraw the pane if this session's is the one on screen
+function refresh(b) { if (cur()?.sessionId === b.s.sessionId && S.view === 'sessions') syncBrowserPane(b.s); }
 
-function ensureView(b) {
-  if (b.view) return b.view;
-  const v = el('webview', { src: b.url, preload: api.webviewPreload, partition: 'persist:browser', class: 'wv' });
+function brNewTab(b, url, bg) {
+  const t = { b, url, title: '', console: [] };
+  const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
+  t.w = el('div', { class: 'tabv hidden' }, v);
+  const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
+  const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
   v.addEventListener('ipc-message', (e) => {
-    if (e.channel === 'picked') { const p = { kind: 'element', ...e.args[0] }; b.picks.push(p); renderChips(b); shotElement(b, p); if (typeof onElementPicked === 'function') onElementPicked(b.s); } // 'picking' reports whether the picker stayed on (shift-click)
-    else if (e.channel === 'picking') { b.picking = !!e.args[0]; renderToolbar(b); }
-    else if (e.channel === 'ready') { b.ready = true; renderToolbar(b); }
-    else if (e.channel === 'pick-cancel') { b.picking = false; renderToolbar(b); }
+    if (e.channel === 'picked') { const p = { kind: 'element', ...e.args[0] }; b.picks.push(p); renderChips(b); shotElement(t, p); if (typeof onElementPicked === 'function') onElementPicked(b.s); } // 'picking' reports whether the picker stayed on (shift-click)
+    else if (e.channel === 'picking') { t.picking = !!e.args[0]; bar(); }
+    else if (e.channel === 'ready') { t.ready = true; bar(); }
+    else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
   });
-  v.addEventListener('did-navigate', (e) => { b.url = e.url; try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ } b.ready = false; b.error = null; if (shown(b)) $('#br-views .br-error')?.remove(); renderToolbar(b); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); }); // new document: ask the picker if it is there
-  v.addEventListener('did-navigate-in-page', (e) => { b.url = e.url; renderToolbar(b); });
-  v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame !== false && e.errorCode !== -3) showLoadError(b, e.errorCode, e.errorDescription, e.validatedURL); });
-  v.addEventListener('did-start-loading', () => { b.error = null; if (!shown(b)) return; $('#br-views .br-error')?.remove(); $('#br-status').textContent = '로딩…'; });
-  v.addEventListener('did-stop-loading', () => { if (shown(b) && !b.error) $('#br-status').textContent = ''; });
-  v.addEventListener('dom-ready', () => { b.domReady = true; if (b.pendingUrl) { const u = b.pendingUrl; b.pendingUrl = null; v.loadURL(u); } });
+  v.addEventListener('focus', () => { if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
+  v.addEventListener('did-navigate', (e) => {
+    t.url = e.url; t.ready = false; clearError();
+    if (t === b.cur && /^(https?|file):/i.test(e.url)) try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ }
+    bar(); strip(); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); // new document: ask the picker if it is there
+  });
+  v.addEventListener('did-navigate-in-page', (e) => { t.url = e.url; bar(); });
+  v.addEventListener('page-title-updated', (e) => { t.title = e.title; strip(); });
+  v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame !== false && e.errorCode !== -3) showLoadError(t, e.errorCode, e.errorDescription, e.validatedURL); });
+  v.addEventListener('did-start-loading', () => { clearError(); if (t === b.cur && shown(b)) $('#br-status').textContent = '로딩…'; });
+  v.addEventListener('did-stop-loading', () => { if (t === b.cur && shown(b) && !t.error) $('#br-status').textContent = ''; });
+  v.addEventListener('dom-ready', () => { t.domReady = true; if (t.pendingUrl) { const u = t.pendingUrl; t.pendingUrl = null; v.loadURL(u); } });
   v.addEventListener('console-message', (e) => { // Electron levels: 0 verbose, 1 info, 2 warning, 3 error
     if (e.level < 2 || /^%cElectron Security Warning/.test(e.message)) return;
-    b.console.push({ level: e.level === 3 ? 'error' : 'warn', message: String(e.message).slice(0, 500), source: e.sourceId ? `${e.sourceId.split(/[\\/]/).pop()}:${e.line}` : '', ts: Date.now() });
-    if (b.console.length > 50) b.console.shift();
-    renderToolbar(b);
+    t.console.push({ level: e.level === 3 ? 'error' : 'warn', message: String(e.message).slice(0, 500), source: e.sourceId ? `${e.sourceId.split(/[\\/]/).pop()}:${e.line}` : '', ts: Date.now() });
+    if (t.console.length > 50) t.console.shift();
+    bar();
   });
-  $('#br-views').append(v);
-  b.view = v;
-  return v;
+  b.tabs.push(t);
+  $('#br-views').append(t.w);
+  if (!bg || !b.cur) pick(t);
+  return t;
+}
+// t becomes the toolbar's tab; under 나란히 a tab from outside the pair takes the half that had the toolbar
+function pick(t) {
+  const b = t.b;
+  if (b.cur === t) return;
+  if (b.split && !inSplit(t)) b.split[b.cur === b.split.a ? 'a' : 'b'] = t;
+  b.prev = b.cur; b.cur = t;
+}
+function brFocusTab(t) { pick(t); refresh(t.b); }
+function brCloseTab(t) {
+  const b = t.b, i = b.tabs.indexOf(t);
+  if (i < 0 || b.tabs.length < 2) return;
+  const other = inSplit(t) ? (t === b.split.a ? b.split.b : b.split.a) : null;
+  b.tabs.splice(i, 1); t.w.remove(); // its page goes with it
+  if (other) b.split = null;
+  if (b.prev === t) b.prev = null;
+  if (b.cur === t) b.cur = other || b.tabs[Math.min(i, b.tabs.length - 1)];
+  refresh(b);
+}
+// 나란히: the toolbar's tab and the one seen before it, in tab order (one tab: a new one beside it). The lit button again: back to one
+function setSplit(b, dir) {
+  if (b.split?.dir === dir) b.split = null;
+  else if (b.split) b.split.dir = dir;
+  else {
+    const was = b.cur, other = (b.tabs.includes(b.prev) && b.prev !== was && b.prev) || b.tabs.find((t) => t !== was) || brNewTab(b, 'about:blank');
+    const [x, y] = [was, other].sort((p, q) => b.tabs.indexOf(p) - b.tabs.indexOf(q));
+    b.split = { a: x, b: y, dir, f: 0.5 };
+  }
+  refresh(b);
+  if (b.cur.url === 'about:blank') $('#br-toolbar .br-url')?.focus();
 }
 
-// Show the pane for this session (its webview visible, others hidden) or hide it.
+// Show the pane for this session (its tab, or the two of 나란히, visible; every other page hidden) or hide it.
 function syncBrowserPane(s) {
   const b = s && BR.get(s.sessionId);
   const open = !!(b && b.open && S.view === 'sessions');
@@ -61,53 +109,82 @@ function syncBrowserPane(s) {
   // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
   $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!S.group?.includes(s.sessionId));
   if (!open) return;
-  ensureView(b);
-  for (const [id, x] of BR) if (x.view) x.view.classList.toggle('hidden', id !== s.sessionId);
-  $('#br-views .br-error')?.remove(); if (b.error) showLoadError(b, b.error.code, b.error.desc, b.error.url);
-  renderToolbar(b); renderChips(b); renderAgent(b);
+  ensureTab(b);
+  const sp = b.split, views = $('#br-views');
+  for (const x of BR.values()) for (const t of x.tabs) {
+    t.w.classList.toggle('hidden', x !== b || !(t === b.cur || inSplit(t)));
+    t.w.classList.toggle('focus', t === b.cur);
+    t.w.style.order = t.w.style.flex = '';
+  }
+  if (sp) views.dataset.split = sp.dir; else delete views.dataset.split;
+  if (sp) { sp.a.w.style.order = 1; sp.b.w.style.order = 3; sp.a.w.style.flex = `${sp.f} 1 0`; sp.b.w.style.flex = `${1 - sp.f} 1 0`; }
+  renderBrTabs(b); renderToolbar(b); renderChips(b); renderAgent(b);
+}
+
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+function renderBrTabs(b) {
+  if (!shown(b)) return;
+  const sp = b.split, full = b.tabs.length >= MAX_TABS;
+  $('#br-tabs').replaceChildren(
+    ...b.tabs.map((t, i) => {
+      const h = hostOf(t.url), name = (t.title && t.title !== t.url ? t.title : h) || '새 탭';
+      return t.tabEl = el('div', { class: 'btab' + (t === b.cur ? ' on' : inSplit(t) ? ' sp' : '') + (driving(b) && b.tab === t ? ' ag' : ''), 'data-tip': `${i + 1} · ${name}\n${t.url}`, onclick: () => brFocusTab(t), onauxclick: (e) => { if (e.button === 1) brCloseTab(t); } },
+        el('i', { class: 'fav', text: h ? name[0].toUpperCase() : '', style: h ? `background:hsl(${[...h].reduce((n, c) => n + c.charCodeAt(0), 0) * 47 % 360} 45% 42%)` : null }),
+        el('span', { class: 'tt', text: name }),
+        b.tabs.length > 1 ? el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기', onclick: (e) => { e.stopPropagation(); brCloseTab(t); } }) : null);
+    }),
+    el('button', { class: 'plus', text: '＋', disabled: full ? '' : null, 'data-tip': full ? `탭은 ${MAX_TABS}개까지` : '새 탭', onclick: () => { brNewTab(b, 'about:blank'); refresh(b); $('#br-toolbar .br-url')?.focus(); } }),
+    el('span', { class: 'gap' }),
+    el('button', { class: sp?.dir === 'col' ? 'toggled' : '', text: '⬓ 나란히 · 위아래', 'data-tip': '두 탭을 위아래로 같이 봅니다 (경계를 끌어 크기 조절 · 다시 누르면 하나로)', onclick: () => setSplit(b, 'col') }),
+    el('button', { class: sp?.dir === 'row' ? 'toggled' : '', text: '⬒ 좌우', 'data-tip': '두 탭을 좌우로 같이 봅니다 (다시 누르면 하나로)', onclick: () => setSplit(b, 'row') }));
 }
 
 function renderToolbar(b) {
   if (!shown(b)) return;
-  const v = b.view;
+  const t = b.cur, v = t.view, was = $('#br-toolbar .br-url');
+  // the page's events redraw the bar: what is being typed in the address stays, with the caret
+  const typing = was && document.activeElement === was && was.tab === t ? [was.value, was.selectionStart, was.selectionEnd] : null;
+  const url = el('input', { class: 'br-url', value: typing ? typing[0] : t.url === 'about:blank' ? '' : t.url, placeholder: '주소', spellcheck: 'false' });
+  url.tab = t; url.onkeydown = (e) => { if (e.key === 'Enter') go(b, url.value); }; url.onfocus = () => url.select();
   $('#br-toolbar').replaceChildren(
-    el('button', { text: '◀', 'data-tip': '뒤로', onclick: () => v?.canGoBack() && v.goBack() }),
-    el('button', { text: '▶', 'data-tip': '앞으로', onclick: () => v?.canGoForward() && v.goForward() }),
-    el('button', { text: '↻', 'data-tip': '새로고침', onclick: () => v?.reload() }),
-    (() => { const i = el('input', { class: 'br-url', value: b.url, spellcheck: 'false' }); i.onkeydown = (e) => { if (e.key === 'Enter') go(b, i.value); }; i.onfocus = () => i.select(); return i; })(),
-    el('button', { class: 'primary' + (b.picking ? ' picking' : ''), text: b.picking ? '선택 중… (Esc 취소)' : '요소 선택', 'data-tip': '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개', onclick: () => { b.picking = !b.picking; v?.send('pick', b.picking); renderToolbar(b); } }),
+    el('button', { text: '◀', 'data-tip': '뒤로', onclick: () => v.canGoBack() && v.goBack() }),
+    el('button', { text: '▶', 'data-tip': '앞으로', onclick: () => v.canGoForward() && v.goForward() }),
+    el('button', { text: '↻', 'data-tip': '새로고침', onclick: () => v.reload() }),
+    url,
+    el('button', { class: 'primary' + (t.picking ? ' picking' : ''), text: t.picking ? '선택 중… (Esc 취소)' : '요소 선택', 'data-tip': '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } }),
     el('button', { text: '📷', 'data-tip': '페이지 스크린샷을 찍어 선택 목록에 추가', onclick: () => shotPage(b) }),
-    (() => { const n = b.console.filter((c) => c.level === 'error').length, w = b.console.length - n;
-      return el('button', { class: n ? 'has-errors' : '', text: `콘솔 ${n}${w ? `+${w}` : ''}`, 'data-tip': b.console.length ? b.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) }); })(),
-    el('button', { text: '⚙', 'data-tip': '개발자 도구', onclick: () => v?.openDevTools() }),
+    (() => { const n = t.console.filter((c) => c.level === 'error').length, w = t.console.length - n;
+      return el('button', { class: n ? 'has-errors' : '', text: `콘솔 ${n}${w ? `+${w}` : ''}`, 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) }); })(),
+    el('button', { text: '⚙', 'data-tip': '개발자 도구', onclick: () => v.openDevTools() }),
     el('button', { text: '✕', 'data-tip': '패널 닫기', onclick: () => slide(() => { b.open = false; renderDetail(); }) }),
-    el('span', { id: 'br-status', class: 'msg' }),
-    el('span', { class: 'msg ' + (b.ready ? 'ok' : ''), 'data-tip': b.ready ? '요소 선택기가 페이지에 주입됐습니다' : '선택기 대기 중 (페이지 로드 후 준비됨)', text: b.ready ? '● 선택기' : '○ 선택기' }));
+    el('span', { id: 'br-status', class: 'msg', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' }),
+    el('span', { class: 'msg ' + (t.ready ? 'ok' : ''), 'data-tip': t.ready ? '요소 선택기가 페이지에 주입됐습니다' : '선택기 대기 중 (페이지 로드 후 준비됨)', text: t.ready ? '● 선택기' : '○ 선택기' }));
+  if (typing) { url.focus(); url.setSelectionRange(typing[1], typing[2]); }
 }
 
 // ---- 브라우저 조작 (실험 기능 'browser', src/browserctl.js): main calls these around each ccm-browser command. What Claude does
 // shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), a glow round the
-// page and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
+// page it works (b.tab) and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
 const AGENT_IDLE = 15000; // no command for this long: the glow, cursor and bar go
 const driving = (b) => !!b && !b.mode && !!b.agent && (b.busy || Date.now() - b.agent.at < AGENT_IDLE);
 function brDriving(id) { return driving(BR.get(id)); } // app.js renderTabs
 function renderAgent(b) {
   if (!shown(b)) return; // the cursor and the bar are shared, like the toolbar: they show the pane on screen
-  const views = $('#br-views'), on = driving(b);
-  views.classList.toggle('agent-on', on);
+  const views = $('#br-views'), on = driving(b), t = b.tab;
+  for (const x of b.tabs) { x.w.classList.toggle('agent-on', on && x === t); x.tabEl?.classList.toggle('ag', on && x === t); }
   let c = $('#br-cursor');
   if (!c) { c = el('div', { id: 'br-cursor' }); c.innerHTML = '<i class="halo"></i><i class="ripple"></i><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.6 1.6-3.1 6.4z"/></svg><span class="tip"></span>'; views.append(c); }
-  c.hidden = !on;
-  if (on) {
-    const w = views.clientWidth, h = views.clientHeight, x = b.cx ?? w / 2, y = b.cy ?? h / 2;
-    c.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  c.hidden = !on || !vis(t);
+  if (!c.hidden) {
+    const w = t.w.clientWidth, h = t.w.clientHeight, x = b.cx ?? w / 2, y = b.cy ?? h / 2; // page coordinates, in its half under 나란히
+    c.style.transform = `translate(${Math.round(t.w.offsetLeft + x)}px, ${Math.round(t.w.offsetTop + y)}px)`;
     c.classList.toggle('left', x > w - 240); c.classList.toggle('up', y > h - 150); // the bubble stays inside the page
     c.querySelector('.tip').textContent = b.agent.label;
   }
   let bar = $('#br-ctl');
   if (!bar) { bar = el('div', { id: 'br-ctl' }); views.append(bar); }
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
-  const ti = (t) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: t }));
+  const ti = (s) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: s }));
   bar.hidden = !on && !b.mode; bar.className = b.mode || '';
   bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti('Claude 가 조작 중'), el('span', { class: 'act', text: b.agent.what }),
     el('button', { text: '직접 하기', 'data-tip': '내가 잠시 조작합니다. 그동안 Claude 의 명령은 기다리게 합니다', onclick: set('user') }),
@@ -115,8 +192,8 @@ function renderAgent(b) {
     : b.mode === 'user' ? [el('i', { class: 'ring' }), ti('내가 조작 중 · Claude 는 기다림'), el('button', { text: 'Claude 에게 돌려주기', onclick: set(null) })]
     : b.mode === 'stopped' ? [el('i', { class: 'dot' }), ti('Claude 의 조작을 멈췄습니다'), el('button', { text: '다시 허용', onclick: set(null) })] : []));
 }
-// a command starts: find (or open) the session's pane and hand main its page
-async function ccmBrowserEnsure(sid, what, label) {
+// a command starts: find (or open) the session's pane and hand main the page of tab n (none: the toolbar's tab)
+async function ccmBrowserEnsure(sid, what, label, n) {
   const find = () => S.sessions.find((x) => x.sessionId === sid);
   let s = find();
   if (!s) { await loadSessions(); s = find(); }
@@ -124,20 +201,58 @@ async function ccmBrowserEnsure(sid, what, label) {
   const b = brState(s);
   if (b.mode === 'stopped') return { error: '사용자가 이 세션의 브라우저 조작을 멈췄습니다. 조작을 그만두고 사용자에게 물어보세요.' };
   if (b.mode === 'user') return { error: '사용자가 지금 이 브라우저를 직접 조작하고 있습니다. 사용자가 돌려줄 때까지 잠시 기다렸다가 다시 하거나, 다 됐는지 사용자에게 물어보세요.' };
-  const v = ensureView(b), was = driving(b), opening = !b.open;
-  b.open = true; b.busy = true; b.agent = { what, label, at: Date.now() };
-  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); renderAgent(b); }; if (opening) slide(show); else show(); }
-  else { v.classList.add('hidden', 'agent'); renderAgent(b); } // style.css: drawn while hidden
+  ensureTab(b);
+  const t = n ? b.tabs[n - 1] : b.cur;
+  if (!t) return { error: `${n}번 탭이 없습니다 (탭 ${b.tabs.length}개 · tabs 로 목록을 보세요).` };
+  const was = driving(b), opening = !b.open;
+  if (b.tab !== t) b.cx = b.cy = null;
+  b.open = true; b.busy = true; b.agent = { what, label, at: Date.now() }; b.tab = t;
+  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
+  if (!vis(t)) t.w.classList.add('hidden', 'agent'); // style.css: drawn while hidden
+  renderAgent(b);
   if (!was) renderTabs();
-  if (!b.domReady) await new Promise((r) => { v.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); });
-  return { wcId: v.getWebContentsId(), console: b.console.slice(-20) };
+  await ready(t);
+  return { wcId: t.view.getWebContentsId(), console: t.console.slice(-20), tabs: b.tabs.length };
+}
+// tabs · tab <n> · tab new · tab close <n> · split <n> <m> [row] · split off (browserctl.js), after ccmBrowserEnsure
+async function ccmBrowserTab(sid, op, n, m, dir) {
+  const b = BR.get(sid), T = (k) => b.tabs[k - 1];
+  const bad = [n, m].find((k) => k && !T(k));
+  if (bad) return { error: `${bad}번 탭이 없습니다 (탭 ${b.tabs.length}개).` };
+  let wcId = null;
+  if (op === 'new') {
+    if (b.tabs.length >= MAX_TABS) return { error: `탭은 ${MAX_TABS}개까지입니다. tab close <번호> 로 닫고 다시 하세요.` };
+    const t = brNewTab(b, 'about:blank'); b.tab = t; refresh(b); await ready(t); wcId = t.view.getWebContentsId();
+  } else if (op === 'close') {
+    if (b.tabs.length < 2) return { error: '마지막 탭은 닫을 수 없습니다.' };
+    brCloseTab(T(n));
+  } else if (op === 'focus') brFocusTab(T(n));
+  else if (op === 'split') {
+    if (n && n === m) return { error: '서로 다른 두 탭이 필요합니다.' };
+    b.split = n ? { a: T(n), b: T(m), dir, f: 0.5 } : null;
+    if (b.split && !inSplit(b.cur)) { b.prev = b.cur; b.cur = b.split.a; }
+    refresh(b);
+  }
+  const side = (t) => (!inSplit(t) ? '' : ` (나란히 · ${t === b.split.a ? (b.split.dir === 'row' ? '왼쪽' : '위') : (b.split.dir === 'row' ? '오른쪽' : '아래')})`);
+  return { wcId, n: b.tabs.length, text: b.tabs.map((t, i) => `${t === b.cur ? '*' : ' '} ${i + 1}  ${t.title || hostOf(t.url) || '새 탭'} — ${t.url}${side(t)}`).join('\n') + '\n(* 지금 탭 · 번호 없는 명령은 이 탭에서)' };
+}
+// a link that opens a window (target=_blank, window.open) opens a tab after its page's; false: main opens it in that page (full)
+function ccmBrowserPopup(wcId, url, bg) {
+  for (const b of BR.values()) for (const t of b.tabs) {
+    let id = null; try { id = t.view.getWebContentsId(); } catch { /* not attached yet */ }
+    if (id !== wcId) continue;
+    if (b.tabs.length >= MAX_TABS) return false;
+    brNewTab(b, url, bg); refresh(b);
+    return true;
+  }
+  return false;
 }
 // before a click or typing: the cursor travels to (x, y) in the page; main presses once it has arrived (at once off screen)
 async function ccmBrowserCursor(sid, x, y, label) {
   const b = BR.get(sid);
   if (!b) return;
   b.cx = x; b.cy = y; if (b.agent) b.agent.label = label;
-  if (!shown(b)) return;
+  if (!shown(b) || !vis(b.tab)) return;
   renderAgent(b);
   await new Promise((r) => setTimeout(r, 480));
   const c = $('#br-cursor'); c.classList.remove('click'); void c.offsetWidth; c.classList.add('click'); // the ripple, as the press lands
@@ -154,10 +269,11 @@ const sameUrl = (a, b) => { try { return new URL(a).href === new URL(b).href; } 
 function go(b, url) {
   url = url.trim(); if (!url) return;
   if (!/^[a-z]+:\/\//i.test(url)) url = (/^localhost|^\d+\.\d+\.\d+\.\d+|^[\w.-]+:\d+/.test(url) ? 'http://' : 'https://') + url;
-  b.url = url; try { localStorage.setItem(urlKey(b.s), url); } catch { /* fine */ }
-  const v = ensureView(b);
-  if (b.domReady) v.loadURL(url);
-  else if (!sameUrl(v.getAttribute('src'), url)) b.pendingUrl = url; // created earlier with another src: navigate once dom-ready fires
+  try { localStorage.setItem(urlKey(b.s), url); } catch { /* fine */ }
+  const t = ensureTab(b);
+  t.url = url;
+  if (t.domReady) t.view.loadURL(url);
+  else if (!sameUrl(t.view.getAttribute('src'), url)) t.pendingUrl = url; // created earlier with another src: navigate once dom-ready fires
 }
 
 const LOAD_HINTS = {
@@ -166,18 +282,18 @@ const LOAD_HINTS = {
   '-7': '응답이 없습니다 (시간 초과).',
   '-106': '네트워크에 연결돼 있지 않습니다.',
 };
-function showLoadError(b, code, desc, url) {
-  b.error = { code, desc, url };
-  if (!shown(b)) return;
-  $('#br-status').textContent = `로드 실패 ${desc || code}`;
+// drawn over the tab's own page (its box), so 나란히 shows each half's error in that half
+function showLoadError(t, code, desc, url) {
+  t.error = { code, desc, url };
+  if (t === t.b.cur && shown(t.b)) $('#br-status').textContent = `로드 실패 ${desc || code}`;
   const isCert = /CERT|SSL/i.test(desc || '');
-  $('#br-views .br-error')?.remove();
-  $('#br-views').append(el('div', { class: 'br-error' },
+  t.w.querySelector('.br-error')?.remove();
+  t.w.append(el('div', { class: 'br-error' },
     el('div', { class: 'code', text: `${desc || ''} (${code})` }),
-    el('div', { class: 'url', text: url || b.url }),
+    el('div', { class: 'url', text: url || t.url }),
     el('div', { class: 'msg', text: isCert ? '이 사이트의 인증서를 확인할 수 없습니다. 사내 자체 서명 인증서라면 허용하고 다시 열 수 있습니다.' : (LOAD_HINTS[String(code)] || '') }),
-    isCert ? el('button', { class: 'primary', text: '이 호스트의 인증서 오류 허용 후 다시 열기', onclick: async () => { await api.trustHost(new URL(url || b.url).host); b.view.loadURL(url || b.url); } }) : null,
-    el('button', { text: '다시 시도', onclick: () => b.view.loadURL(url || b.url) })));
+    isCert ? el('button', { class: 'primary', text: '이 호스트의 인증서 오류 허용 후 다시 열기', onclick: async () => { await api.trustHost(new URL(url || t.url).host); t.view.loadURL(url || t.url); } }) : null,
+    el('button', { text: '다시 시도', onclick: () => t.view.loadURL(url || t.url) })));
 }
 
 // ---- picked elements → context block ----
@@ -198,28 +314,29 @@ function elementBlock(p) {
 }
 
 // element crop / page screenshot → PNG file under userData/shots (Claude reads it by path)
-async function shotElement(b, p) {
+async function shotElement(t, p) {
   try {
-    const r = p.rect, v = b.view;
+    const r = p.rect, v = t.view;
     const w = v.clientWidth, h = v.clientHeight;
     const rect = { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(w, r.w + 16), height: Math.min(h, r.h + 16) };
     if (rect.width < 4 || rect.height < 4 || r.y > h || r.x > w) return;
     const shot = await api.captureShot(v.getWebContentsId(), rect, p.tag + (p.id ? '-' + p.id : ''));
     p.file = shot.file; p.thumb = shot.thumb;
-    renderChips(b);
+    renderChips(t.b);
   } catch (e) { console.warn('element shot failed', e); }
 }
 async function shotPage(b) {
   try {
-    const shot = await api.captureShot(b.view.getWebContentsId(), null, 'page');
-    b.picks.push({ kind: 'screenshot', url: b.url, file: shot.file, thumb: shot.thumb });
+    const shot = await api.captureShot(b.cur.view.getWebContentsId(), null, 'page');
+    b.picks.push({ kind: 'screenshot', url: b.cur.url, file: shot.file, thumb: shot.thumb });
     renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(b.s);
   } catch (e) { $('#br-status').textContent = '스크린샷 실패: ' + e.message; }
 }
 function attachConsole(b) {
-  if (!b.console.length) return;
-  b.picks.push({ kind: 'console', url: b.url, items: b.console.slice(-20) });
-  b.console = []; renderToolbar(b); renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(b.s);
+  const t = b.cur;
+  if (!t.console.length) return;
+  b.picks.push({ kind: 'console', url: t.url, items: t.console.slice(-20) });
+  t.console = []; renderToolbar(b); renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(b.s);
 }
 async function openSource(b, p) {
   const r = await api.openSource(b.s.cwd, p.source.loc);
@@ -256,4 +373,16 @@ function renderChips(b) {
   // kept as a share of the window, so it fits the next window too (style.css: 50% · 56% on a wide window until dragged)
   window.addEventListener('mouseup', () => { if (!dragging) return; dragging = false; document.body.classList.remove('dragging'); const f = pane.getBoundingClientRect().width / window.innerWidth; pane.style.width = `${(f * 100).toFixed(1)}%`; try { localStorage.setItem('browserW', f.toFixed(3)); } catch { /* not kept */ } });
   try { const f = +localStorage.getItem('browserW'); if (f > 0.15 && f < 0.85) pane.style.width = `${(f * 100).toFixed(1)}%`; } catch { /* default width */ }
+})();
+// 나란히: the grip between the two halves sets their shares
+(() => {
+  const views = $('#br-views'); let b = null;
+  $('#br-grip').onmousedown = (e) => { b = cur() && BR.get(cur().sessionId); if (!b?.split) { b = null; return; } e.preventDefault(); document.body.classList.add('dragging', b.split.dir === 'row' ? 'cols' : 'rows'); };
+  window.addEventListener('mousemove', (e) => {
+    if (!b?.split || !document.body.classList.contains('dragging')) return;
+    const r = views.getBoundingClientRect(), sp = b.split;
+    sp.f = Math.min(0.85, Math.max(0.15, sp.dir === 'row' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height));
+    sp.a.w.style.flex = `${sp.f} 1 0`; sp.b.w.style.flex = `${1 - sp.f} 1 0`;
+  });
+  window.addEventListener('mouseup', () => { if (!b) return; b = null; document.body.classList.remove('dragging', 'cols', 'rows'); });
 })();

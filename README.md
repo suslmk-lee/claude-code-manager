@@ -185,7 +185,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   first, panes headed with role and model; × on a member's pane takes it out of the team. Teams are kept in `<userData>/teams.json`.
 - **브라우저 조작** (실험 기능 `browser`) — a session's Claude drives the 브라우저 pane beside it, like ego-browser drives a real
   browser: `ccm-browser open | snapshot | click N | type N text | key K | scroll | text | shot | console | js | back | forward |
-  reload | wait | info`. While on, every profile gets the skill `<profile>/skills/ccm-browser/` (SKILL.md + a wrapper that runs
+  reload | wait | info`, and for tabs `tabs | tab N | tab new [url] | tab close N | tab N <command…> | split N M [row] | split off`
+  (commands without a tab number work the toolbar's tab; a click that opens a tab says so). While on, every profile gets the skill `<profile>/skills/ccm-browser/` (SKILL.md + a wrapper that runs
   `src/ccmbrowser.js` with the app binary as Node); the command sends one request over the team socket, known by
   `CLAUDE_CODE_SESSION_ID`. `src/browserctl.js` asks the window for that session's webview (opened if needed; on screen only
   when that session is) and works it through the DevTools Protocol: `snapshot` numbers what can be pressed or typed into,
@@ -269,8 +270,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 ## Browser pane (web development)
 
 In a session tab, "브라우저" (right of the sub-tabs) opens a browser panel beside the terminal or chat: a
-persistent `<webview>` (its own cookie store, URL remembered per project, popups open in place, draggable
-divider, devtools). "요소 선택" injects a picker into the page: hover highlights, click captures the element
+persistent `<webview>` (its own cookie store, URL remembered per project, draggable divider, devtools).
+Tabs: up to 8 per session above the toolbar (＋, ×, middle-click); a link or `window.open` that opens a window opens a
+tab instead (`main.js` turns the popup into `ccmBrowserPopup`). 「⬓ 나란히 · 위아래」 / 「⬒ 좌우」 shows two tabs at once with
+a grip between them, e.g. a sheet above and the page it should match below; the toolbar works the outlined half (click a
+half to pick it), a tab from outside the pair takes that half, and the lit button again goes back to one. Each tab is a box
+in `#br-views` holding its own webview, never moved; hidden ones keep 1100×800 like another session's. Only the toolbar's
+tab's URL is remembered. Google's sign-in refuses embedded browsers ("브라우저 또는 앱이 안전하지 않을 수 있습니다"), so
+pages that need a Google login open only if shared without one. "요소 선택" injects a picker into the page: hover highlights, click captures the element
 and suppresses the page's own click (Shift+click keeps picking, Esc cancels). Each pick becomes a chip with
 selector, text, size and whatever source hints the page carries (`data-v-inspector` / Vite & Vue inspector
 attributes, React dev fiber component chain + `_debugSource`, Vue component chain). The chips are prepended

@@ -18,7 +18,11 @@ const USAGE = `ccm-browser <명령> [인자]  —  CCM 에서 이 세션 옆 브
   js <코드>           페이지에서 자바스크립트를 실행하고 값을 돌려줌 (코드가 없으면 표준입력)
   back | forward | reload
   wait <초 | 글>      그 글이 보일 때까지 (최대 20초) 또는 그 초만큼 기다림
-  info               지금 제목 · 주소`;
+  info               지금 제목 · 주소
+  tabs               탭 목록 (* 지금 탭)
+  tab <번호>          그 탭으로 바꿈 · tab new [주소] · tab close <번호>
+  tab <번호> <명령…>   그 탭에서 명령 하나 (예: tab 2 text)
+  split <번호> <번호> [row] | split off   두 탭을 같이 띄움 · 하나로`;
 
 const [sock, cmd, ...argv] = process.argv.slice(2);
 const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
@@ -26,6 +30,7 @@ if (!cmd || /^(-h|--help|help)$/.test(cmd)) done(USAGE, 0);
 const me = process.env.CLAUDE_CODE_SESSION_ID;
 if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 실행 중인 Claude Code 세션에서만 쓸 수 있습니다.', 1);
 if (cmd === 'js' && !argv.length) argv.push(fs.readFileSync(0, 'utf8'));
+else if (cmd === 'tab' && argv[1] === 'js' && argv.length === 2) argv.push(fs.readFileSync(0, 'utf8')); // tab <n> js <<'EOF'
 
 const c = net.connect(sock);
 let buf = '';

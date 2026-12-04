@@ -539,10 +539,17 @@ app.on('certificate-error', (e, wc, url, _err, _cert, cb) => {
   let host = ''; try { host = new URL(url).host; } catch { /* leave */ }
   if (wc.getType && wc.getType() === 'webview' && trustedHosts.has(host)) { e.preventDefault(); cb(true); } else cb(false);
 });
-// the browser pane's <webview>: popups open in the same view, no node access
+// the browser pane's <webview>: a popup opens as a tab beside it (browser.js ccmBrowserPopup; past the tab limit, in the same
+// view), no node access
 app.on('web-contents-created', (_e, contents) => {
   if (contents.getType() !== 'webview') return;
-  contents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) contents.loadURL(url); return { action: 'deny' }; });
+  contents.setWindowOpenHandler(({ url, disposition }) => {
+    if (!/^https?:/i.test(url)) return { action: 'deny' };
+    const same = () => { if (!contents.isDestroyed()) contents.loadURL(url); };
+    if (!win || win.isDestroyed()) same();
+    else win.webContents.executeJavaScript(`ccmBrowserPopup(${contents.id}, ${JSON.stringify(url)}, ${disposition === 'background-tab'})`).then((ok) => { if (!ok) same(); }, same);
+    return { action: 'deny' };
+  });
   contents.on('will-attach-webview', (e, prefs) => { prefs.nodeIntegration = false; prefs.contextIsolation = true; });
 });
 app.on('window-all-closed', () => app.quit());
