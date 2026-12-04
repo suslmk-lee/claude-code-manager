@@ -74,7 +74,7 @@ const closeFlyout = () => { menu.classList.remove('open'); menu.classList.add('c
 
 // ---------- sessions ----------
 async function loadSessions() {
-  const before = S.sessions;
+  const before = S.sessions, panesBefore = panesOn();
   [S.sessions, S.cliVersion, S.profiles] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles)]);
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
@@ -102,7 +102,7 @@ async function loadSessions() {
   S.held = S.held.filter((h) => !known(h.id) && !listed.has(h.machine));
   S.tabs = S.tabs.filter(known);
   if (!S.tabs.includes(S.sel)) S.sel = S.tabs[0] || null;
-  if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id)); if (S.group.length < 2) S.group = null; }
+  if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id) || S.held.some((h) => h.id === id)); if (S.group.length < 2) S.group = null; } // a pane of a 원격 PC not connected yet keeps its place in the group
   renderSessionList();
   renderTabs();
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
@@ -112,7 +112,7 @@ async function loadSessions() {
   const st = s && S.terms.get(s.sessionId);
   if (st && S.view === 'sessions' && S.tab === 'terminal' && !st.ptyId && !st.detached && !st.btn.disabled && attachArgs(s)?.[0] === 'attach') attach(s);
   // render when the selection changed (a hand-off) or nothing is shown for it yet (first load with a remembered selection)
-  if (S.sel !== selBefore || (s && !$('#session-detail .tabs'))) renderDetail();
+  if (S.sel !== selBefore || (s && !$('#session-detail .tabs')) || panesOn() !== panesBefore) renderDetail(); // panes: a 원격 PC's pane came back (or left)
   else if (typeof refreshTerminalActivity === 'function') refreshTerminalActivity();
 }
 // `/background` (or ←) in another terminal ends that interactive session and continues it under a new daemon id
@@ -234,6 +234,7 @@ function renderTabs() {
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
   const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   const shown = S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean);
+  const takes = () => S.group && S.dragTab && !S.group.includes(S.dragTab) && S.group.length < SPLIT_MAX; // a tab dragged onto the group joins it
   const els = shown.map((s) => {
     const st = activity(s);
     const n = S.tabs.indexOf(s.sessionId) + 1;
@@ -242,9 +243,9 @@ function renderTabs() {
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
       ondragstart: (e) => { S.dragTab = s.sessionId; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.sessionId); setTimeout(() => t.classList.add('dragging')); },
-      ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
+      ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId || (S.group?.includes(s.sessionId) && takes())) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
-      ondrop: (e) => { e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
+      ondrop: (e) => { if (S.group?.includes(s.sessionId) && takes()) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
@@ -255,8 +256,12 @@ function renderTabs() {
   });
   // 나란히 보기: 함께 보는 탭은 테두리 하나로 묶은 한 덩어리. 끝의 × 는 나란히 보기만 풀고 탭은 그대로 둔다
   const gi = shown.flatMap((s, i) => (S.group?.includes(s.sessionId) ? [i] : []));
-  if (gi.length) els.splice(gi[0], gi.length, el('div', { class: 'tgroup' + (S.view === 'sessions' && S.group.includes(S.sel) ? ' on' : '') },
-    el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : S.group[0]) }, svgIcon(ICON.grid)),
+  if (gi.length) els.splice(gi[0], gi.length, el('div', { class: 'tgroup' + (S.view === 'sessions' && S.group.includes(S.sel) ? ' on' : ''),
+    // another tab dragged onto it joins as the last pane (up to four); a full group takes no drop on its own frame
+    ondragover: (e) => { if (!S.dragTab) return; e.stopPropagation(); if (!takes()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; e.currentTarget.classList.add('drop-in'); },
+    ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-in'); },
+    ondrop: (e) => { if (!takes()) return; e.preventDefault(); e.stopPropagation(); const id = S.dragTab; S.dragTab = null; addSplit(id); } },
+    el('span', { class: 'gicon', 'data-tip': '나란히 보기 · 누르면 이 묶음을 봅니다 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다', onclick: () => openSession(S.group.includes(S.sel) ? S.sel : shown[gi[0]].sessionId) }, svgIcon(ICON.grid)),
     ...els.slice(gi[0], gi[0] + gi.length),
     el('span', { class: 'x', text: '×', 'data-tip': '나란히 보기 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); setGroup(null); } })));
   $('#tabs').replaceChildren(...els);
@@ -266,8 +271,9 @@ function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
   const g = S.group?.includes(from) ? S.group : null;
   if (g?.includes(to)) { const arr = g.filter((x) => x !== from); arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, from); S.group = arr; renderTabs(); renderDetail(); return; } // inside the group: the panes' order
-  if (S.group?.includes(to)) to = after ? S.group.at(-1) : S.group[0]; // onto the group: before or after it as a whole
-  const move = g || [from], arr = S.tabs.filter((x) => !move.includes(x)); // a group tab dragged out takes the whole group along
+  const vis = (S.group || []).filter((id) => S.tabs.includes(id)); // not a pane still waiting for its 원격 PC
+  if (S.group?.includes(to)) to = after ? vis.at(-1) : vis[0]; // onto a full group: before or after it as a whole
+  const move = g ? vis : [from], arr = S.tabs.filter((x) => !move.includes(x)); // a group tab dragged out takes the whole group along
   arr.splice(arr.indexOf(to) + (after ? 1 : 0), 0, ...move);
   S.tabs = arr;
   renderTabs();
@@ -358,10 +364,11 @@ function splitGrip(pane, key, n) {
 }
 const SPLIT_MAX = 4;
 const groupShown = () => !!(S.group && S.group.includes(S.sel) && S.view === 'sessions' && S.tab === 'terminal');
+const panesOn = () => (groupShown() && groupSessions()?.map((s) => s.sessionId).join()) || ''; // the panes on screen now
 const groupSessions = () => { if (!S.group || !S.group.includes(S.sel)) return null; const all = [...S.local, ...S.sessions], g = S.group.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean); return g.length >= 2 ? g : null; };
 function setGroup(ids) { // null or fewer than two ends it
   S.group = ids && ids.length >= 2 ? ids.slice(0, SPLIT_MAX) : null;
-  if (S.group) { for (const id of S.group) if (!S.tabs.includes(id)) S.tabs.push(id); if (!S.group.includes(S.sel)) S.sel = S.group[S.group.length - 1]; S.tab = 'terminal'; if (S.view !== 'sessions') setView('sessions'); }
+  if (S.group) { for (const id of S.group) if (!S.tabs.includes(id) && !S.held.some((h) => h.id === id)) S.tabs.push(id); if (!S.group.includes(S.sel)) S.sel = S.group.filter((id) => S.tabs.includes(id)).at(-1) ?? S.sel; S.tab = 'terminal'; if (S.view !== 'sessions') setView('sessions'); }
   renderTabs(); renderDetail();
 }
 const addSplit = (id) => setGroup(S.group ? [...S.group.filter((x) => x !== id), id] : [S.sel, id]); // joins as the last pane
@@ -411,7 +418,7 @@ function activatePane(id, refocus = true) { // refocus false: the click already 
   $('#session-detail .shell-toggle')?.replaceWith(shellToggleBtn());
   if (refocus) t?.term.focus();
 }
-function focusSplit(dir) { if (!groupShown()) return; const n = S.group.length, i = S.group.indexOf(S.sel); activatePane(S.group[(i + (dir === 'right' ? 1 : n - 1)) % n]); } // wraps around
+function focusSplit(dir) { const g = groupShown() && groupSessions()?.map((s) => s.sessionId); if (!g) return; const n = g.length, i = g.indexOf(S.sel); activatePane(g[(i + (dir === 'right' ? 1 : n - 1)) % n]); } // wraps around; only the panes on screen
 function renderSessionList() {
   const list = $('#session-list');
   list.replaceChildren();
@@ -1266,7 +1273,7 @@ function runAction(action, arg) {
   else if (action === 'split') toggleSplit();
   else if (action === 'splitFocus') focusSplit(arg);
   else if (action === 'splitSwap') swapSplit();
-  else if (action === 'splitLayout') { if (groupShown() && S.group.length > 2) toggleLayout(); }
+  else if (action === 'splitLayout') { if (groupShown() && (groupSessions()?.length || 0) > 2) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') showKeys();
   else if (action === 'tree') $('#btn-tree').click();

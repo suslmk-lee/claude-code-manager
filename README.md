@@ -110,8 +110,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   role-aware snippets) and a hit opens that session at that turn.
 - **나란히 보기** — 2 to 4 sessions' terminals at once (terminal sub-tab). Right-click a tab or session row → 오른쪽에 나란히 보기
   starts a group with the selected one; 나란히 보기에 추가 appends up to four. The group is fixed and ordered; its tabs sit together
-  as one outlined block in pane order (drag inside it to reorder the panes; its × ends 나란히 보기 and leaves the tabs);
-  selecting a grouped tab (or clicking into a terminal) only moves the active pane — header, shell and browser follow it.
+  as one outlined block in pane order (drag inside it to reorder the panes, drag another tab onto it to add that one;
+  its × ends 나란히 보기 and leaves the tabs). A 원격 PC's pane keeps its place while that PC reconnects after a restart.
+  Selecting a grouped tab (or clicking into a terminal) only moves the active pane — header, shell and browser follow it.
   Any other tab shows alone and the group returns when one of its tabs is selected. Layouts: 2 = side by side; 3 and 4 = 타일
   (3: one tall + two stacked, 4: 2×2) ↔ 세로 (all in columns, for wide screens) by the layout button (⌘⌥\).
   Drag a border to resize (double-click evens it out; sizes are remembered). Per pane: ⇤ moves it to the first place, × takes it out.

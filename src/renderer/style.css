@@ -971,6 +971,7 @@ html #tabs .tab.tab.hot:not(.active) { color:var(--fg); font-weight:600; }
 /* 나란히 보기로 함께 보는 탭: 테두리 하나로 묶은 한 덩어리 · 지금 창은 칸이 채워짐 · 탭마다의 × 대신 끝에 하나 (나란히 보기만 푼다) */
 #tabs .tgroup { display:flex; align-items:center; flex:0 1 auto; min-width:0; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; border:1px solid color-mix(in srgb, var(--acc) 45%, transparent); border-radius:9px; -webkit-app-region:no-drag; }
 #tabs .tgroup.on { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 10%, transparent); }
+#tabs .tgroup.drop-in { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 40%, transparent); } /* a tab dragged over it joins on drop */
 html #tabs .tgroup .tab.tab { height:28px; border-radius:7px; padding:0 8px; min-width:70px; max-width:170px; flex:0 1 auto; }
 html #tabs .tgroup .tab.tab.active { background:color-mix(in srgb, var(--acc) 24%, transparent); box-shadow:none; }
 html #tabs .tgroup .tab.tab.active::before, html #tabs .tgroup .tab.tab.active::after { display:none; }
