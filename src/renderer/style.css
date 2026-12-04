@@ -1117,7 +1117,11 @@ html[data-surface="neo"] #tabs .tgroup { --tg-rest-bg:var(--bg); --tg-rest:-3px 
   --tg-sel:var(--bg); --tg-sel-edge:inset 2px 2px 5px rgba(0,0,0,.55), inset -2px -2px 5px color-mix(in srgb, var(--fg) 6%, transparent); --tg-sel-r:8px; }
 html[data-surface="paper"] #tabs .tgroup { --tg-rest-bg:var(--panel); --tg-rest:0 2px 0 color-mix(in srgb, var(--fg) 7%, var(--panel)), 0 3px 6px rgba(0,0,0,.35);
   --tg-sel:var(--raised); --tg-sel-edge:0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 3px 6px rgba(0,0,0,.35); --tg-sel-r:6px; }
-html[data-surface="glow"] #tabs .tgroup { --tg-rest:inset 0 0 0 1px color-mix(in srgb, var(--acc) 32%, transparent); --tg-sel:color-mix(in srgb, var(--acc) 12%, var(--bg)); --tg-sel-edge:inset 0 0 0 1px var(--acc), 0 0 12px -4px var(--acc); --tg-sel-r:5px; }
+html[data-surface="glow"] #tabs .tgroup { --tg-rest:inset 0 0 0 1px color-mix(in srgb, var(--acc) 32%, transparent); --tg-sel:transparent; }
+/* 아웃라인 글로우: 고른 탭은 상자 없이 아래 빛줄 하나, 그 빛이 아래에서 위로 탭을 채운다 (둘 다 미끄러지는 .tg-ink 에 실려 함께 옮겨 감) */
+html[data-surface="glow"] #tabs .tgroup .tab.tab { z-index:1; } /* the light goes under the names */
+html[data-surface="glow"] #tabs .tgroup .tg-ink { height:2px; margin-top:1px; box-shadow:0 0 6px var(--acc), 0 0 14px var(--acc); }
+html[data-surface="glow"] #tabs .tgroup .tg-ink::before { content:''; position:absolute; left:-12px; right:-12px; bottom:0; height:28px; border-radius:6px 6px 4px 4px; background:linear-gradient(0deg, color-mix(in srgb, var(--acc) 30%, transparent), transparent 85%); }
 html[data-surface="aurora"] #tabs .tgroup { --tg-rest-bg:color-mix(in srgb, var(--fg) 5%, transparent); --tg-rest:inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
   --tg-sel:color-mix(in srgb, var(--acc) 24%, transparent); --tg-sel-edge:inset 0 0 0 1px color-mix(in srgb, var(--acc) 48%, transparent); --tg-sel-r:8px; }
 html[data-surface="brutal"] #tabs .tgroup { --tg-rest-bg:var(--bg); --tg-rest:inset 0 0 0 2px var(--fg); --tg-sel:var(--fg); --tg-sel-r:0px; }
