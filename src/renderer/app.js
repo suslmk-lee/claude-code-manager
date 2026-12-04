@@ -38,7 +38,7 @@ const shortPath = (p = '') => {
 };
 
 const S = {
-  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], booted: false, unseen: new Set(),
+  view: 'sessions', sessions: [], local: [], sel: null, group: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -74,6 +74,7 @@ const closeFlyout = () => { menu.classList.remove('open'); menu.classList.add('c
 
 // ---------- sessions ----------
 async function loadSessions() {
+  const before = S.sessions;
   [S.sessions, S.cliVersion, S.profiles] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles)]);
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
@@ -81,6 +82,7 @@ async function loadSessions() {
     const saved = loadTabs();
     S.tabs = saved?.tabs || S.sessions.filter((s) => s.live).map((s) => s.sessionId);
     if (saved?.sel) S.sel = saved.sel;
+    if (Array.isArray(saved?.held)) S.held = saved.held.filter((h) => typeof h?.id === 'string' && h.machine);
     { const g = saved?.group || saved?.pair; S.group = Array.isArray(g) && g.length >= 2 && g.length <= 4 ? g : null; }
     if (saved?.layout === 'cols') S.layout = 'cols';
     if (Array.isArray(saved?.paneShells)) S.paneShells = new Set(saved.paneShells);
@@ -92,7 +94,13 @@ async function loadSessions() {
   const selBefore = S.sel;
   for (const s of S.sessions) if (s.continuedIn && !s.live && S.sessions.some((x) => x.sessionId === s.continuedIn)) followContinuation(s.sessionId, s.continuedIn);
   S.local =S.local.filter((l) => !S.sessions.some((s) => s.sessionId === l.sessionId)); // a new chat's placeholder gives way to the real session
-  S.tabs = S.tabs.filter((id) => S.sessions.some((s) => s.sessionId === id) || S.local.some((s) => s.sessionId === id));
+  // 원격 PC 의 탭 :: 다시 켠 직후나 그 PC 가 잠든 동안엔 그 PC 의 세션이 목록에 없다. 버리지 않고 S.held 에서 기다리다 그 PC 의 목록이 오면 제자리로
+  const known = (id) => S.sessions.some((s) => s.sessionId === id) || S.local.some((s) => s.sessionId === id);
+  const listed = new Set(S.sessions.map((s) => s.machine).filter(Boolean)); // shortcut: a PC with no session at all never counts as listed, so a gone tab of it waits (unseen) until it has one
+  S.tabs.forEach((id, at) => { const machine = before.find((s) => s.sessionId === id)?.machine; if (machine && !known(id) && !S.held.some((h) => h.id === id)) S.held.push({ id, at, machine }); });
+  for (const h of [...S.held].sort((a, b) => a.at - b.at)) if (known(h.id) && !S.tabs.includes(h.id)) S.tabs.splice(Math.min(h.at, S.tabs.length), 0, h.id);
+  S.held = S.held.filter((h) => !known(h.id) && !listed.has(h.machine));
+  S.tabs = S.tabs.filter(known);
   if (!S.tabs.includes(S.sel)) S.sel = S.tabs[0] || null;
   if (S.group) { S.group = [...new Set(S.group)].filter((id) => S.tabs.includes(id)); if (S.group.length < 2) S.group = null; }
   renderSessionList();
@@ -214,7 +222,7 @@ function renderVersionBar() {
 
 // open tabs, their order and the selected one persist across restarts
 const loadTabs = () => { try { return JSON.parse(localStorage.getItem('openTabs')); } catch { return null; } };
-const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, sel: S.sel, group: S.group, layout: S.layout, sizes: S.sizes, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
+const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, group: S.group, layout: S.layout, sizes: S.sizes, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
 function renderTabs() {
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   saveTabs();
