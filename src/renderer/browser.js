@@ -101,10 +101,10 @@ function renderAgent(b) {
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
   const ti = (t) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: t }));
   bar.hidden = !on && !b.mode; bar.className = b.mode || '';
-  bar.replaceChildren(...(on ? [el('i', { class: 'spin' }), ti('Claude 가 조작 중'), el('span', { class: 'act', text: b.agent.what }),
+  bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti('Claude 가 조작 중'), el('span', { class: 'act', text: b.agent.what }),
     el('button', { text: '직접 하기', 'data-tip': '내가 잠시 조작합니다. 그동안 Claude 의 명령은 기다리게 합니다', onclick: set('user') }),
     el('button', { class: 'stop', text: '멈추기', 'data-tip': 'Claude 에게 브라우저 조작을 그만두라고 알립니다', onclick: set('stopped') })]
-    : b.mode === 'user' ? [el('i', { class: 'spin' }), ti('내가 조작 중 · Claude 는 기다림'), el('button', { text: 'Claude 에게 돌려주기', onclick: set(null) })]
+    : b.mode === 'user' ? [el('i', { class: 'ring' }), ti('내가 조작 중 · Claude 는 기다림'), el('button', { text: 'Claude 에게 돌려주기', onclick: set(null) })]
     : b.mode === 'stopped' ? [el('i', { class: 'dot' }), ti('Claude 의 조작을 멈췄습니다'), el('button', { text: '다시 허용', onclick: set(null) })] : []));
 }
 // a command starts: find (or open) the session's pane and hand main its page
