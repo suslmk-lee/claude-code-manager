@@ -291,12 +291,12 @@ ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'e
 ipcMain.handle('ccmy:confirm', (_e, { id, ok }) => ccmy.confirm(id, ok));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
-// CCMy's memory folder (src/ccmymem.js): 지침 for 모양 › 기억, and the 작업 일지 line when a session finishes
+// CCMy's memory folder (src/ccmymem.js): 지침 for 설정 › 기억, and the 작업 일지 line when a session finishes
 ipcMain.handle('ccmy:notes', () => ({ home: ccmymem.home(), notes: ccmymem.load() }));
 ipcMain.handle('ccmy:noteAdd', (_e, { text, scope }) => ccmymem.add(text, scope));
 ipcMain.handle('ccmy:noteDel', (_e, { text, scope }) => ccmymem.del(text, scope).length);
 ipcMain.handle('ccmy:journal', (_e, req) => ccmy.journal(req));
-// 폰 원격 (src/remote.js): on/off from 모양 › 알림; session list from the window, commands typed like a chat-tab send
+// 폰 원격 (src/remote.js): on/off from 설정 › 알림; session list from the window, commands typed like a chat-tab send
 ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
   send: sendToSession,
@@ -462,7 +462,7 @@ const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['un
 const NEEDS_GLOBAL = 'Ctrl+Alt+]'; // J clashed with other apps (⌘⌥J is the browser console, ⌃⌥J was taken too)
 // App menu: keeps Edit (clipboard shortcuts) and adds tab shortcuts as accelerators, so they work even
 // while the embedded terminal has focus. The default menu's ⌘W (close window) is replaced by "탭 닫기".
-// The 탭 menu and the in-app 단축키 안내 (톱니 메뉴) are drawn from this one table: [group, label, accelerator, action, arg]
+// The 탭 menu and the in-app 단축키 안내 (설정 › 단축키) are drawn from this one table: [group, label, accelerator, action, arg]
 const SHORTCUTS = [
   ['세션 · 탭', '새 세션…', ACC.new, 'new'],
   ['세션 · 탭', '세션 목록 · 대화 검색', ACC.search, 'search'],
@@ -484,6 +484,7 @@ const SHORTCUTS = [
   ['세션 화면', '셸 패널 보이기/숨기기', 'Ctrl+`', 'shell'],
   ['세션 화면', '폴더 트리 보이기/숨기기', ACC.tree, 'tree'],
   ['기타', '명령 팔레트 (모든 명령 찾기)', ACC.palette, 'palette'],
+  ['기타', '설정 (테마 · 글꼴 · 알림 · CCMy · 실험 기능)', 'CmdOrCtrl+,', 'settings'],
 ];
 ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc, action, arg]) => ({ group, label, acc, action, arg })); });
 function buildMenu() {

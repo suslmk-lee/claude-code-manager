@@ -1,5 +1,5 @@
 // Command palette: every command, open session, theme and card style by name. Built from the same shortcut table as the menu.
-/* global S, $, el, api, runAction, setView, openSession, openLook, showKeys, accLabel, shortPath, activity, LOOK, APP_THEMES, SURFACES, saveLook, applyLook, ccmyToggle */
+/* global S, $, el, api, runAction, setView, openSession, openLook, refreshAll, accLabel, shortPath, activity, LOOK, APP_THEMES, SURFACES, saveLook, applyLook, ccmyToggle */
 const PAL = { items: [], shown: [], at: 0 };
 const palInput = el('input', { placeholder: '명령 · 세션 · 테마 이름…', autocomplete: 'off', spellcheck: 'false', 'aria-label': '명령 찾기' });
 const palList = el('div', { class: 'pal-list', role: 'listbox' });
@@ -10,7 +10,7 @@ function palItems() {
   return [
     ...api.shortcuts.filter((k) => k.action !== 'palette' && k.action !== 'tab').map((k) => ({ kind: k.group, label: k.label.replace(/ \(다른 앱에서는.*\)$/, ''), acc: k.acc, run: () => runAction(k.action, k.arg) })),
     ...[['통계', () => setView('stats')], ['메모리', () => setView('memory')], ['워크스페이스', () => setView('workspace')], ['세션 화면으로', () => setView('sessions')],
-      ['모양 설정 (테마 · 글꼴 · 알림 · CCMy)', () => openLook()], ['단축키 안내', () => showKeys()], ['세션 목록 새로고침', () => $('#btn-refresh').click()], ['CCMy 열기', () => ccmyToggle(true)]].map(([label, run]) => ({ kind: '화면', label, run })),
+      ['단축키 안내', () => openLook('keys')], ['세션 목록 새로고침', refreshAll], ['CCMy 열기', () => ccmyToggle(true)]].map(([label, run]) => ({ kind: '화면', label, run })),
     ...S.sessions.map((s) => ({ kind: '세션', label: s.name, hint: `${shortPath(s.cwd)} · ${s.live ? activity(s) : '꺼짐'}`, run: () => openSession(s.sessionId), alt: () => peekSession(s.sessionId) })),
     ...APP_THEMES.map((x) => ({ kind: '앱 테마', label: x.name, hint: x.id === LOOK.app ? '사용 중' : '', run: look('app', x) })),
     ...SURFACES.map((x) => ({ kind: '카드 스타일', label: x.name || x.id, hint: x.id === LOOK.surface ? '사용 중' : '', run: look('surface', x) })),

@@ -1,7 +1,7 @@
 'use strict';
 // 폰 원격 (QuantumMate 모바일, 2026-11-28) :: 세션 목록을 QuantumMate 서버에 올리고, 폰에서 보낸 지시를 받아 세션에 입력한다.
 // 서버 :: quantum-mate server/internal/api/ccm.go. 인증은 팀앱이 둔 collect.json 의 수집 토큰 (appusage.js 와 같음)
-//   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (모양 › 알림 › 폰 원격)
+//   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (설정 › 알림 › 폰 원격)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
 //   POST /ccm/wait → {wake}   깨우기 (12/2) :: 서버가 붙잡아 두다가 폰이 지시를 넣거나 세션 상세를 열면 바로 돌려줌 → 곧장 sync (waitLoop)

@@ -5,7 +5,7 @@
 // the agent as an "[이벤트]" message, so it reads the session and says what is going on instead of just relaying the alert.
 // 세션: the plain card list (no LLM), derived from S.sessions on every poll. A new alert or briefing shows a one-line peek
 // beside the bubble; the panel opens on a click, never by itself, so it cannot cover the terminal or take focus.
-const CCMY_CHARS = { // id → [name, 96×96 SVG body] · the choice is LOOK.ccmyChar (모양 › CCMy)
+const CCMY_CHARS = { // id → [name, 96×96 SVG body] · the choice is LOOK.ccmyChar (설정 › CCMy)
   robot: ["로봇", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M48 15v11\" stroke=\"#d7dae0\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><circle cx=\"48\" cy=\"13\" r=\"5\" fill=\"#4caf7d\"/><rect x=\"13\" y=\"42\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#d97757\"/><rect x=\"75\" y=\"42\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#d97757\"/><rect x=\"19\" y=\"26\" width=\"58\" height=\"48\" rx=\"16\" fill=\"#e58a68\"/><rect x=\"27\" y=\"35\" width=\"42\" height=\"24\" rx=\"10\" fill=\"#15181d\"/><path d=\"M35 42l7 5-7 5\" fill=\"none\" stroke=\"#4caf7d\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"50\" y=\"45\" width=\"11\" height=\"4.5\" rx=\"2\" fill=\"#4caf7d\"/><path d=\"M41 66h14\" stroke=\"#15181d\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>"],
   cat: ["고양이 봇", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M22 44L24 18l20 12zM74 44L72 18 52 30z\" fill=\"#d97757\"/><path d=\"M27 36l1-10 9 6zM69 36l-1-10-9 6z\" fill=\"#f4b9a0\"/><rect x=\"18\" y=\"28\" width=\"60\" height=\"50\" rx=\"22\" fill=\"#e58a68\"/><rect x=\"26\" y=\"38\" width=\"44\" height=\"22\" rx=\"10\" fill=\"#15181d\"/><path d=\"M35 44l7 5-7 5\" fill=\"none\" stroke=\"#4caf7d\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"50\" y=\"47\" width=\"11\" height=\"4.5\" rx=\"2\" fill=\"#4caf7d\"/><path d=\"M44 67l4 3 4-3\" fill=\"none\" stroke=\"#15181d\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10 58h10M10 66l10-3M86 58H76M86 66l-10-3\" stroke=\"#d7dae0\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\".7\"/>"],
   ghost: ["유령", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M22 78V44a26 26 0 0 1 52 0v34l-8.7-7-8.6 7-8.7-7-8.7 7-8.6-7z\" fill=\"#d7dae0\"/><path d=\"M34 40l9 6-9 6\" fill=\"none\" stroke=\"#d97757\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"51\" y=\"43\" width=\"13\" height=\"6\" rx=\"2.5\" fill=\"#15181d\"/><ellipse cx=\"48\" cy=\"60\" rx=\"4\" ry=\"3\" fill=\"#15181d\"/><circle cx=\"30\" cy=\"56\" r=\"3.5\" fill=\"#e58a68\" opacity=\".6\"/><circle cx=\"66\" cy=\"56\" r=\"3.5\" fill=\"#e58a68\" opacity=\".6\"/>"],
@@ -69,7 +69,7 @@ const ccmyNewCheck = () => { const d = ccmyThread.querySelector('.ccmy-newline')
 ccmyThread.addEventListener('scroll', ccmyNewCheck);
 const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyNewPill, ccmyThread);
 const ccmyCount = el('span', { class: 'pill', hidden: '' });
-const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (모양 › CCMy에서 바꿉니다)' });
+const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (설정 › CCMy에서 바꿉니다)' });
 const ccmySeg = el('div', { class: 'ccmy-seg' }, ...[['chat', '대화'], ['list', '세션']].map(([v, t]) => el('button', { 'data-v': v, onclick: () => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); } }, t, v === 'list' ? ccmyCount : null)));
 const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
 // one box: the text on top, quick questions and send on the row below
@@ -138,12 +138,12 @@ function ccmyDone(s) { // from trackDone: a session that worked for a while and 
   CCMY.done = [{ id: s.sessionId, at: Date.now() }, ...CCMY.done.filter((d) => d.id !== s.sessionId)].slice(0, 20);
   ccmyAlert(s, '작업 완료');
 }
-// An alert: a peek right away, and (unless switched off under 모양 › 알림) the agent reads the session and briefs.
+// An alert: a peek right away, and (unless switched off under 설정 › 알림) the agent reads the session and briefs.
 // ---- 이어서 진행: for a session the user switched it on for (with a goal), CCMy answers by itself when the session stops, so
 // the work goes on. Limits live here and in src/ccmy.js (auto_continue): a send count and a time limit per
 // session, only a running background session, never a wait without a question (may be a permission menu), never anything on
 // the forbidden list (merge, push, deploy, delete, …) — those go to the user. Kept across restarts (ccmySave below), with the count and the time limit.
-// defaults from 모양 › 이어서 진행 (LOOK.ccmyAutoMax / ccmyAutoHours / ccmyAutoModel); each start can change the first two
+// defaults from 설정 › 이어서 진행 (LOOK.ccmyAutoMax / ccmyAutoHours / ccmyAutoModel); each start can change the first two
 const ccmyNum = (v, def, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo ? Math.min(n, hi) : def; };
 const ccmyAutoMax = () => Math.round(ccmyNum(typeof LOOK !== 'undefined' && LOOK.ccmyAutoMax, 5, 1, 30));
 const ccmyAutoHours = () => ccmyNum(typeof LOOK !== 'undefined' && LOOK.ccmyAutoHours, 2, 0.25, 24);
@@ -167,7 +167,7 @@ function ccmyAutoStart(s) {
     el('form', { method: 'dialog' }, el('h3', { text: `CCMy 이어서 진행 · ${s.name}` }),
       el('label', {}, '목표 (여기까지는 CCMy가 알아서 답합니다)', goal),
       el('div', { class: 'grid2' }, el('label', {}, '자동 전송 횟수', max), el('label', {}, '시간 (시간 단위)', hours)),
-      el('p', { class: 'hint', text: `세션이 멈추거나 물어보면 CCMy(${ccmyAutoModel()})가 대화를 읽고 목표 안에서 답을 보냅니다. 횟수나 시간을 넘으면 꺼집니다. 기본값과 결정 모델은 모양 › 이어서 진행에서 바꿉니다. 머지 · 푸시 · 배포 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴는 답하지 않고 알림으로 넘깁니다. 앱을 다시 켜도 이어집니다.` }),
+      el('p', { class: 'hint', text: `세션이 멈추거나 물어보면 CCMy(${ccmyAutoModel()})가 대화를 읽고 목표 안에서 답을 보냅니다. 횟수나 시간을 넘으면 꺼집니다. 기본값과 결정 모델은 설정 › 이어서 진행에서 바꿉니다. 머지 · 푸시 · 배포 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴는 답하지 않고 알림으로 넘깁니다. 앱을 다시 켜도 이어집니다.` }),
       el('div', { class: 'row right' }, el('button', { value: 'cancel', text: '취소' }), el('button', { value: 'ok', class: 'primary', text: '시작' }))));
   document.body.append(dlg); dlg.showModal(); goal.focus();
 }
@@ -189,7 +189,7 @@ function ccmyAutoSent(sessionId, text) {
   const a = CCMY.auto.get(sessionId); if (!a) return;
   a.count++; ccmySave(); CCMY.msgs.push({ who: 'auto', name: a.name, sessionId, text, n: a.count, max: a.max }); ccmyRender(); ccmyThreadRender();
 }
-// An alert should be hard to miss: the bubble swells twice and a short two-note chime plays (모양 › CCMy › 알림 소리).
+// An alert should be hard to miss: the bubble swells twice and a short two-note chime plays (설정 › CCMy › 알림 소리).
 // With the chime on, the OS notifications in app.js go silent so one alert does not sound twice.
 const ccmySoundOn = () => !(typeof LOOK !== 'undefined' && LOOK.ccmySound === 'off');
 let ccmyAudio = null;
@@ -209,7 +209,7 @@ function ccmyRing() {
   } catch { /* no audio device: the animation alone */ }
 }
 ccmyFab.addEventListener('animationend', (e) => { if (e.animationName === 'ccmy-ring') ccmyFab.classList.remove('ring'); });
-// ---- 감시 (모양 › CCMy): no model call, only what the app already polls. A session that says it is working but has
+// ---- 감시 (설정 › CCMy): no model call, only what the app already polls. A session that says it is working but has
 // written nothing for a while (a hung command, a loop that never ends) and account usage near its limit both ring like an alert.
 // Each fires once: a stall until the session writes again, a usage window until it resets.
 const ccmyWatchOn = () => !(typeof LOOK !== 'undefined' && LOOK.ccmyWatch === 'off');
@@ -412,7 +412,7 @@ function ccmyTick() {
   }
   ccmyLinkPump(); ccmyWatch();
 }
-// 자리 비움 알림 (모양 › 알림): the same alert as one line to a webhook, only when nobody has touched the computer for a while
+// 자리 비움 알림 (설정 › 알림): the same alert as one line to a webhook, only when nobody has touched the computer for a while
 function ccmyAway(title, detail) {
   const url = typeof LOOK !== 'undefined' && LOOK.ccmyHook; if (!url) return;
   api.ccmyAway({ url, idleMin: ccmyNum(LOOK.ccmyHookIdle, 3, 1, 120), text: `CCMy :: ${title}${LOOK.ccmyHookBody === 'on' && detail ? `\n${String(detail).slice(0, 300)}` : ''}` }).catch(() => {});
@@ -530,7 +530,7 @@ function ccmySuggest(short, text) {
   ccmyThreadRender();
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (모양 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
@@ -565,7 +565,7 @@ function ccmyThreadRender() {
   if (first) first.before(el('div', { class: 'ccmy-newline' }, el('span', { text: '새 메시지' })));
   ccmyThread.scrollTop = stick ? ccmyThread.scrollHeight : was;
 }
-// after a change under 모양 › CCMy: redraw the character everywhere; a new model starts a new conversation
+// after a change under 설정 › CCMy: redraw the character everywhere; a new model starts a new conversation
 function ccmyApplyLook(modelChanged) {
   for (const w of document.querySelectorAll('#ccmy .ccmy-ico')) w.innerHTML = ccmyCharSvg(ccmyChar());
   if (modelChanged) ccmyReset();

@@ -1,5 +1,5 @@
 'use strict';
-// 실험 기능: features that ship in the app but stay off until their code is entered (모양 › CCMy › 실험 기능). Only the SHA-256
+// 실험 기능: features that ship in the app but stay off until their code is entered (설정 › 실험 기능). Only the SHA-256
 // of a code is kept here, so reading the app does not give it away; what is switched on is remembered per computer in
 // <userData>/lab.json. This keeps an unfinished feature out of everyone's way — it is not a security boundary.
 const fs = require('fs');
@@ -11,7 +11,7 @@ let CODES = { // sha256(code, trimmed and upper-cased) → feature
   'd5e721e6886bfb893421ed103061bc603a6e2b5748b1bdd8c84247104c5a568e': 'remote', // 원격 PC (src/machines.js · src/host.js)
   '63780921b4e3a8264976e6289c4c77c96f54bc593d0b0ff7b62574ef8988869f': 'team', // 협업 모드 (src/team.js · src/teammcp.js)
 };
-const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (모양 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)' };
+const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)' };
 let file = null, on = new Set();
 const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
 const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };

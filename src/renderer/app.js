@@ -57,7 +57,7 @@ function setView(v) {
   if (typeof renderAddr === 'function') renderAddr();
 }
 $('#btn-memory').onclick = () => setView(S.view === 'memory' ? 'sessions' : 'memory');
-if (api.dev) { document.title += ' DEV'; $('#btn-refresh').after(el('button', { text: '↻  화면 다시 불러오기 (DEV)', 'data-tip': '고친 화면 코드를 다시 읽습니다 (⌘R) · 메인 쪽 수정은 npm start 를 다시', onclick: () => location.reload() })); $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
+if (api.dev) { document.title += ' DEV'; $('#profile-menu').before(el('span', { class: 'dev-pill', text: 'DEV', 'data-tip': '개발용 앱 :: 설정 · CCMy 폴더가 설치된 앱과 따로이고, 자동 전송은 막혀 있습니다' })); }
 $('#btn-workspace').onclick = () => setView(S.view === 'workspace' ? 'sessions' : 'workspace');
 // every full-screen view (워크스페이스 · 통계 · 메모리) carries a way back: this button, Esc, or any session tab
 const viewCloseBtn = () => el('button', { class: 'view-close', text: '× 세션으로', 'data-tip': '세션 화면으로 돌아가기 (Esc)', onclick: () => setView('sessions') });
@@ -147,7 +147,7 @@ function setNeedsOff(ids, off = true) {
 // A stopped session keeps the job's last state (done / working) so a hollow ring still tells how it was left.
 const activity = (s) => needsInput(s) ? 'blocked' : s.live ? (s.status === 'busy' ? 'working' : 'idle') : (s.state === 'blocked' ? 'idle' : s.state || s.status || ''); // a released wait reads as idle
 let prevNeeds = null; // null until the first load, so sessions already waiting at startup do not fire
-// 작업 완료 알림 (모양 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
+// 작업 완료 알림 (설정 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
 // on screen in the focused window stay quiet; needs-input has its own notification above.
 const workingSince = new Map(); // sessionId → when it was first seen working
 // finished while the user was looking elsewhere, and not opened since: the green dot and the 완료 pill (a resting session is grey)
@@ -676,7 +676,7 @@ function attachArgs(s) {
   return ['--resume', s.sessionId];
 }
 // xterm setup shared by the Claude terminal and the plain shell: font/theme, fit addon, key handling, auto-fit on resize
-// clicks on a Claude terminal stay local unless 모양 → 「마우스 클릭을 Claude 터미널에 전달」 is on
+// clicks on a Claude terminal stay local unless 설정 › 터미널 글꼴 · 투명도 → 「마우스 클릭을 Claude 터미널에 전달」 is on
 const clicksLocal = () => !(typeof LOOK !== 'undefined' && LOOK.termClicks === 'on');
 // localClicks: a function saying whether this terminal keeps mouse clicks to itself (the Claude terminal) — then drag-selection
 // stays on even while the program tracks the mouse. Omitted (the shell panel) = xterm's default: the program owns the drag.
@@ -716,13 +716,13 @@ function createTerm(s) {
   // ← in an empty prompt backgrounds the session and opens Claude's agents view: kept out while the count says the prompt is empty
   const leftGuard = (e) => {
     if (e.key !== 'ArrowLeft' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || LOOK.leftGuard === 'off' || !t.ptyId || !promptEmpty(t.prompt)) return false;
-    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (모양 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
+    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (설정 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
     return true;
   };
   const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal, swallow: leftGuard });
   const status = el('span', { text: '연결 안 됨' });
   const btn = el('button', { class: 'ico', onclick: () => { t.detached = !!t.ptyId; return t.ptyId ? api.ptyKill(t.ptyId) : attach(s); } }); // detached = the user let go: no auto re-attach
-  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 모양 lives in the gear menu
+  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 설정 lives behind the toolbar's 설정 button
   // one button toggles: detach only ends the `claude attach` client, the background session keeps running
   t.setLabel = () => { const live = (S.sessions.find((x) => x.sessionId === s.sessionId) || s).live; const [icon, tip] = t.ptyId ? (live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']); btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip; }; // fresh state: s is the object from when the tab was built
   t.setLabel();
@@ -1345,7 +1345,8 @@ function runAction(action, arg) {
   else if (action === 'splitSwap') swapSplit();
   else if (action === 'splitLayout') { if (groupShown() && (groupSessions()?.length || 0) > 2) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
-  else if (action === 'keys') showKeys();
+  else if (action === 'keys') openLook('keys');
+  else if (action === 'settings') openLook();
   else if (action === 'tree') $('#btn-tree').click();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
   else if (action === 'palette') openPalette();
@@ -1372,22 +1373,18 @@ document.addEventListener('keydown', (e) => {
 api.onSessionsChanged(loadSessions);
 api.onTeamChanged(() => loadSessions()); // 협업 모드: a member added or taken out (src/team.js)
 api.onMemoryChanged(() => { S.memory = null; if (S.view === 'memory') loadMemory(); });
-$('#btn-refresh').onclick = () => { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); };
-// ---------- 단축키 안내: the menu's own table (main.js SHORTCUTS) plus the few keys handled in the page ----------
+function refreshAll() { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); } // 설정 › 정보 · 업데이트, palette
+// ---------- 설정 › 단축키: the menu's own table (main.js SHORTCUTS) plus the few keys handled in the page ----------
 const accLabel = (a) => a.split('+').map((k) => (isMac ? { CmdOrCtrl: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Left: '←', Right: '→' } : { CmdOrCtrl: 'Ctrl', Left: '←', Right: '→' })[k] || k).join(isMac ? '' : '+');
-function showKeys() {
+function keysPage() {
   const rows = [...api.shortcuts.filter((k) => !/^[2-9]번째 탭$/.test(k.label)).map((k) => (/^1번째 탭$/.test(k.label) ? { ...k, label: '1 ~ 9번째 탭', acc: k.acc.replace(/1$/, '1…9') } : k)),
     { group: '세션 · 탭', label: '1 ~ 9번째 탭 (다른 방법)', acc: 'Alt+1…9' }, { group: '기타', label: '세션 화면으로 돌아가기 · 메뉴 닫기', acc: 'Esc' }, { group: '기타', label: '대화상자 확인', acc: 'Enter' }];
   const groups = [...new Set(rows.map((r) => r.group))];
-  $('#keys-body').replaceChildren(...groups.flatMap((g) => [el('h4', { text: g }), el('div', { class: 'keys-grid' }, ...rows.filter((r) => r.group === g).flatMap((r) => [el('span', { text: r.label }), el('kbd', { text: accLabel(r.acc) })]))]),
+  return el('div', { class: 'keys-body' }, ...groups.flatMap((g) => [el('h4', { text: g }), el('div', { class: 'keys-grid' }, ...rows.filter((r) => r.group === g).flatMap((r) => [el('span', { text: r.label }), el('kbd', { text: accLabel(r.acc) })]))]),
     el('p', { class: 'hint', text: '터미널에 포커스가 있어도 동작합니다. 같은 목록이 상단 메뉴 「탭」에도 있습니다.' }));
-  $('#dlg-keys').showModal();
 }
-$('#btn-keys').onclick = showKeys;
-const gearMenu = $('#gear-menu'); // hover menu like 세션 ▾: a click on an item shuts it until the pointer leaves
-$('#app-ver').textContent = api.appVersion;
 // ---------- app update: a GitHub Release newer than this build puts a button in the header; a click downloads this machine's
-// installer into ~/Downloads and opens it (the user drags the app over the installed one). 톱니 메뉴 → 업데이트 확인 asks now. ----------
+// installer into ~/Downloads and opens it (the user drags the app over the installed one). 설정 › 정보 · 업데이트 (or the 설정 footer) asks now. ----------
 let UPD = null;
 function showUpdate(info) {
   UPD = info; const b = $('#btn-update');
@@ -1412,7 +1409,7 @@ async function downloadUpdateFlow() {
   askConfirm(`${r.file}\n\n열린 설치 이미지의 앱을 /Applications에 끌어 넣어 덮어쓴 뒤 이 앱을 다시 실행하면 v${UPD.version}입니다. 열어 둔 탭과 세션은 그대로입니다.`, { title: `v${UPD.version} 내려받음`, ok: '확인', danger: false, notice: true });
 }
 $('#btn-update').onclick = downloadUpdateFlow;
-// the version labels (톱니 메뉴 footer, 세션 flyout bar) are the check buttons: a click asks GitHub now and writes the verdict
+// the 업데이트 확인 buttons (설정) and the version label in the 세션 flyout bar are the check buttons: a click asks GitHub now and writes the verdict
 // beside the version — 최신, 릴리스 없음, or "vX 있음" with a 내려받기 button (the header button appears too)
 function renderCheckResult(statusEl, r) {
   if (!r || r.error) { statusEl.replaceChildren(`· 확인 실패${r?.error ? ` (${r.error})` : ''}`); return; }
@@ -1421,10 +1418,6 @@ function renderCheckResult(statusEl, r) {
   statusEl.replaceChildren(`· v${r.version} 있음 `, el('button', { class: 'chk', text: '내려받기', 'data-tip': r.asset ? `${r.asset.name}을(를) ~/Downloads에 받아 엽니다` : '릴리스 페이지를 엽니다', onclick: downloadUpdateFlow }));
 }
 async function checkUpdateInline(statusEl) { statusEl.replaceChildren('· 확인 중…'); renderCheckResult(statusEl, await api.checkUpdate(true)); }
-$('#ver-row').onclick = () => checkUpdateInline($('#ver-status'));
-gearMenu.querySelector('.gear-pop').addEventListener('click', (e) => { if (e.target.closest('button')) { gearMenu.classList.remove('open'); gearMenu.classList.add('closed'); } });
-gearMenu.onmouseleave = () => gearMenu.classList.remove('closed', 'open');
-$('#btn-gear').onclick = () => { gearMenu.classList.remove('closed'); gearMenu.classList.toggle('open'); };
 
 // ---------- boot ----------
 const q = new URLSearchParams(location.hash.slice(1)); // dev aid: #tab=stats&sel=<short id>&view=memory

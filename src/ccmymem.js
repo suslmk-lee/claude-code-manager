@@ -30,7 +30,7 @@ function add(text, scope) { // → the saved note; throws with a message for the
   const note = { scope: one(scope, 400) || ALL, text: one(text) }, notes = load();
   if (!note.text) throw new Error('기억할 내용이 없습니다.');
   if (notes.some((n) => n.scope === note.scope && n.text === note.text)) return note;
-  if (notes.length >= MAX_NOTES) throw new Error(`지침은 ${MAX_NOTES}개까지 둘 수 있습니다. 모양 › 기억에서 안 쓰는 것을 지워 주세요.`);
+  if (notes.length >= MAX_NOTES) throw new Error(`지침은 ${MAX_NOTES}개까지 둘 수 있습니다. 설정 › 기억에서 안 쓰는 것을 지워 주세요.`);
   save([...notes, note]); return note;
 }
 function del(text, scope) { // exact (scope given, from the settings list) or by a part of the text (the agent's forget) → removed notes

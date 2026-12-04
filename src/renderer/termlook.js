@@ -1,5 +1,5 @@
 'use strict';
-/* global el, $, S */
+/* global el, $, S, UPD, renderCheckResult, checkUpdateInline, keysPage, refreshAll */
 // Terminal look: colour theme + font for every xterm in the app (Claude terminal and 셸). Saved in localStorage
 // ("termLook"), applied live. Themes are the usual 16-colour palettes; the first one keeps xterm's defaults.
 
@@ -157,7 +157,7 @@ function uiSwatch(a) { // mini app window: header strip with the accent dot, bod
 let lookPage = 'app'; // the section last viewed; reopening lands there
 let LAB_ON = new Set(); // 켜 둔 실험 기능 (src/lab.js): 원격 PC 쪽 화면은 켜져 있을 때만
 api.labList().then((l) => { LAB_ON = new Set(l.map((x) => x.id)); }).catch(() => {});
-// 모양 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
+// 설정 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
 const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
@@ -210,10 +210,10 @@ function machinesPage() {
     el('p', { class: 'hint', text: '세션은 그 PC 에서 돌고, 이 앱을 닫아도 계속됩니다. 터미널 · 대화 · 폰 원격은 그대로 쓸 수 있고, 폴더 트리 · 통계 · 메모리는 이 PC 의 것만 보입니다.' }));
 }
 function closeLook() { const d = $('#term-look'); if (d) { if (d.open) d.close(); d.remove(); } }
-// 모양: a centred modal — sections down the left (앱 테마 · 카드 스타일 · 터미널 · 터미널 테마), the chosen one on the right
+// 설정: a large centred modal — pages down the left in four groups (화면 | 알림 · CCMy | 연결 | 앱), the chosen one on the right
 // a number field bound to LOOK[key], clamped to lo…hi
 const lookNum = (key, def, lo, hi, step) => el('input', { type: 'number', min: String(lo), max: String(hi), step: String(step), value: String(LOOK[key] || def), onchange: (e) => { const n = Number(e.target.value); LOOK[key] = Number.isFinite(n) && n >= lo ? Math.min(n, hi) : def; e.target.value = String(LOOK[key]); applyLook(); } });
-function openLook() {
+function openLook(page) {
   if ($('#term-look')) return closeLook();
   const fonts = FONT_CANDIDATES.filter(hasFont);
   const known = !LOOK.font || LOOK.font === 'ui-monospace' || fonts.includes(LOOK.font);
@@ -233,6 +233,8 @@ function openLook() {
       uiSwatch(a), el('span', { class: 'theme-name', text: a.name }))))],
     ['surface', '카드 스타일', () => el('div', { class: 'theme-list' }, ...SURFACES.map((x) => el('div', { class: 'theme-row glass' + (x.id === LOOK.surface ? ' sel' : ''), 'data-surface': x.id, onclick: () => { LOOK.surface = x.id; applyLook(); } },
       el('span', { class: `surf-swatch ${x.id}` }, el('i'), el('i')), el('span', {}, el('span', { class: 'theme-name', text: x.name }), el('span', { class: 'theme-hint', text: x.hint })))))],
+    ['termTheme', '터미널 테마', () => el('div', { class: 'theme-list' }, ...TERM_THEMES.map((t) => el('div', { class: 'theme-row glass' + (t.id === LOOK.theme ? ' sel' : ''), 'data-id': t.id, onclick: () => { LOOK.theme = t.id; applyLook(); } },
+      swatch(t), el('span', { class: 'theme-name', text: t.name }))))],
     ['term', '터미널 글꼴 · 투명도', () => el('div', {},
       el('div', { class: 'look-row' }, el('span', { class: 'look-label', text: '글꼴' }), sel, size, el('span', { class: 'look-unit', text: 'px' })),
       custom,
@@ -269,14 +271,6 @@ function openLook() {
       el('label', { class: 'look-field' }, '모델', el('select', { onchange: (e) => { LOOK.ccmyModel = e.target.value; applyLook(); ccmyApplyLook(true); } }, // a <select>, not a datalist: select.js themes its list
         ...[...new Set(['haiku', 'sonnet', 'opus', 'fable', ccmyModel()])].map((m) => el('option', { value: m, text: m === 'haiku' ? 'haiku (기본)' : m, selected: m === ccmyModel() ? '' : null })))),
       el('p', { class: 'hint', text: '기본은 haiku 입니다. sonnet · opus · fable 은 판단이 낫지만 알림 요약마다 드는 토큰이 늘어납니다. 바꾸면 CCMy와의 대화가 새로 시작됩니다.' }),
-      el('div', { class: 'look-label', text: '실험 기능' }),
-      (() => { // features still being verified: off until their code is entered (src/lab.js)
-        const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
-        const fill = (items) => (LAB_ON = new Set(items.map((x) => x.id)), list).replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
-        const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
-        api.labList().then(fill);
-        return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
-          el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' })); })(),
       el('div', { class: 'look-label', text: '캐릭터' }),
       el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) x.classList.toggle('sel', x === b); } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; })))],
     ['ccmyAuto', '이어서 진행', () => { const num = lookNum;
@@ -284,7 +278,7 @@ function openLook() {
         el('p', { class: 'hint', text: '세션 탭을 우클릭해 「CCMy 이어서 진행…」을 켜면, 그 세션이 멈출 때마다 CCMy가 대화를 읽고 목표 안에서 답을 보내 작업을 이어 가게 합니다. 여기서는 그 기본값을 정합니다. 횟수와 시간은 켤 때마다 세션별로 바꿀 수 있습니다.' }),
         el('label', { class: 'look-field' }, '결정 모델', el('select', { onchange: (e) => { LOOK.ccmyAutoModel = e.target.value; applyLook(); api.ccmyClose('auto'); } },
           ...[...new Set(['haiku', 'sonnet', 'opus', 'fable', ccmyAutoModel()])].map((m) => el('option', { value: m, text: m === 'sonnet' ? 'sonnet (기본)' : m, selected: m === ccmyAutoModel() ? '' : null })))),
-        el('p', { class: 'hint', text: '보낼지 · 사용자에게 넘길지를 판단하는 모델입니다. 대화용 모델(모양 › CCMy)과 따로 둡니다. 판단이 틀리면 세션이 엉뚱한 방향으로 가므로 sonnet 이상을 권합니다.' }),
+        el('p', { class: 'hint', text: '보낼지 · 사용자에게 넘길지를 판단하는 모델입니다. 대화용 모델(설정 › CCMy)과 따로 둡니다. 판단이 틀리면 세션이 엉뚱한 방향으로 가므로 sonnet 이상을 권합니다.' }),
         el('label', { class: 'look-field' }, '자동 전송 횟수', num('ccmyAutoMax', 5, 1, 30, 1), '회'),
         el('p', { class: 'hint', text: '한 세션에 CCMy가 스스로 보낼 수 있는 답의 수입니다 (1 ~ 30). 다 쓰면 이어서 진행이 꺼지고 알림으로 돌아갑니다.' }),
         el('label', { class: 'look-field' }, '시간', num('ccmyAutoHours', 2, 0.25, 24, 0.25), '시간'),
@@ -306,8 +300,22 @@ function openLook() {
         el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyJournal === 'off' ? null : '', onchange: (e) => { LOOK.ccmyJournal = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업 일지 쓰기'),
         el('p', { class: 'hint', text: '10초 넘게 작업한 세션이 멈출 때마다 한 일을 한 줄로 요약해 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다. 한 줄마다 haiku 를 한 번 부릅니다.' })); }],
     ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage]] : []),
-    ['termTheme', '터미널 테마', () => el('div', { class: 'theme-list' }, ...TERM_THEMES.map((t) => el('div', { class: 'theme-row glass' + (t.id === LOOK.theme ? ' sel' : ''), 'data-id': t.id, onclick: () => { LOOK.theme = t.id; applyLook(); } },
-      swatch(t), el('span', { class: 'theme-name', text: t.name }))))],
+    ['lab', '실험 기능', () => { // features still being verified: off until their code is entered (src/lab.js)
+      const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
+      const fill = (items) => (LAB_ON = new Set(items.map((x) => x.id)), list).replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
+      const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
+      api.labList().then(fill);
+      return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
+        el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' })); }],
+    ['keys', '단축키', keysPage],
+    ['info', '정보 · 업데이트', () => { const st = el('span', { class: 'hint' });
+      if (UPD?.newer) renderCheckResult(st, UPD);
+      return el('div', {},
+        el('div', { class: 'look-row' }, el('span', { class: 'look-label', text: `Claude Code Manager v${api.appVersion}` }), el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(st) }), st),
+        el('p', { class: 'hint', text: '새 버전이 있으면 위쪽에 「업데이트」 버튼도 나타납니다. macOS 는 누르면 내려받아 설치하고 다시 엽니다.' }),
+        el('div', { class: 'look-label', text: '세션 목록' }),
+        el('div', { class: 'look-row' }, el('button', { text: '새로고침', onclick: refreshAll }), api.dev ? el('button', { text: '↻ 화면 다시 불러오기 (DEV)', 'data-tip': '고친 화면 코드를 다시 읽습니다 (⌘R) · 메인 쪽 수정은 npm start 를 다시', onclick: () => location.reload() }) : null),
+        el('p', { class: 'hint', text: '세션 목록과 메모리를 다시 읽습니다. 보통은 저절로 바뀌므로 목록이 어긋나 보일 때만 누르면 됩니다.' })); }],
   ];
   const NAV_ICON = { // 24×24 stroke icons for the side menu, by page id
     app: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.7 1.8-1.5 0-.9-.8-1.3-.8-2.2 0-.9.8-1.6 1.8-1.6h1.6a4 4 0 0 0 4.1-4C20.5 7 16.7 3.5 12 3.5z"/><path d="M8 11h.01M11.5 7.5h.01M15.5 9h.01"/>',
@@ -318,17 +326,27 @@ function openLook() {
     ccmyMem: '<path d="M6 4.500h9.500L19 8v11.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3.5"/>',
     ccmy: '<rect x="5" y="8" width="14" height="11" rx="4"/><path d="M12 8V4.500M9.5 13.500h.01M14.5 13.500h.01"/>',
     machines: '<rect x="3.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M7 16h4M9 12.500V16"/><rect x="15" y="9.5" width="5.5" height="10" rx="1.5"/><path d="M17.5 17h.01"/>',
+    lab: '<path d="M9.5 3.5h5M10.5 3.5v6L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L13.5 9.5v-6"/><path d="M7.5 14.5h9"/>',
+    keys: '<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
     termTheme: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.500M13 15h3.5"/>',
   };
-  const main = el('div', { class: 'look-main' });
-  const side = el('div', { class: 'look-side' }, ...PAGES.map(([id, name]) => { const b = el('button', { class: 'look-nav', 'data-page': id, onclick: () => show(id) }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24">${NAV_ICON[id] || NAV_ICON.ccmy}</svg>`); return b; }));
+  const main = el('div', { class: 'look-main' }), footSt = el('span', { class: 'hint' });
+  const GROUP = { app: '화면', notify: '알림 · CCMy', machines: '연결', lab: '연결', keys: '앱' }; // side-menu headings, keyed by the first page under each
+  let group = '';
+  const side = el('div', { class: 'look-side' }, ...PAGES.flatMap(([id, name]) => {
+    const head = GROUP[id] && GROUP[id] !== group ? el('div', { class: 'look-group', text: (group = GROUP[id]) }) : null;
+    const badge = id === 'machines' ? el('span', { class: 'look-badge lab', text: '실험' }) : id === 'info' && UPD?.newer ? el('span', { class: 'look-badge upd', text: '새 버전' }) : null;
+    const b = el('button', { class: 'look-nav', 'data-page': id, onclick: () => show(id) }, el('span', { text: name }), badge);
+    b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24">${NAV_ICON[id] || NAV_ICON.ccmy}</svg>`); return [head, b]; }));
   const show = (id) => { lookPage = id; const [, name, build] = PAGES.find((p) => p[0] === id) || PAGES[0]; side.querySelectorAll('.look-nav').forEach((b) => b.classList.toggle('active', b.dataset.page === id)); main.replaceChildren(el('h4', { text: name }), build()); main.scrollTop = 0; };
   const dlg = el('dialog', { id: 'term-look', class: 'look-dlg glass', onclose: () => dlg.remove(), onclick: (e) => { if (e.target === dlg) dlg.close(); } }, // a click on the backdrop closes
-    el('div', { class: 'look-head' }, el('b', { text: '모양' }), el('button', { class: 'x', text: '×', onclick: () => dlg.close() })),
-    el('div', { class: 'look-body' }, side, main));
+    el('div', { class: 'look-head' }, el('b', { text: '설정' }), el('button', { class: 'x', text: '×', onclick: () => dlg.close() })),
+    el('div', { class: 'look-body' }, side, main),
+    el('div', { class: 'look-foot' }, `Claude Code Manager v${api.appVersion} · 바뀐 설정은 바로 적용되고 저장됩니다`, footSt, el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(footSt) })));
   document.body.append(dlg);
   dlg.showModal();
-  show(PAGES.some((p) => p[0] === lookPage) ? lookPage : 'app');
+  show(page || (PAGES.some((p) => p[0] === lookPage) ? lookPage : 'app'));
 }
-$('#btn-look').onclick = () => openLook(); // the gear menu is the one entry point
+$('#btn-gear').onclick = () => openLook(); // also ⌘, (main.js SHORTCUTS 'settings') and the palette
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look')) closeLook(); }, true);
