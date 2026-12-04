@@ -982,14 +982,14 @@ html #addr.swap > * { animation:addr-in .2s var(--ease-out); } @keyframes addr-i
 
 /* ---- the card style still shapes the chosen tab: each one lends its own edge, tint and corner to the browser-tab shape.
    The tab always ends in the tool row's colour (--bar) at the bottom, so the two stay one piece. ---- */
-html[data-surface="glass"] { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--fg) 11%, var(--bar)), var(--bar) 75%); --tab-edge:inset 0 1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07); }
-html[data-surface="mono"] { --tab-r:7px; --tab-edge:inset 0 1px 0 var(--line2), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
-html[data-surface="tonal"] { --tab-r:16px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 26%, var(--bar)), var(--bar) 90%); }
-html[data-surface="neo"] { --tab-edge:-3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent), 3px -3px 7px rgba(0,0,0,.5); }
-html[data-surface="paper"] { --tab-r:8px; --tab-edge:inset 0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 -3px 8px rgba(0,0,0,.35); }
-html[data-surface="glow"] { --tab-r:7px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 14%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 var(--acc), inset 1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), inset -1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), 0 -5px 14px -5px var(--acc); }
-html[data-surface="aurora"] { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 color-mix(in srgb, var(--acc) 50%, transparent), inset 1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent), inset -1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent); }
-html[data-surface="brutal"] { --tab-r:0px; --tab-edge:inset 0 2px 0 var(--fg), inset 2px 0 0 var(--fg), inset -2px 0 0 var(--fg); }
+html[data-surface="glass"], html[data-surface="glass"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--fg) 11%, var(--bar)), var(--bar) 75%); --tab-edge:inset 0 1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07); }
+html[data-surface="mono"], html[data-surface="mono"] #tabs .tgroup.team { --tab-r:7px; --tab-edge:inset 0 1px 0 var(--line2), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+html[data-surface="tonal"], html[data-surface="tonal"] #tabs .tgroup.team { --tab-r:16px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 26%, var(--bar)), var(--bar) 90%); }
+html[data-surface="neo"], html[data-surface="neo"] #tabs .tgroup.team { --tab-edge:-3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent), 3px -3px 7px rgba(0,0,0,.5); }
+html[data-surface="paper"], html[data-surface="paper"] #tabs .tgroup.team { --tab-r:8px; --tab-edge:inset 0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 -3px 8px rgba(0,0,0,.35); }
+html[data-surface="glow"], html[data-surface="glow"] #tabs .tgroup.team { --tab-r:7px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 14%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 var(--acc), inset 1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), inset -1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), 0 -5px 14px -5px var(--acc); }
+html[data-surface="aurora"], html[data-surface="aurora"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 color-mix(in srgb, var(--acc) 50%, transparent), inset 1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent), inset -1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent); }
+html[data-surface="brutal"], html[data-surface="brutal"] #tabs .tgroup.team { --tab-r:0px; --tab-edge:inset 0 2px 0 var(--fg), inset 2px 0 0 var(--fg), inset -2px 0 0 var(--fg); }
 html[data-surface="brutal"] #tabs .tab.tab.active::before, html[data-surface="brutal"] #tabs .tab.tab.active::after { display:none; } html[data-surface="brutal"] #tabs .tab.tab.active .label { font-weight:700; }
 
 /* ---- the card style on the tool row too: the address pill and the lit icon button ---- */
@@ -1017,8 +1017,7 @@ html.keys-held #tabs .tab:has(.kn) .glyph { display:none; }
 #addr .pbadge { flex:none; margin-left:0; } /* 원격 PC 의 세션: 주소 줄 맨 앞 */
 #tabs .tab.away .label::before { content:'@'; margin-right:3px; color:var(--warn); font-weight:700; } /* 원격 PC 의 세션 (machine name in the tab's tooltip) */
 /* 나란히 보기로 함께 보는 탭: 테두리 하나로 묶은 한 덩어리 · 지금 창은 칸이 채워짐 · 탭마다의 × 대신 끝에 하나 (나란히 보기만 푼다) */
-#tabs .tgroup { display:flex; align-items:center; flex:none; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; border:1px solid color-mix(in srgb, var(--acc) 45%, transparent); border-radius:9px; -webkit-app-region:no-drag; }
-#tabs .tgroup.on { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 10%, transparent); }
+#tabs .tgroup { display:flex; align-items:center; flex:none; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; -webkit-app-region:no-drag; }
 #tabs .tgroup.team { --acc:var(--team); } /* 협업 모드: the same block in the team's colour, labelled 협업 */
 #tabs .tgroup.team .gicon { align-items:center; gap:4px; font-size:11.5px; font-weight:700; white-space:nowrap; }
 /* 새 세션: 실행 방식 tabs in the title · 협업 모드's team as its four panes (#new-team) */
@@ -1041,15 +1040,37 @@ html.keys-held #tabs .tab:has(.kn) .glyph { display:none; }
 #dlg-new #new-persona { resize:vertical; line-height:1.5; }
 #dlg-new .row.right { align-items:center; } #dlg-new .row.right .note { margin-right:auto; color:var(--dim); font-size:11px; }
 #dlg-new #new-ok.team { background:var(--team); border-color:var(--team); color:#fff; }
-#tabs .tgroup.drop-in { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 40%, transparent); } /* a tab dragged over it joins on drop */
 html #tabs .tgroup .tab.tab { height:28px; border-radius:7px; padding:0 8px; min-width:110px; max-width:170px; flex:0 1 auto; } /* the block keeps its width (the strip scrolls): its names never squeeze to nothing */
-html #tabs .tgroup .tab.tab.active { background:color-mix(in srgb, var(--acc) 24%, transparent); box-shadow:none; }
 html #tabs .tgroup .tab.tab.active::before, html #tabs .tgroup .tab.tab.active::after { display:none; }
 #tabs .tgroup .tab .x { display:none; }
 #tabs .tgroup .gicon { display:flex; padding:0 6px 0 4px; color:var(--acc); cursor:pointer; }
 #tabs .tgroup .gicon svg { width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 #tabs .tgroup > .x { padding:0 4px; border-radius:4px; color:var(--dim); line-height:1; cursor:pointer; }
 #tabs .tgroup > .x:hover { background:var(--sel); color:var(--fg); }
+/* 나란히 보기 묶음도 카드 스타일을 따른다: 고른 묶음은 고른 탭과 같은 모양(도구 줄로 이어지는 브라우저 탭), 쉬는 묶음은 그 스타일의 칩.
+   묶음 안에서 지금 창의 탭은 그 스타일의 '눌린/고른' 모양. 변수는 .tgroup 에서 풀려서 협업 묶음(--acc = --team)도 제 색을 쓴다 */
+html[data-surface] #tabs .tgroup { position:relative; border:none; border-radius:var(--tab-r, 10px); background:var(--tg-rest-bg, transparent); box-shadow:var(--tg-rest, none); }
+html[data-surface] #tabs .tgroup.on { height:34px; margin-bottom:0; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); }
+html[data-surface] #tabs .tgroup.on::before, html[data-surface] #tabs .tgroup.on::after { content:''; position:absolute; bottom:0; width:10px; height:10px; pointer-events:none; }
+html[data-surface] #tabs .tgroup.on::before { left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
+html[data-surface] #tabs .tgroup.on::after { right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
+html[data-surface] #tabs .tgroup .tab.tab.active { background:var(--tg-sel, color-mix(in srgb, var(--acc) 24%, transparent)); box-shadow:var(--tg-sel-edge, none); border-radius:var(--tg-sel-r, 7px); }
+html[data-surface] #tabs .tgroup.drop-in { box-shadow:0 0 0 2px color-mix(in srgb, var(--acc) 55%, transparent); } /* a tab dragged over it joins on drop */
+
+html[data-surface="glass"] #tabs .tgroup { --tg-rest-bg:linear-gradient(180deg, color-mix(in srgb, var(--fg) 7%, transparent), color-mix(in srgb, var(--fg) 2%, transparent)); --tg-rest:inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.08);
+  --tg-sel:linear-gradient(180deg, color-mix(in srgb, var(--fg) 17%, transparent), color-mix(in srgb, var(--fg) 7%, transparent)); --tg-sel-edge:inset 0 1px 0 rgba(255,255,255,.24), inset 0 0 0 1px rgba(255,255,255,.09); }
+html[data-surface="mono"] #tabs .tgroup { --tg-rest:inset 0 0 0 1px var(--line2); --tg-sel:var(--bg); --tg-sel-edge:inset 0 0 0 1px var(--acc); --tg-sel-r:5px; }
+html[data-surface="tonal"] #tabs .tgroup { --tg-rest-bg:color-mix(in srgb, var(--fg) 6%, var(--bg)); --tg-sel:color-mix(in srgb, var(--acc) 30%, var(--bg)); --tg-sel-r:999px; }
+html[data-surface="neo"] #tabs .tgroup { --tg-rest-bg:var(--bg); --tg-rest:-3px -3px 7px color-mix(in srgb, var(--fg) 5%, transparent), 3px 3px 7px rgba(0,0,0,.45);
+  --tg-sel:var(--bg); --tg-sel-edge:inset 2px 2px 5px rgba(0,0,0,.55), inset -2px -2px 5px color-mix(in srgb, var(--fg) 6%, transparent); --tg-sel-r:8px; }
+html[data-surface="paper"] #tabs .tgroup { --tg-rest-bg:var(--panel); --tg-rest:0 2px 0 color-mix(in srgb, var(--fg) 7%, var(--panel)), 0 3px 6px rgba(0,0,0,.35);
+  --tg-sel:var(--raised); --tg-sel-edge:0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 3px 6px rgba(0,0,0,.35); --tg-sel-r:6px; }
+html[data-surface="glow"] #tabs .tgroup { --tg-rest:inset 0 0 0 1px color-mix(in srgb, var(--acc) 32%, transparent); --tg-sel:color-mix(in srgb, var(--acc) 12%, var(--bg)); --tg-sel-edge:inset 0 0 0 1px var(--acc), 0 0 12px -4px var(--acc); --tg-sel-r:5px; }
+html[data-surface="aurora"] #tabs .tgroup { --tg-rest-bg:color-mix(in srgb, var(--fg) 5%, transparent); --tg-rest:inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
+  --tg-sel:color-mix(in srgb, var(--acc) 24%, transparent); --tg-sel-edge:inset 0 0 0 1px color-mix(in srgb, var(--acc) 48%, transparent); --tg-sel-r:8px; }
+html[data-surface="brutal"] #tabs .tgroup { --tg-rest-bg:var(--bg); --tg-rest:inset 0 0 0 2px var(--fg); --tg-sel:var(--fg); --tg-sel-r:0px; }
+html[data-surface="brutal"] #tabs .tgroup .tab.tab.active .label, html[data-surface="brutal"] #tabs .tgroup .tab.tab.active .label .txt { color:var(--bg); font-weight:700; }
+html[data-surface="brutal"] #tabs .tgroup.on::before, html[data-surface="brutal"] #tabs .tgroup.on::after { display:none; }
 
 /* ---- command palette ---- */
 dialog.palette { width:min(620px, 92vw); margin-top:12vh; padding:0; overflow:hidden; border-radius:14px; }
