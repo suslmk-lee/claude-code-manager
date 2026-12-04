@@ -514,7 +514,7 @@ td.num { text-align:right; }
 #session-detail { view-transition-name:detail; }
 /* browser.js slide: the browser and each pane move as pictures between before and after. A picture keeps its own size inside its
    moving box (clipped, not stretched): the browser slides in from the right, a folding pane shrinks down to its head */
-::view-transition-group(*) { animation-duration:.32s; animation-timing-function:cubic-bezier(.3,.7,.3,1); overflow:hidden; }
+::view-transition-group(*) { animation-duration:.5s; animation-timing-function:cubic-bezier(.3,.7,.3,1); overflow:hidden; }
 ::view-transition-old(*), ::view-transition-new(*) { inline-size:auto; block-size:auto; }
 header .dev-pill { flex:none; padding:1px 8px; border-radius:6px; background:var(--warn); color:#14110f; font-size:11px; font-weight:800; letter-spacing:.8px; }
 /* folder tree (left of the session) */
