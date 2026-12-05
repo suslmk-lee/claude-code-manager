@@ -122,24 +122,62 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
     assert.equal((await run(['list'])).out, 'c502e4a2  CCM @MAC_M1\n');
     assert.deepEqual(app.got[2].args, { list: true });
   } finally { app.close(); }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccms-')), profiles = [{ dir: path.join(root, '.claude') }, { dir: path.join(root, '.claude-work') }];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccms-')), profiles = [{ dir: path.join(root, '.claude') }, { dir: path.join(root, '.claude-work') }, { dir: path.join(root, '.claude-bad') }];
+  const other = { hooks: [{ type: 'command', command: 'orca-hook.sh', timeout: 10 }] };
+  fs.mkdirSync(profiles[0].dir, { recursive: true }); fs.writeFileSync(path.join(profiles[0].dir, 'settings.json'), JSON.stringify({ model: 'opus', hooks: { Stop: [other], UserPromptSubmit: [other] } }));
+  fs.mkdirSync(profiles[2].dir, { recursive: true }); fs.writeFileSync(path.join(profiles[2].dir, 'settings.json'), '{ broken');
+  const settings = (p) => JSON.parse(fs.readFileSync(path.join(p.dir, 'settings.json'), 'utf8'));
   ccmsend.install({ profiles, userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
-  for (const p of profiles) {
-    assert.match(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'SKILL.md'), 'utf8'), /^---\nname: ccm-send\n/);
+  ccmsend.install({ profiles, userData: root, sock: '/tmp/t.sock', name: 'ccm-send' }); // again (every CCM start): no second hook
+  for (const p of profiles.slice(0, 2)) {
+    assert.match(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'SKILL.md'), 'utf8'), /^---\nname: ccm-send\n[^]*\(회신\)/);
     assert.ok(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'ccm-send'), 'utf8').includes(`'${path.join(root, 'ccm-send.js')}' '/tmp/t.sock'`));
+    const mine = settings(p).hooks.Stop.filter((e) => JSON.stringify(e).includes('ccm-inbox'));
+    assert.equal(mine.length, 1);
+    assert.deepEqual(mine[0].hooks[0], { type: 'command', command: `exec /bin/sh '${path.join(p.dir, 'skills', 'ccm-send', 'ccm-inbox')}'`, asyncRewake: true, timeout: 86400 });
   }
+  assert.deepEqual(settings(profiles[0]).hooks.Stop[0], other); assert.equal(settings(profiles[0]).model, 'opus'); // the rest of the file stays
+  assert.equal(fs.readFileSync(path.join(profiles[2].dir, 'settings.json'), 'utf8'), '{ broken'); // unparseable: left alone
   ccmsend.uninstall({ profiles, name: 'ccm-send' });
   for (const p of profiles) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', 'ccm-send')));
-  // who `to` names: only running background sessions, not the sender, a 원격 PC's by name, short id or name@PC
+  assert.deepEqual(settings(profiles[0]), { model: 'opus', hooks: { Stop: [other], UserPromptSubmit: [other] } }); // only ours went
+  assert.deepEqual(settings(profiles[1]), {});
+  // who `to` names: any running session but the sender (a terminal one by inbox), a 원격 PC's by name, short id or name@PC
   const S = (sessionId, short, name, o = {}) => ({ sessionId, short, name, live: true, kind: 'background', cwd: '/w', profile: 'default', ...o });
   const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' })];
   const r = ccmsend.resolve(all, 'me-1', { to: '@ CCM', text: ' 알림 고쳐 ' });
-  assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate → CCM] 알림 고쳐'); assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
+  assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate (aaaa1111) → CCM] 알림 고쳐'); assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM@MAC_M1', text: 'x' }).target.short, 'c502e4a2');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x' }).error, /여럿입니다[^]*bbbb2222[^]*cccc3333/);
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'cccc3333', text: 'x' }).target.name, 'dup');
-  assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /실행 중이 아니라/);
-  assert.match(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).error, /실행 중이 아니라/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /꺼져 있어/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).target.kind, 'interactive');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'mate', text: 'x' }).error, /세션이 없습니다/); // not to itself
-  assert.doesNotMatch(ccmsend.resolve(all, 'me-1', { list: true }).text, /mate|off|term/);
+  const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
+  assert.doesNotMatch(l, /mate|off/); assert.match(l, /eeee5555 {2}term \(터미널\)/);
+  assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);
+  assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: false }), /아직 받을 준비가 안 됐습니다/);
+});
+
+// the inbox watcher the Stop hook runs: wakes the session (exit 2, the message on stderr) with what is waiting or arrives,
+// and steps aside (exit 0) for the next turn's watcher
+test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: process.platform === 'win32' }, async () => {
+  const ccmsend = require('../src/ccmsend'), sid = '0123abcd-4567-89ef-0123-456789abcdef';
+  const sh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmi-')), 'ccm-inbox'); fs.writeFileSync(sh, ccmsend.INBOX_SH);
+  const watch = () => {
+    const p = spawn('/bin/sh', ['-c', `exec /bin/sh '${sh}'`]), r = { err: '', done: new Promise((ok) => p.on('close', ok)) };
+    p.stderr.on('data', (d) => { r.err += d; }); p.stdin.end(JSON.stringify({ session_id: sid, hook_event_name: 'Stop' }) + '\n');
+    return r;
+  };
+  const box = path.join(process.env.HOME, '.ccm-host', 'inbox', sid), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  assert.deepEqual(ccmsend.post(sid, '[A (aaaa1111) → B] 먼저 온 것'), { waiting: false }); // nobody waits yet: kept
+  const w = watch();
+  assert.equal(await w.done, 2); assert.match(w.err, /^ccm-send :: [^\n]*세션 간 메시지[^\n]*\n\[A \(aaaa1111\) → B\] 먼저 온 것\n$/); // where it came from, then the message
+  assert.deepEqual(fs.readdirSync(box).filter((f) => f.endsWith('.txt')), []); // read once
+  const a = watch(); await sleep(500);
+  const b = watch(); // the next turn's watcher
+  assert.equal(await a.done, 0);
+  assert.deepEqual(ccmsend.post(sid, '둘째'), { waiting: true });
+  assert.equal(await b.done, 2); assert.match(b.err, /^ccm-send :: [^\n]*\n둘째\n$/);
+  assert.throws(() => ccmsend.post('../../etc', 'x'), /bad session id/);
 });

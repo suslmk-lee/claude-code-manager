@@ -361,7 +361,9 @@ async function sendFromSession(me, { to, text, list }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat(), me, { to, text, list });
   if (!r.target) return r;
-  await sendToSession({ short: r.target.short, cwd: r.target.cwd, text: r.text, profile: r.target.profile });
+  const t = r.target;
+  if (t.kind !== 'background') return { text: ccmsend.posted(r.sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, r.text]) : ccmsend.post(t.sessionId, r.text)) }; // no attach: its inbox, on its PC
+  await sendToSession({ short: t.short, cwd: t.cwd, text: r.text, profile: t.profile });
   return { text: r.sent };
 }
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it

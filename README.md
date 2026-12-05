@@ -210,8 +210,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **ccm-send** — a session sends a message to another session this CCM shows, a 원격 PC's included (Claude Code's own
   session messaging sees only its own PC): `ccm-send list` · `ccm-send <name | short id | name@PC> <message>` (no message:
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
-  (`ccmsend.resolve`: running background sessions only, not the sender; a name shared by several asks for the short id) and
-  types `[sender → receiver] message` into it through its attach, the way CCMy and 폰 원격 do. The skill `ccm-send`
+  (`ccmsend.resolve`: running sessions, not the sender; a name shared by several asks for the short id) and puts
+  `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
+  session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
+  host fn `inbox`). The skill also puts one Stop hook in each profile's `settings.json` (`asyncRewake`, the rest of the file
+  untouched, taken out again with the skill): after every turn it runs `ccm-inbox`, an sh loop that waits for that session's
+  inbox and wakes it with the message (exit 2) — idle, or right after the turn it is in. A session started before the hook gets
+  it on restart. The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
   then that PC's own CCM) one at a time; the host passes it up as `{ev:'msg', id}` and the CCM answers with `msgDone(id, …)`.
