@@ -106,6 +106,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   interactive and the process start time matches its `procStart`, UTC; waits until it is gone) and opens the same conversation
   again with `--bg --resume`, attached here (`resumeHere`, shared with the 챗 → 터미널 hand-off). 「터미널 세션 끝내기」 only
   ends it. A confirm first, with a warning while it is working (that turn's progress is lost).
+  A conversation resumed in CCM's own terminal tab runs Claude in that tab's pty (`t.direct`: a local `--resume` or a new
+  session), so its bar button reads 「끝내기」, not 떼기; 「백그라운드로」 (bar and right-click: 백그라운드로 옮기기) does the same
+  takeover for it, so it outlives CCM and takes ccm-send messages by attach.
 - **대화 (transcript viewer)** — a session's conversation without attaching: user / Claude text rendered as
   Markdown (`marked`, GFM tables, raw HTML escaped, only http/mailto links which open in the browser;
   `**bold**` also closes before Korean particles), the TUI's turn footer (✱ 완료 · 24.7s · 10:32, from
@@ -222,7 +225,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,
   the rest of the file untouched, taken out again with the skill): from the session's start and after every turn it runs
   `ccm-inbox`, an sh loop that waits for that session's inbox and wakes it with the message (exit 2) — idle, or right after the
-  turn it is in; it takes its empty inbox away when the session is gone. A session started before the hook gets it on restart
+  turn it is in; it takes its empty inbox away when the session is gone. It runs only for terminal and background sessions
+  (`"entrypoint":"cli"` in the session's pid file): `claude -p` and SDK sessions wait for their hooks and would hang. A session started before the hook gets it on restart
   (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends

@@ -165,13 +165,22 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
 // and steps aside (exit 0) for the next turn's watcher
 test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: process.platform === 'win32' }, async () => {
   const ccmsend = require('../src/ccmsend'), sid = '0123abcd-4567-89ef-0123-456789abcdef';
-  const sh = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmi-')), 'ccm-inbox'); fs.writeFileSync(sh, ccmsend.INBOX_SH);
-  const watch = () => {
-    const p = spawn('/bin/sh', ['-c', `exec /bin/sh '${sh}'`]), r = { err: '', done: new Promise((ok) => p.on('close', ok)) };
+  // a profile as Claude Code lays it out: the watcher in skills/, the session's pid file (its parent's) in sessions/
+  const mk = (entrypoint) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmi-')), sh = path.join(root, 'skills', 'ccm-send', 'ccm-inbox');
+    fs.mkdirSync(path.dirname(sh), { recursive: true }); fs.mkdirSync(path.join(root, 'sessions')); fs.writeFileSync(sh, ccmsend.INBOX_SH);
+    const pidFile = (pid) => fs.writeFileSync(path.join(root, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: sid, kind: 'interactive', entrypoint }));
+    pidFile(process.pid); // the watch() below runs as this process's child
+    return { sh, pidFile };
+  };
+  const { sh, pidFile } = mk('cli');
+  const watch = (file = sh) => {
+    const p = spawn('/bin/sh', ['-c', `exec /bin/sh '${file}'`]), r = { err: '', done: new Promise((ok) => p.on('close', ok)) };
     p.stderr.on('data', (d) => { r.err += d; }); p.stdin.end(JSON.stringify({ session_id: sid, hook_event_name: 'Stop' }) + '\n');
     return r;
   };
   const box = path.join(process.env.HOME, '.ccm-host', 'inbox', sid), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  assert.equal(await watch(mk('sdk-cli').sh).done, 0); // claude -p · SDK sessions wait for their hooks: the watcher leaves at once
   assert.deepEqual(ccmsend.post(sid, '[A (aaaa1111) → B] 먼저 온 것'), { waiting: false }); // nobody waits yet: kept
   const w = watch();
   assert.equal(await w.done, 2); assert.match(w.err, /^ccm-send :: [^\n]*세션 간 메시지[^\n]*\n\[A \(aaaa1111\) → B\] 먼저 온 것\n$/); // where it came from, then the message
@@ -185,8 +194,8 @@ test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: proces
   // the session (the watcher's parent) is gone: the watcher stops and takes its empty inbox away
   const sid2 = 'fedc0000-4567-89ef-0123-456789abcdef', input = path.join(path.dirname(sh), 'in.json'), box2 = path.join(process.env.HOME, '.ccm-host', 'inbox', sid2);
   fs.writeFileSync(input, JSON.stringify({ session_id: sid2 }) + '\n');
-  spawn('/bin/sh', ['-c', `/bin/sh '${sh}' < '${input}' & sleep 1`], { stdio: 'ignore' }); // the watcher's parent lives 1 s
-  await sleep(500);
+  pidFile(spawn('/bin/sh', ['-c', `/bin/sh '${sh}' < '${input}' & sleep 2`], { stdio: 'ignore' }).pid); // the watcher's parent lives 2 s
+  await sleep(1000);
   assert.ok(fs.existsSync(path.join(box2, '.waiter')));
   for (let i = 0; i < 50 && fs.existsSync(box2); i++) await sleep(100);
   assert.ok(!fs.existsSync(box2));

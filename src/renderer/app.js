@@ -110,6 +110,7 @@ async function loadSessions() {
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
   // worker came up after the tab switched): attach. Never auto-resume a stopped session, never undo the user's detach.
+  for (const x of S.terms.values()) if (x.ptyId) x.setLabel(); // 「백그라운드로」 shows once the tab's own Claude is in the list
   const st = s && S.terms.get(s.sessionId);
   if (st && S.view === 'sessions' && S.tab === 'terminal' && !st.ptyId && !st.detached && !st.btn.disabled && attachArgs(s)?.[0] === 'attach') attach(s);
   // render when the selection changed (a hand-off) or nothing is shown for it yet (first load with a remembered selection)
@@ -703,10 +704,12 @@ async function act(action, s) {
 // a session running in some terminal (this PC's or a 원격 PC's): CCM can only watch it. 「여기서 이어서」 ends that Claude and opens the
 // same conversation again as a background session attached here (it then also reads hooks added since, like ccm-send's inbox) (12/5)
 const termRun = (s) => s.live && s.kind !== 'background' && !s.local && !(typeof CH !== 'undefined' && CH.has(s.sessionId));
-async function endTerminal(s, here) {
+async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's own terminal tab (백그라운드로 옮기기)
   const busy = activity(s) === 'working';
-  if (!(await askConfirm(`"${s.name}" 을 실행 중인 터미널의 Claude 를 끝냅니다 (대화 기록은 그대로).${here ? '\n같은 대화를 백그라운드로 다시 띄워 여기서 이어 갑니다.' : ''}${busy ? '\n\n지금 일하는 중이라 이번 턴의 진행분은 잃습니다.' : ''}`,
-    { title: here ? '여기서 이어서' : '터미널 세션 끝내기', ok: here ? '끝내고 이어서' : '끝내기', danger: busy || !here }))) return;
+  const what = tab ? `"${s.name}" — 이 탭에서 띄운 Claude 를 끝내고, 같은 대화를 백그라운드 세션으로 다시 띄워 여기서 이어 갑니다.\nCCM 을 닫아도 계속 돌고, 다른 세션이 ccm-send 로 보낸 메시지도 입력 칸으로 바로 들어갑니다.`
+    : `"${s.name}" 을 실행 중인 터미널의 Claude 를 끝냅니다 (대화 기록은 그대로).${here ? '\n같은 대화를 백그라운드로 다시 띄워 여기서 이어 갑니다.' : ''}`;
+  if (!(await askConfirm(what + (busy ? '\n\n지금 일하는 중이라 이번 턴의 진행분은 잃습니다.' : ''),
+    { title: tab ? '백그라운드로 옮기기' : here ? '여기서 이어서' : '터미널 세션 끝내기', ok: tab ? '옮기기' : here ? '끝내고 이어서' : '끝내기', danger: busy || !here }))) return;
   const r = await api.endSession(s.sessionId, s.profile).catch((e) => ({ ok: false, output: e.message }));
   if (!r.ok) { alert(r.output || '끝내지 못했습니다'); return; }
   if (here) await resumeHere(s); else await loadSessions();
@@ -784,9 +787,17 @@ function createTerm(s) {
   }, true);
   const status = el('span', { text: '연결 안 됨' });
   const btn = el('button', { class: 'ico', onclick: () => { t.detached = !!t.ptyId; return t.ptyId ? api.ptyKill(t.ptyId) : attach(s); } }); // detached = the user let go: no auto re-attach
-  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 설정 lives behind the toolbar's 설정 button
-  // one button toggles: detach only ends the `claude attach` client, the background session keeps running
-  t.setLabel = () => { const live = (S.sessions.find((x) => x.sessionId === s.sessionId) || s).live; const [icon, tip] = t.ptyId ? (live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']); btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip; }; // fresh state: s is the object from when the tab was built
+  const fresh = () => S.sessions.find((x) => x.sessionId === s.sessionId) || s; // s is the object from when the tab was built
+  const move = el('button', { text: '백그라운드로', 'data-tip': '이 탭의 Claude 를 끝내고 같은 대화를 백그라운드 세션으로 다시 띄워 붙습니다 · CCM 을 닫아도 계속 돌고 ccm-send 메시지도 입력 칸으로', onclick: () => endTerminal(fresh(), true, true) });
+  const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, move, status) }; // 설정 lives behind the toolbar's 설정 button
+  // one button toggles: detach only ends the `claude attach` client, the background session keeps running — but a pty that
+  // runs Claude itself (t.direct: a local --resume or a new session) ends Claude with it
+  t.setLabel = () => {
+    const x = fresh();
+    const [icon, tip] = t.ptyId ? (t.direct ? [ICON.stop, '끝내기 · 이 탭에서 띄운 Claude 를 끝냄 (대화 기록은 그대로)'] : x.live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (x.live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']);
+    btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip;
+    move.hidden = !(t.ptyId && t.direct && termRun(x));
+  };
   t.setLabel();
   // Claude Code draws attached background sessions with its fullscreen renderer (alt screen, own scrolling; not switchable):
   // after a wheel-up, auto-follow pauses and typing no longer brings the prompt back into view. So the first keystroke after
@@ -867,6 +878,7 @@ async function attach(s) {
   t.fit.fit();
   t.btn.disabled = true; // until the pty is up, so a double click cannot spawn two clients
   t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile, name: s.name }); // name: a remote session turned on with --bg --resume keeps it
+  t.direct = args[0] !== 'attach' && !String(s.profile || '').startsWith('@'); // a 원격 PC's --resume is turned into an attach by main
   t.btn.disabled = false;
   t.setLabel();
   t.status.textContent = '';
@@ -976,8 +988,8 @@ function fitCurrent() { for (const t of [S.terms.get(S.sel), ...(S.group || []).
 api.onPtyData(({ id, data }) => { for (const t of [...S.terms.values(), ...S.shells.values()]) if (t.ptyId === id) t.term.write(data); });
 api.onPtyExit(({ id, code }) => {
   for (const t of S.terms.values()) if (t.ptyId === id) {
-    t.ptyId = null; t.btn.disabled = false; t.setLabel(); t.status.textContent = `떼어냄 (code ${code})`;
-    t.term.write(`\r\n\x1b[90m[떼어냄 · 세션은 계속 실행 중 · 다시 붙으려면 위 버튼]\x1b[0m\r\n`);
+    t.ptyId = null; t.btn.disabled = false; t.setLabel(); t.status.textContent = `${t.direct ? '끝남' : '떼어냄'} (code ${code})`;
+    t.term.write(`\r\n\x1b[90m[${t.direct ? 'Claude 끝남 · 대화 기록은 그대로 · 이어가려면 위 버튼' : '떼어냄 · 세션은 계속 실행 중 · 다시 붙으려면 위 버튼'}]\x1b[0m\r\n`);
   }
   for (const h of S.shells.values()) if (h.ptyId === id) {
     h.ptyId = null; h.exited = true; h.btn.disabled = false; h.setLabel(); h.status.textContent = `셸 종료 (code ${code})`;
@@ -1262,9 +1274,10 @@ function showCtx(e, s) {
     el('div', { class: 'head', text: s.name }),
     S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
     s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
-    t?.ptyId ? item(s.live ? '떼기 (detach)' : '터미널 닫기', () => api.ptyKill(t.ptyId))
+    t?.ptyId ? item(t.direct ? '끝내기 (이 탭의 Claude · 대화 기록은 그대로)' : s.live ? '떼기 (detach)' : '터미널 닫기', () => api.ptyKill(t.ptyId))
       : (!s.live || bg) ? item(s.live ? '붙기 (attach)' : '이어가기 (resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); })
       : termRun(s) ? item('여기서 이어서 (터미널의 Claude 를 끝내고)', () => endTerminal(s, true)) : null,
+    t?.ptyId && t.direct && termRun(s) ? item('백그라운드로 옮기기 (CCM 을 닫아도 계속)', () => endTerminal(s, true, true)) : null,
     ...(teamOf(s.sessionId) ? (() => { const t = teamOf(s.sessionId), m = teamMember(t, s.sessionId); return [m.lead ? null : item('팀에서 빼기 (세션은 그대로)', () => api.teamRemove(t.id, m.short)), item('팀 기록 열기', () => api.teamLog(t.id)), item('협업 끝내기 (세션은 그대로)', () => endTeam(t))]; })()
       : S.group?.includes(s.sessionId) ? [item('나란히 보기에서 빼기', () => dropSplit(s.sessionId)), item('나란히 보기 끄기 (전체)', () => setGroup(null))]
       : S.group ? [S.group.length < SPLIT_MAX && !groupTeam() ? item(`나란히 보기에 추가 (${S.group.length + 1}번 창)`, () => addSplit(s.sessionId)) : null]
@@ -1274,7 +1287,7 @@ function showCtx(e, s) {
     bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(s.sessionId) ? item('CCMy 이어서 진행 끄기', () => ccmyAutoOff(s.sessionId, '사용자가 껐습니다')) : item('CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
     needsInput(s) ? item('입력 대기 해제 (답할 필요 없음)', () => setNeedsOff([s.sessionId])) : s.sessionId in needsOff ? item('입력 대기 다시 표시', () => setNeedsOff([s.sessionId], false)) : null,
     s.job ? item(s.pinned ? '핀 해제' : '핀 고정 (맨 위로)', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions)) : null,
-    bg && s.live ? item('중지', () => act('stop', s)) : termRun(s) ? item('터미널 세션 끝내기', () => endTerminal(s, false)) : null,
+    bg && s.live ? item('중지', () => act('stop', s)) : termRun(s) && !(t?.ptyId && t.direct) ? item('터미널 세션 끝내기', () => endTerminal(s, false)) : null, // a tab's own Claude: 끝내기 above
     bg ? item('재시작 (respawn)', () => act('respawn', s)) : null,
     el('div', { class: 'sep' }),
     S.tabs.includes(s.sessionId) ? item('탭 닫기', () => closeTab(s.sessionId)) : null,

@@ -41,9 +41,13 @@ const INBOX_SH = `#!/bin/sh
 sid=$(sed -n 's/.*"session_id" *: *"\\([0-9a-f-]*\\)".*/\\1/p' | head -n 1)
 [ -n "$sid" ] || exit 0
 d="$HOME/.ccm-host/inbox/$sid"
+parent=$PPID
+# 터미널 · 백그라운드 세션만 (pid 파일의 entrypoint "cli"): claude -p 와 SDK 세션 (CCM 대화 탭 · CCMy) 은 이 훅이 끝나기를 기다려 멈춘다
+pf="$(dirname "$0")/../../sessions/$parent.json"
+i=0; while [ ! -e "$pf" ] && [ $i -lt 10 ]; do sleep 0.5; i=$((i+1)); done
+grep -Eq '"entrypoint" *: *"cli"' "$pf" 2>/dev/null || exit 0
 mkdir -p "$d" || exit 0
 echo $$ > "$d/.waiter"
-parent=$PPID
 while :; do
   [ "$(cat "$d/.waiter" 2>/dev/null)" = "$$" ] || exit 0
   kill -0 "$parent" 2>/dev/null || { rm -f "$d/.waiter"; rmdir "$d" 2>/dev/null; exit 0; }
