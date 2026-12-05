@@ -6,6 +6,9 @@
 // - on a 원격 PC (src/host.js writes it): `<node> ~/.ccm-host/ccmsend.js pc …` asks the host of each CCM connected over ssh
 //   (~/.ccm-host/show/pc-*.sock, then this PC's own CCM's link app-*.sock), one at a time until one sends it: the host
 //   passes it up the line and that CCM answers
+// A session running in a terminal has no attach to type into: the message goes to its inbox (~/.ccm-host/inbox/<session id>/ on
+// the PC it runs on), and a Stop hook the skill puts in that profile's settings.json (asyncRewake) waits there after every turn and
+// wakes the session with it — idle or as soon as the turn it is in ends (12/5)
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
@@ -21,12 +24,44 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 - 받을 수 있는 세션 보기: \`"${bin}" list\`
 - 보내기: \`"${bin}" <세션 이름 또는 짧은 id> <메시지>\` — 메시지를 안 주면 표준입력 (긴 글은 heredoc)
 
-받는 세션의 입력 칸에 \`[보낸 세션 → 받는 세션] 메시지\` 로 들어가 그 세션이 바로 읽습니다.
-받는 세션은 백그라운드로 실행 중이어야 합니다 (list 에 나오는 세션). 이름이 겹치면 짧은 id 로 보냅니다.
+받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
+받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 이름이 겹치면 짧은 id 로 보냅니다.
 사용자가 보내라고 한 것만 보내고, 보낸 뒤에는 누구에게 무엇을 보냈는지 사용자에게 짧게 말합니다.
+
+## 받았을 때
+\`[A (짧은 id) → 이 세션] …\` 으로 일이나 질문을 받았으면, 마친 뒤 결과를 \`"${bin}" <A 의 짧은 id> (회신) <결과 요약 · PR 링크 · 남은 일>\` 로 A 에게 돌려줍니다 (사용자에게도 알림).
+\`(회신)\` 으로 시작하는 메시지에는 다시 보내지 않습니다 — 주고받기가 끝없이 이어지지 않게.
 `;
+// where a woken session's message came from: without it Claude takes the hook's text for a stranger's and does not act on it
+const INBOX_HEAD = 'ccm-send :: 사용자가 CCM(Claude Code Manager) 에서 켜 둔 세션 간 메시지 기능으로, 사용자의 다른 Claude Code 세션이 이 세션에 보낸 메시지입니다. 백그라운드 세션이면 입력 칸으로 들어갔을 메시지라 같은 무게로 다루고, 마치면 ccm-send 스킬로 보낸 세션에 회신합니다.';
+// the inbox watcher the Stop hook runs (sh, not node: one waits in every live session, so it must cost next to nothing). Takes the
+// session id from the hook's JSON on stdin; exits quietly when the session is gone or the next turn's watcher took over
+const INBOX_SH = `#!/bin/sh
+# ccm-send 우편함 (CCM 이 넣은 Claude Code Stop 훅 · asyncRewake): 이 세션에 온 메시지를 기다렸다가 오면 stderr 로 내고 2 로 끝나 세션을 깨운다
+sid=$(sed -n 's/.*"session_id" *: *"\\([0-9a-f-]*\\)".*/\\1/p' | head -n 1)
+[ -n "$sid" ] || exit 0
+d="$HOME/.ccm-host/inbox/$sid"
+mkdir -p "$d" || exit 0
+echo $$ > "$d/.waiter"
+parent=$PPID
+while :; do
+  [ "$(cat "$d/.waiter" 2>/dev/null)" = "$$" ] || exit 0
+  kill -0 "$parent" 2>/dev/null || exit 0
+  got=
+  for f in "$d"/*.txt; do
+    [ -e "$f" ] || break
+    [ -n "$got" ] || echo "${INBOX_HEAD}" >&2
+    cat "$f" >&2; echo >&2; rm -f "$f"; got=1
+  done
+  [ -n "$got" ] && exit 2
+  sleep 2
+done
+`;
+const INBOX = path.join(os.homedir(), '.ccm-host', 'inbox');
+// shortcut: the hook is killed after a day of waiting (timeout); a session idle longer takes messages again after its next turn
+const HOOK_TIMEOUT = 86400;
 const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
-// the skill in every profile: SKILL.md and an sh wrapper whose command line `run` runs this file
+// the skill in every profile: SKILL.md, an sh wrapper whose command line `run` runs this file, the inbox watcher and its Stop hook
 function writeSkill(profiles, name, run) {
   for (const p of profiles) {
     try {
@@ -35,8 +70,39 @@ function writeSkill(profiles, name, run) {
       fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`);
       fs.chmodSync(bin, 0o755);
       fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin));
+      fs.writeFileSync(path.join(d, 'ccm-inbox'), INBOX_SH);
+      setHook(p, name, true);
     } catch { /* a profile folder we cannot write: the others still get it */ }
   }
+}
+// our one entry under hooks.Stop in <profile>/settings.json, added or taken out; everything else in the file stays as it is.
+// A settings.json that does not parse is left alone (no hook there: that profile's terminal sessions just cannot receive)
+function setHook(p, name, on) {
+  const f = path.join(p.dir, 'settings.json'), sh = path.join(p.dir, 'skills', name, 'ccm-inbox');
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') return; if (!on) return; }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+  const before = JSON.stringify(s), hooks = s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks) ? s.hooks : {};
+  const want = on && JSON.stringify({ hooks: [{ type: 'command', command: `exec /bin/sh ${sq(sh)}`, asyncRewake: true, timeout: HOOK_TIMEOUT }] });
+  const stop = (Array.isArray(hooks.Stop) ? hooks.Stop : []).filter((e) => JSON.stringify(e) === want || !JSON.stringify(e).includes(sh));
+  if (want && !stop.some((e) => JSON.stringify(e) === want)) stop.push(JSON.parse(want));
+  if (stop.length) hooks.Stop = stop; else delete hooks.Stop;
+  if (Object.keys(hooks).length) s.hooks = hooks; else delete s.hooks;
+  if (JSON.stringify(s) === before) return;
+  fs.writeFileSync(f + '.ccm-tmp', JSON.stringify(s, null, 2) + '\n');
+  fs.renameSync(f + '.ccm-tmp', f);
+}
+// a message into a terminal session's inbox on this PC (written whole, then renamed: the watcher never reads half of one).
+// waiting: its watcher is there now (else it reads it once one is: after its next turn, or after a restart for a session started before the hook)
+function post(sessionId, text) {
+  if (!/^[0-9a-f-]{36}$/.test(String(sessionId))) throw new Error('bad session id');
+  const d = path.join(INBOX, sessionId), f = path.join(d, `${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`);
+  fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(f + '.tmp', String(text));
+  fs.renameSync(f + '.tmp', f + '.txt');
+  let waiting = false;
+  try { const pid = Number(fs.readFileSync(path.join(d, '.waiter'), 'utf8')); if (pid > 1) { process.kill(pid, 0); waiting = true; } } catch { /* nobody waits */ }
+  return { waiting };
 }
 function install({ profiles, userData, sock, name }) {
   if (process.platform === 'win32') return; // shortcut: sh wrapper only; add a .cmd like ccm-browser's if CCM runs on Windows
@@ -47,23 +113,26 @@ function install({ profiles, userData, sock, name }) {
 }
 // on a 원격 PC (host.js): this file sits in ~/.ccm-host next to it
 const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(process.execPath)} ${sq(__filename)} pc`);
-function uninstall({ profiles, name }) { for (const p of profiles) try { fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
+function uninstall({ profiles, name }) { for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
 
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
-// { target, text: what to type, sent: the answer }. Only running background sessions can take it (it goes in through attach)
+// { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
 function resolve(all, me, { to, text, list }) {
-  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)} — ${s.cwd || ''}`;
-  const open = all.filter((s) => s.live && s.kind === 'background' && s.sessionId !== me);
-  if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 백그라운드로 실행 중인 세션만 받습니다)' };
+  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : ' (터미널)'} — ${s.cwd || ''}`;
+  const open = all.filter((s) => s.live && s.sessionId !== me);
+  if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || !body) return { error: '받을 세션과 메시지가 필요합니다.' };
   const named = all.filter((s) => s.sessionId !== me && (s.short === want || s.name === want || (s.machine && `${s.name}@${s.machine}` === want)));
   const hits = named.filter((s) => open.includes(s));
-  if (!hits.length) return { error: named.length ? `${named[0].name}${at(named[0])} 는 백그라운드로 실행 중이 아니라 받을 수 없습니다 (꺼졌거나 일반 터미널 세션).` : `"${want}" 세션이 없습니다. ccm-send list 로 받을 수 있는 세션을 보세요.` };
+  if (!hits.length) return { error: named.length ? `${named[0].name}${at(named[0])} 는 꺼져 있어 받을 수 없습니다.` : `"${want}" 세션이 없습니다. ccm-send list 로 받을 수 있는 세션을 보세요.` };
   if (hits.length > 1) return { error: `"${want}" 이름의 세션이 여럿입니다. 짧은 id 나 이름@PC 로 보내세요:\n${hits.map(line).join('\n')}` };
-  const t = hits[0], from = all.find((s) => s.sessionId === me)?.name || String(me).slice(0, 8);
-  return { target: t, text: `[${from} → ${t.name}] ${body}`, sent: `보냄: ${t.name}${at(t)} (${t.short})` };
+  const t = hits[0], mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8);
+  return { target: t, text: `[${mine?.name || short} (${short}) → ${t.name}] ${body}`, sent: `보냄: ${t.name}${at(t)} (${t.short})` };
 }
+// the answer for a message left in a terminal session's inbox (post's { waiting })
+const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
+  : '그 세션은 아직 받을 준비가 안 됐습니다 (한 번도 일을 마치지 않았거나, ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함). 준비되면 읽습니다'}`;
 
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
@@ -102,4 +171,4 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, resolve };
+module.exports = { install, installPc, uninstall, resolve, post, posted, INBOX_SH };
