@@ -419,8 +419,9 @@ function ccmyAway(title, detail) {
 }
 function ccmyAlert(s, what) {
   if (ccmyAutoStep(s, what)) return ccmyPeek(`이어서 진행 :: ${s.name}`);
-  ccmyRing(); ccmyAway(`${what} :: ${s.name}`, s.job?.needs || s.job?.detail);
-  if (what === '입력 대기' || what === '작업 완료') api.remoteAlert(what === '입력 대기' ? 'needs' : 'done', { id: s.short, name: s.name, body: s.job?.needs || s.job?.detail || '' }).catch(() => {}); // 폰 원격 (켜 둔 동안만)
+  const body = noteBody(s, workStart.get(s.sessionId), what === '입력 대기' ? '세션이 입력을 기다립니다' : '세션이 작업을 마쳤습니다');
+  ccmyRing(); ccmyAway(`${what} :: ${s.name}`, body);
+  if (what === '입력 대기' || what === '작업 완료') api.remoteAlert(what === '입력 대기' ? 'needs' : 'done', { id: s.short, name: s.name, body }).catch(() => {}); // 폰 원격 (켜 둔 동안만)
   ccmyPeek(`${what} :: ${s.name}`);
   if (ccmyRoot.hidden || (typeof LOOK !== 'undefined' && LOOK.ccmyBrief === 'off')) return;
   CCMY.batch.push({ s, what }); clearTimeout(CCMY.batchTimer); CCMY.batchTimer = setTimeout(ccmyBrief, 2500);
@@ -633,7 +634,7 @@ function ccmyRender() {
     const sent = CCMY.sent.get(s.sessionId), canReply = s.job?.needs && s.live && s.kind === 'background';
     const input = canReply ? el('input', { 'data-id': s.sessionId, placeholder: '답장을 쓰고 Enter', autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) ccmyReply(s, e.target); } }) : null;
     if (input) input.value = typed.get(s.sessionId) || '';
-    return card(s, 'needs', s.job?.needs || s.job?.detail || '세션이 입력을 기다립니다',
+    return card(s, 'needs', noteBody(s, workStart.get(s.sessionId), '세션이 입력을 기다립니다'),
       sent ? el('div', { class: 'ccmy-sent', text: sent }) : null,
       el('div', { class: 'ccmy-acts' }, sent && !sent.startsWith('전송 실패') ? null : input, el('button', { text: '대기 해제', 'data-tip': '이 질문은 더 답할 필요 없음 :: 알림 · 배지에서 뺍니다 (세션은 그대로)', onclick: () => setNeedsOff([s.sessionId]) }), open(s.sessionId)));
   };
@@ -648,7 +649,7 @@ function ccmyRender() {
     el('div', { class: 'ccmy-body' }, `목표 :: ${l.goal}${l.sides.some((x) => x.todo || x.inbox?.length) ? `\n전달 대기 :: ${l.sides.filter((x) => x.todo || x.inbox?.length).map((x) => x.name).join(', ')} (쉬는 때에 전달합니다)` : ''}`),
     el('div', { class: 'ccmy-acts' }, el('button', { text: '끝내기', onclick: () => ccmyLinkOff(id, '사용자가 끝냈습니다') }), el('button', { text: '기록 열기', onclick: () => api.ccmyLinkOpen(id) }), open(l.sides[0].sessionId))));
   const cards = [...autos, ...chains, ...links, stale.length > 1 ? el('button', { class: 'ccmy-bulk', text: `중지된 세션의 입력 대기 ${stale.length}건 모두 해제`, onclick: () => setNeedsOff(stale.map((s) => s.sessionId)) }) : null, ...needs.filter(inTab).map(needCard), ...CCMY.done.map((d) => { const s = byId.get(d.id);
-    return card(s, 'done', `${s.job?.detail || '세션이 작업을 마쳤습니다'} · ${ccmyAgo(d.at)}`,
+    return card(s, 'done', `${noteBody(s, workStart.get(d.id))} · ${ccmyAgo(d.at)}`,
       el('div', { class: 'ccmy-acts' }, open(d.id), ccmyPeekBtn(d.id), el('button', { text: '지우기', onclick: () => { CCMY.done = CCMY.done.filter((x) => x.id !== d.id); ccmyRender(); } })));
   }), ...recent.map((s) => { const w = activity(s) === 'working';
     return card(s, w ? (CCMY.stall.has(s.sessionId) ? 'stall' : 'work') : 'recent', `${s.job?.detail || s.lastPrompt || ''}${w ? '' : ` · ${ccmyAgo(s.lastActivity)}`}`.replace(/^ · /, ''),

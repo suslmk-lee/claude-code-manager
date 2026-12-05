@@ -159,6 +159,12 @@ async function readTailTitle(file, bytes = 65536) {
       try {
         const d = JSON.parse(line);
         if ((d.type === 'assistant' || d.type === 'user') && d.timestamp && !d.isSidechain) { out.lastTs = Date.parse(d.timestamp); delete out.continuedIn; } // last conversation record (not file mtime, which attach/detach bumps); talking here again voids a hand-off
+        // Claude 의 마지막 답 첫 줄 (알림 본문, 12/5) :: 새 질문이 오면 그 앞의 답은 지난 일이라 지움 (도구 결과로 오는 user 기록은 질문이 아님)
+        if (d.type === 'user' && !d.isSidechain && !d.isMeta && !(Array.isArray(d.message?.content) && d.message.content.some((c) => c.type === 'tool_result'))) delete out.lastReply;
+        if (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content)) {
+          const line = d.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').split('\n').map((l) => l.replace(/^#+\s*|\*\*/g, '').trim()).find(Boolean);
+          if (line) out.lastReply = line.slice(0, 200);
+        }
         if (d.type === 'continued-in') out.continuedIn = d.continuedInSessionId; // `/background` (or ←) went on under a new daemon session id
         else if (d.type === 'custom-title') out.customTitle = d.customTitle;
         else if (d.type === 'ai-title') out.aiTitle = d.aiTitle;
@@ -360,7 +366,7 @@ async function listProfileSessions(p) {
       byId.set(sessionId, {
         sessionId, short: shortId(sessionId), profile: p.id, projectDir: dir, file, size: st.size, mtime: st.mtimeMs,
         customTitle: title.customTitle, aiTitle: title.aiTitle,
-        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null,
+        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null, lastReply: title.lastReply || null,
         pinned: pins.includes(shortId(sessionId)), job,
       });
     }));

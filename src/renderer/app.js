@@ -152,6 +152,7 @@ const bootAt = Date.now(), pcSeen = new Map(); let pcsBefore = new Set(); // 원
 // 작업 완료 알림 (설정 › 알림): a session that worked for a while and is now idle/done. Short turns (< 10 s) and the session
 // on screen in the focused window stay quiet; needs-input has its own notification above.
 const workingSince = new Map(); // sessionId → when it was first seen working
+const workStart = new Map(); // sessionId → when its last working stretch began (kept after it stops: noteBody checks the job record against it)
 // finished while the user was looking elsewhere, and not opened since: the green dot and the 완료 pill (a resting session is grey)
 const freshDone = new Set();
 const fresh = (s) => (freshDone.has(s.sessionId) && !needsInput(s) ? ' fresh' : '');
@@ -162,6 +163,7 @@ function trackDone() {
     if (a === 'working') { freshDone.delete(id); if (!workingSince.has(id)) workingSince.set(id, Date.now()); continue; }
     const since = workingSince.get(id);
     workingSince.delete(id);
+    if (since) workStart.set(id, since);
     if (!since || !doneBooted) continue;
     // CCMy 작업 일지: work of 10 s or more that ended, or stopped on a question (a bare wait may be a permission menu mid-work)
     if (Date.now() - since >= 10000 && (a !== 'blocked' || s.job?.needs) && !(typeof LOOK !== 'undefined' && LOOK.ccmyJournal === 'off')) api.ccmyJournal({ sessionId: id, name: s.name, cwd: s.cwd, fallback: s.job?.detail || s.lastPrompt || '' }).catch(() => {});
@@ -175,7 +177,7 @@ function trackDone() {
     if (typeof ccmyDone === 'function') ccmyDone(s); // the CCMy card stays even with the OS notification switched off
     if (typeof LOOK !== 'undefined' && LOOK.doneNotify === 'off') continue;
     try {
-      const n = new Notification(`작업 완료: ${s.name}`, { body: s.job?.detail || '세션이 작업을 마쳤습니다', silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
+      const n = new Notification(`작업 완료: ${s.name}`, { body: noteBody(s, since), silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
       n.onclick = () => { api.focusWindow(); openSession(id); };
     } catch { /* notifications unavailable */ }
   }
@@ -204,7 +206,7 @@ function notifyNeedsInput(s) {
   if (!S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId);
   if (typeof ccmyAlert === 'function') ccmyAlert(s, '입력 대기');
   try {
-    const n = new Notification(`입력 대기: ${s.name}`, { body: s.job?.needs || s.job?.detail || '세션이 입력을 기다립니다', silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
+    const n = new Notification(`입력 대기: ${s.name}`, { body: noteBody(s, workStart.get(s.sessionId), '세션이 입력을 기다립니다'), silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
     n.onclick = () => { api.focusWindow(); openSession(s.sessionId); };
   } catch { /* notifications unavailable: the badge still shows */ }
 }

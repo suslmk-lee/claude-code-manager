@@ -359,6 +359,29 @@ test('readTailTitle follows a /background hand-off (continued-in) until the old 
   assert.equal((await data.readTailTitle(f)).continuedIn, undefined);
 });
 
+test('readTailTitle: lastReply is the first line of Claude\'s last answer, voided by a new prompt (not by tool results)', async () => {
+  const f = path.join(tmp, 'reply.jsonl');
+  const say = (text, extra = {}) => line({ type: 'assistant', timestamp: '2026-12-05T00:00:00.000Z', ...extra, message: { model: 'm', content: [{ type: 'text', text }] } });
+  const tool = line({ type: 'assistant', message: { model: 'm', content: [{ type: 'tool_use', name: 'Bash', input: {} }] } }) + line({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } });
+  fs.writeFileSync(f, say('old answer') + line({ type: 'user', message: { content: 'next task' } }) + tool + say('\n## **알림 본문** 고침\n\n세부') + say('sub agent', { isSidechain: true }));
+  assert.equal((await data.readTailTitle(f)).lastReply, '알림 본문 고침');
+  fs.appendFileSync(f, line({ type: 'user', message: { content: 'another' } }) + tool);
+  assert.equal((await data.readTailTitle(f)).lastReply, undefined); // the answer before the new prompt is about older work
+});
+
+test('noteBody: job text only when the record is newer than the work and the session runs in the background', () => {
+  const { noteBody } = require('../src/renderer/notebody.js');
+  const since = Date.parse('2026-12-05T10:00:00Z'), job = (at, o = {}) => ({ updatedAt: at, detail: 'job detail', ...o });
+  const fresh = job('2026-12-05T10:05:00Z'), stale = job('2026-12-01T19:33:00Z');
+  assert.equal(noteBody({ kind: 'background', job: fresh, lastReply: 'reply' }, since), 'job detail');
+  assert.equal(noteBody({ kind: 'background', job: job('2026-12-05T10:05:00Z', { needs: 'question?' }) }, since), 'question?');
+  assert.equal(noteBody({ kind: 'background', job: stale, lastReply: 'reply' }, since), 'reply'); // older than the work
+  assert.equal(noteBody({ kind: 'interactive', job: fresh, lastReply: 'reply' }, since), 'reply'); // a terminal session's record is not kept up
+  assert.equal(noteBody({ kind: 'interactive', job: stale }, since), '세션이 작업을 마쳤습니다');
+  assert.equal(noteBody({ kind: 'interactive' }, undefined, '세션이 입력을 기다립니다'), '세션이 입력을 기다립니다');
+  assert.equal(noteBody({ kind: 'background', job: stale }, undefined), 'job detail'); // start unknown (waiting since before CCM started): as before
+});
+
 test('profiles: a sibling <config>-<id> dir is a second profile with its own sessions, env and transcripts', async () => {
   const alt = tmp + '-alt', aid = '55555555-aaaa-bbbb-cccc-000000000000';
   fs.mkdirSync(path.join(alt, 'projects', '-tmp-c'), { recursive: true });
