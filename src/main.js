@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -170,15 +170,26 @@ ipcMain.handle('shots:capture', async (_e, { wcId, rect, name }) => {
   const size = img.getSize();
   return { file, thumb: img.resize({ height: 36 }).toDataURL(), width: size.width, height: size.height };
 });
-// pasted / dropped images for terminal sessions: saved as files whose paths go into the message
-ipcMain.handle('shots:saveData', (_e, { dataUrl, name }) => {
-  const m = /^data:(image\/(png|jpeg|webp|gif));base64,(.+)$/.exec(dataUrl || '');
-  if (!m) throw new Error('not an image data url');
+// pasted / dropped images for terminal sessions: saved as files whose paths go into the message. A 원격 PC's session reads
+// that PC's disk, not this one's: its file goes there (host putShot) and the path there comes back (12/5)
+function putShot(buf, ext, name, profile) {
+  const base = String(name || 'paste').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40), h = machines.byProfile(profile);
+  if (h) return h.call('putShot', [`${base}.${ext}`, buf.toString('base64')]);
   const dir = path.join(app.getPath('userData'), 'shots');
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${Date.now()}-${String(name || 'paste').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40)}.${m[2] === 'jpeg' ? 'jpg' : m[2]}`);
-  fs.writeFileSync(file, Buffer.from(m[3], 'base64'));
+  const file = path.join(dir, `${Date.now()}-${base}.${ext}`);
+  fs.writeFileSync(file, buf);
   return file;
+}
+ipcMain.handle('shots:saveData', (_e, { dataUrl, name, profile }) => {
+  const m = /^data:(image\/(png|jpeg|webp|gif));base64,(.+)$/.exec(dataUrl || '');
+  if (!m) throw new Error('not an image data url');
+  return putShot(Buffer.from(m[3], 'base64'), m[2] === 'jpeg' ? 'jpg' : m[2], name, profile);
+});
+// the image on this PC's clipboard, for a 원격 PC's session (its Claude's own Ctrl+V reads that PC's clipboard): null when there is none
+ipcMain.handle('shots:clip', async (_e, profile) => {
+  const it = clipboard.has('image/png') && (await clipboard.read()).find((x) => x.types.includes('image/png')); // Electron 44: ClipboardItems (no readImage)
+  return it ? putShot(Buffer.from(await (await it.getType('image/png')).arrayBuffer()), 'png', 'paste', profile) : null;
 });
 // "소스 열기": `code -g file:line` when the VS Code CLI exists, else the default app for the file
 ipcMain.handle('source:open', (_e, { cwd, loc }) => new Promise((resolve) => {

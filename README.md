@@ -348,7 +348,11 @@ settings) and 거부. In auto mode the classifier approves most calls itself; on
 Images: paste or drop them into either composer (up to 8, long side shrunk to 1568px). In SDK chat they go
 as image blocks ahead of the text and the user turn shows thumbnails (the on-disk transcript shows a
 🖼 badge); for running terminal sessions they are saved under the app's `shots/` folder and the paths are
-appended as `[첨부 이미지] <path>` lines, which Claude reads with its Read tool.
+appended as `[첨부 이미지] <path>` lines, which Claude reads with its Read tool. A 원격 PC's session reads that PC's disk:
+its images go there instead (host fn `putShot` → `~/.ccm-host/shots/`, cleared after a day) and that path is sent. Its
+terminal tab also takes a screenshot from this PC: Claude Code's own Ctrl+V reads the clipboard of the PC it runs on, so for a
+원격 PC's session CCM takes Ctrl+V (and ⌘V with only an image) itself, puts the clipboard image there the same way and pastes
+the path, which Claude Code turns into `[Image #n]`; with no image on the clipboard Ctrl+V goes through as before.
 
 Running background sessions are two-way live without stopping them: the 대화 tab tails the transcript
 file (new turns appear as the session writes them, from either surface) and its composer types the message

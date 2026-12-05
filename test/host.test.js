@@ -17,7 +17,11 @@ test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everythin
       { id: 3, fn: 'constructor', args: [] },
       { id: 4, fn: 'transcript', args: 'x' },
       { id: 5, fn: 'watch', args: ['not-a-uuid'] },
+      { id: 6, fn: 'putShot', args: ['../../my shot.png', Buffer.from('PNG').toString('base64')] }, // a screenshot pasted on the other PC
+      { id: 7, fn: 'putShot', args: ['evil.sh', 'eA=='] },
     ];
+    const old = path.join(dir, '.ccm-host', 'shots', 'old.png'); // a day old: cleared on the next one
+    fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, 'x'); fs.utimesSync(old, new Date(Date.now() - 2 * 86400000), new Date(Date.now() - 2 * 86400000));
     p.stdin.write(reqs.map((r) => JSON.stringify(r)).join('\n') + '\nnot json\n');
     const t0 = Date.now();
     while (got.size < reqs.length && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 50));
@@ -26,6 +30,9 @@ test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everythin
     assert.match(got.get(3).error, /unknown fn/);
     assert.match(got.get(4).error, /bad args/);
     assert.deepEqual(got.get(5), { id: 5, ok: true, result: false });
+    assert.match(got.get(6).result, new RegExp(`^${path.join(dir, '.ccm-host', 'shots')}/\\d+-my_shot\\.png$`)); // its folder only, the name cleaned
+    assert.equal(fs.readFileSync(got.get(6).result, 'utf8'), 'PNG'); assert.ok(!fs.existsSync(old));
+    assert.match(got.get(7).error, /not an image/);
     const code = await new Promise((r) => { p.on('exit', r); p.stdin.end(); }); // the ssh side closed: host ends
     assert.equal(code, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

@@ -145,6 +145,18 @@ function relayMsg(q) {
   });
 }
 function msgDone(id, r) { const w = waiting.get(id); if (w) { waiting.delete(id); w(r); } return true; }
+// 다른 PC 의 CCM 에서 이 PC 의 세션에 붙인 캡처 (12/5) :: 이 PC 의 Claude 가 읽게 ~/.ccm-host/shots 에 두고 그 경로를 돌려줌
+// (이름은 그쪽이 준 것이라 이미지 확장자만 받고 글자를 걸러 씀) · 하루 지난 것은 지움
+const SHOTS = path.join(os.homedir(), '.ccm-host', 'shots');
+function putShot(name, b64) {
+  const ext = /\.(png|jpe?g|webp|gif)$/i.exec(String(name))?.[1].toLowerCase();
+  if (!ext) throw new Error('not an image');
+  fs.mkdirSync(SHOTS, { recursive: true, mode: 0o700 });
+  for (const f of fs.readdirSync(SHOTS)) try { if (Date.now() - fs.statSync(path.join(SHOTS, f)).mtimeMs > 86400000) fs.unlinkSync(path.join(SHOTS, f)); } catch { /* gone */ }
+  const file = path.join(SHOTS, `${Date.now()}-${path.basename(String(name)).replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40)}.${ext}`);
+  fs.writeFileSync(file, Buffer.from(String(b64), 'base64'));
+  return file;
+}
 function showServer() {
   if (process.platform === 'win32') return; // shortcut: unix sockets only, so a Windows PC has no ccm-show; use a named pipe if one is ever registered
   const sock = path.join(ccmshow.SOCKS, `pc-${process.pid}.sock`);
@@ -173,7 +185,7 @@ function showServer() {
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'cliVersion']);
-const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post }; // inbox: a message for a terminal session here (main.js sendFromSession)
+const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, putShot }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
 async function handle(fn, args) {
   if (!Array.isArray(args)) throw new Error('bad args');
   if (Object.hasOwn(HOST_FNS, fn)) return HOST_FNS[fn](...args);

@@ -312,7 +312,7 @@ function renderTerminalComposer(s, pane) {
     if (picked) text = `${picked}\n\n${text}`;
     if (att.list.length) { // the TUI cannot take binary over the pty: save files, hand over paths (Claude reads them)
       const paths = [];
-      for (const im of att.list) { try { paths.push(await api.saveImage(im.dataUrl, im.name)); } catch (e) { status.textContent = '이미지 저장 실패: ' + e.message; } }
+      for (const im of att.list) { try { paths.push(await api.saveImage(im.dataUrl, im.name, s.profile)); } catch (e) { status.textContent = '이미지 저장 실패: ' + e.message; } }
       att.clear();
       text = `${text || '첨부한 이미지를 봐주세요.'}\n\n${paths.map((p) => `[첨부 이미지] ${p}`).join('\n')}`;
     }

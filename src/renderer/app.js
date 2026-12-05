@@ -764,7 +764,24 @@ function createTerm(s) {
     if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (설정 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
     return true;
   };
-  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal, swallow: leftGuard });
+  // 원격 PC 의 세션에 붙인 캡처 (12/5) :: 그 PC 의 Claude 는 Ctrl+V 로 그 PC 의 클립보드만 읽어 이 PC 의 캡처가 안 붙는다 → 이 PC 의
+  // 클립보드 이미지를 그 PC 로 올리고 (~/.ccm-host/shots) 그 경로를 붙여 넣음 (Claude Code 가 이미지로 받음). 이미지가 없으면 Ctrl+V 는 그대로
+  const away = () => String(s.profile || '').startsWith('@');
+  const pasteShot = async (orKey) => {
+    const p = t.ptyId && await api.clipShot(s.profile).catch((e) => { t.status.textContent = '캡처를 그 PC 로 보내지 못했습니다: ' + e.message; return null; });
+    if (p) term.paste(p + ' '); else if (orKey && t.ptyId) api.ptyWrite(t.ptyId, orKey);
+  };
+  const shotKey = (e) => {
+    if (!(isMac && away() && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'v')) return false; // Windows: Ctrl+V is the paste below
+    if (e.type === 'keydown') pasteShot('\x16');
+    return true;
+  };
+  const { term, fit, box, syncSelection } = newXterm({ localClicks: clicksLocal, swallow: (e) => leftGuard(e) || shotKey(e) });
+  box.addEventListener('paste', (e) => { // ⌘V (or Windows Ctrl+V) with an image and no text on the clipboard
+    const cd = e.clipboardData;
+    if (!away() || !t.ptyId || !cd || cd.getData('text') || ![...cd.items].some((i) => i.type.startsWith('image/'))) return;
+    e.preventDefault(); e.stopImmediatePropagation(); pasteShot();
+  }, true);
   const status = el('span', { text: '연결 안 됨' });
   const btn = el('button', { class: 'ico', onclick: () => { t.detached = !!t.ptyId; return t.ptyId ? api.ptyKill(t.ptyId) : attach(s); } }); // detached = the user let go: no auto re-attach
   const t = { term, fit, box, btn, status, syncSelection, ptyId: null, prompt: promptStart(), bar: el('div', { class: 'term-bar' }, btn, status) }; // 설정 lives behind the toolbar's 설정 button
