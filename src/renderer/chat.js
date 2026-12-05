@@ -48,7 +48,8 @@ function attachImages(ta, box) {
 function renderChatUI(s, pane, list) {
   if (!chatCapable(s)) {
     if (s.live && s.kind === 'background') renderTerminalComposer(s, pane);
-    else if (s.live) pane.append(el('div', { class: 'composer hint-bar', text: '다른 터미널에서 열린 세션이라 여기서는 읽기만 됩니다. 그 터미널에서 /background (또는 ←) 하면 여기서 입력할 수 있습니다.' }));
+    else if (s.live) pane.append(el('div', { class: 'composer hint-bar' }, '다른 터미널에서 열린 세션이라 여기서는 읽기만 됩니다. 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기서 입력할 수 있습니다. ',
+      termRun(s) ? el('button', { text: '여기서 이어서', onclick: () => endTerminal(s, true) }) : null));
     return;
   }
   const st = chatState(s);
@@ -332,12 +333,17 @@ function renderTerminalComposer(s, pane) {
 // ---- hand-off both ways ----
 const until = async (cond, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await cond()) return true; await new Promise((r) => setTimeout(r, 400)); } return false; };
 async function handoffToTerminal(st) {
-  const s = st.s, sessionId = s.sessionId;
+  const s = st.s;
   if (st.busy) return;
   setStatus(st, '챗 프로세스 닫는 중…');
   const closed = new Promise((r) => { st.onClosed = r; setTimeout(r, 5000); });
   api.chatClose(st.key);
   await closed; // --bg --resume must not see a second process on this transcript, or it starts a copy
+  await resumeHere(s);
+}
+// the session's process is gone (챗 closed · a terminal's Claude ended): the same conversation again as a background session, attached here
+async function resumeHere(s) {
+  const sessionId = s.sessionId;
   // a session that already has a daemon job record keeps its saved options: any flag would make the daemon start a copy
   const name = s.job || /^[0-9a-f]{8}$/.test(s.name) ? '' : s.name;
   const r = await api.resumeBg({ sessionId, cwd: s.cwd, name, profile: s.profile }).catch((e) => ({ ok: false, output: e.message }));

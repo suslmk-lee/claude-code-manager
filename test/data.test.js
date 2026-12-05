@@ -382,6 +382,22 @@ test('noteBody: job text only when the record is newer than the work and the ses
   assert.equal(noteBody({ kind: 'background', job: stale }, undefined), 'job detail'); // start unknown (waiting since before CCM started): as before
 });
 
+test('endSession: ends a terminal session\'s process only when its sessions/<pid>.json and start time match', { skip: process.platform === 'win32' }, async () => {
+  const { spawn, execFileSync } = require('child_process');
+  const sid = '5e55f0e1-0000-4000-8000-00000000abcd', dir = path.join(tmp, 'sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  const run = () => { const p = spawn('sleep', ['30']); return { p, gone: new Promise((r) => p.on('exit', r)), start: execFileSync('ps', ['-o', 'lstart=', '-p', String(p.pid)], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }).toString().trim() }; };
+  const put = (x, o) => fs.writeFileSync(path.join(dir, `${x.p.pid}.json`), JSON.stringify({ pid: x.p.pid, sessionId: sid, kind: 'interactive', procStart: x.start, ...o }));
+  const alive = (x) => { try { process.kill(x.p.pid, 0); return true; } catch { return false; } };
+  const a = run(); put(a, { procStart: 'Mon Jan  1 00:00:00 2001' }); // pid now someone else's: left alone
+  assert.equal((await data.endSession(sid)).ok, false); assert.ok(alive(a));
+  put(a, { kind: 'background' }); // a background session: that is claude stop's
+  assert.equal((await data.endSession(sid)).ok, false); assert.ok(alive(a));
+  put(a);
+  assert.deepEqual(await data.endSession(sid), { ok: true }); await a.gone; assert.ok(!alive(a));
+  await assert.rejects(data.endSession('../x'), /bad id/);
+});
+
 test('profiles: a sibling <config>-<id> dir is a second profile with its own sessions, env and transcripts', async () => {
   const alt = tmp + '-alt', aid = '55555555-aaaa-bbbb-cccc-000000000000';
   fs.mkdirSync(path.join(alt, 'projects', '-tmp-c'), { recursive: true });

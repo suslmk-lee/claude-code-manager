@@ -903,6 +903,25 @@ async function scanWorkspace(root) {
 
 // ---------- session lifecycle (delegated to the CLI) ----------
 
+// 터미널 세션 끝내기 (CCM 「여기서 이어서」 · 「터미널 세션 끝내기」, 12/5) :: claude stop 은 백그라운드 세션만이라, 그 PC 의 Claude
+// 프로세스에 SIGTERM. <profile>/sessions/<pid>.json 이 이 세션의 터미널 실행이고 그 프로세스의 시작 시각(procStart: UTC · C 로캘의 ps lstart)도 같을 때만 (pid 가 다른
+// 프로세스에 다시 쓰였으면 건드리지 않음). 끝날 때까지 (최대 5초) 기다린다: 곧바로 --bg --resume 하면 사본이 생기므로
+async function endSession(sessionId, profileId) {
+  const h = awayP(profileId); if (h) return h.call('endSession', [sessionId, h.profile]);
+  if (!UUID.test(sessionId)) throw new Error('bad id');
+  const dir = pdir(profile(profileId), 'sessions');
+  for (const f of (await fsp.readdir(dir).catch(() => [])).filter((n) => /^\d+\.json$/.test(n))) {
+    const d = await readJson(path.join(dir, f), null), pid = Number(f.slice(0, -5));
+    if (d?.sessionId !== sessionId || d.kind !== 'interactive' || pid < 2) continue;
+    const start = await new Promise((r) => execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' } }, (e, out) => r(e ? null : String(out).replace(/\s+/g, ' ').trim())));
+    if (!start || (d.procStart && start !== String(d.procStart).replace(/\s+/g, ' ').trim())) continue; // gone, or that pid is another process now
+    process.kill(pid, 'SIGTERM');
+    for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); try { process.kill(pid, 0); } catch { return { ok: true }; } }
+    return { ok: false, output: '끝내라고 보냈지만 5초 안에 끝나지 않았습니다. 그 터미널에서 끝내 주세요.' };
+  }
+  return { ok: false, output: '이 세션을 실행 중인 터미널 프로세스를 찾지 못했습니다 (이미 끝났을 수 있음).' };
+}
+
 async function agentAction(action, id, profileId) {
   const h = awayP(profileId); if (h) return h.call('agentAction', [action, id, h.profile]);
   if (!['stop', 'rm', 'respawn'].includes(action)) throw new Error('bad action');
@@ -943,6 +962,6 @@ async function newSession(opts) {
 
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
-  listSessions, listAgents, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
+  listSessions, listAgents, endSession, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

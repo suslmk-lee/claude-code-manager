@@ -700,6 +700,17 @@ async function act(action, s) {
   if (!r.ok) alert(r.output || `${action} 실패`);
   await loadSessions();
 }
+// a session running in some terminal (this PC's or a 원격 PC's): CCM can only watch it. 「여기서 이어서」 ends that Claude and opens the
+// same conversation again as a background session attached here (it then also reads hooks added since, like ccm-send's inbox) (12/5)
+const termRun = (s) => s.live && s.kind !== 'background' && !s.local && !(typeof CH !== 'undefined' && CH.has(s.sessionId));
+async function endTerminal(s, here) {
+  const busy = activity(s) === 'working';
+  if (!(await askConfirm(`"${s.name}" 을 실행 중인 터미널의 Claude 를 끝냅니다 (대화 기록은 그대로).${here ? '\n같은 대화를 백그라운드로 다시 띄워 여기서 이어 갑니다.' : ''}${busy ? '\n\n지금 일하는 중이라 이번 턴의 진행분은 잃습니다.' : ''}`,
+    { title: here ? '여기서 이어서' : '터미널 세션 끝내기', ok: here ? '끝내고 이어서' : '끝내기', danger: busy || !here }))) return;
+  const r = await api.endSession(s.sessionId, s.profile).catch((e) => ({ ok: false, output: e.message }));
+  if (!r.ok) { alert(r.output || '끝내지 못했습니다'); return; }
+  if (here) await resumeHere(s); else await loadSessions();
+}
 
 // ---------- embedded terminal ----------
 function attachArgs(s) {
@@ -801,7 +812,8 @@ function turnToAnsi(t, cols = 80) {
 }
 async function startLogMode(s, t) {
   t.logMode = true; t.btn.style.display = 'none';
-  t.status.textContent = (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? '실시간 로그 · 이 앱의 챗 세션입니다 (입력은 대화 탭에서, 터미널이 필요하면 "터미널로 넘기기")' : '실시간 로그 · 다른 터미널에서 열린 세션 — 그 터미널에서 /background (또는 ←) 하면 여기로 넘어와 TUI로 이어집니다';
+  t.status.textContent = (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? '실시간 로그 · 이 앱의 챗 세션입니다 (입력은 대화 탭에서, 터미널이 필요하면 "터미널로 넘기기")' : '실시간 로그 · 다른 터미널에서 열린 세션 — 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기로 넘어와 TUI로 이어집니다';
+  if (termRun(s)) { t.take ||= el('button', { text: '여기서 이어서', 'data-tip': '그 터미널의 Claude 를 끝내고 같은 대화를 백그라운드로 다시 띄워 여기서 이어 갑니다', onclick: () => endTerminal(S.sessions.find((x) => x.sessionId === s.sessionId) || s, true) }); t.bar.insertBefore(t.take, t.status); t.take.hidden = false; }
   t.term.reset();
   const r = await api.transcript(s.sessionId, { limit: 40 }).catch(() => null);
   if (r) { if (r.from > 0) t.term.write(`\x1b[90m… 이전 ${fmtN(r.from)}턴은 대화 탭에서\x1b[0m\r\n`); for (const x of r.turns) t.term.write(turnToAnsi(x, t.term.cols)); }
@@ -834,7 +846,7 @@ async function attach(s) {
   if (!t || t.ptyId) return;
   const args = attachArgs(s);
   if (!args) { if (!t.logMode) startLogMode(s, t); return; }
-  if (t.logMode) { t.logMode = false; t.btn.style.display = ''; t.term.reset(); }
+  if (t.logMode) { t.logMode = false; t.btn.style.display = ''; t.term.reset(); if (t.take) t.take.hidden = true; }
   t.fit.fit();
   t.btn.disabled = true; // until the pty is up, so a double click cannot spawn two clients
   t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile, name: s.name }); // name: a remote session turned on with --bg --resume keeps it
@@ -1234,7 +1246,8 @@ function showCtx(e, s) {
     S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
     s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
     t?.ptyId ? item(s.live ? '떼기 (detach)' : '터미널 닫기', () => api.ptyKill(t.ptyId))
-      : (!s.live || bg) ? item(s.live ? '붙기 (attach)' : '이어가기 (resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); }) : null,
+      : (!s.live || bg) ? item(s.live ? '붙기 (attach)' : '이어가기 (resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); })
+      : termRun(s) ? item('여기서 이어서 (터미널의 Claude 를 끝내고)', () => endTerminal(s, true)) : null,
     ...(teamOf(s.sessionId) ? (() => { const t = teamOf(s.sessionId), m = teamMember(t, s.sessionId); return [m.lead ? null : item('팀에서 빼기 (세션은 그대로)', () => api.teamRemove(t.id, m.short)), item('팀 기록 열기', () => api.teamLog(t.id)), item('협업 끝내기 (세션은 그대로)', () => endTeam(t))]; })()
       : S.group?.includes(s.sessionId) ? [item('나란히 보기에서 빼기', () => dropSplit(s.sessionId)), item('나란히 보기 끄기 (전체)', () => setGroup(null))]
       : S.group ? [S.group.length < SPLIT_MAX && !groupTeam() ? item(`나란히 보기에 추가 (${S.group.length + 1}번 창)`, () => addSplit(s.sessionId)) : null]
@@ -1244,7 +1257,7 @@ function showCtx(e, s) {
     bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(s.sessionId) ? item('CCMy 이어서 진행 끄기', () => ccmyAutoOff(s.sessionId, '사용자가 껐습니다')) : item('CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
     needsInput(s) ? item('입력 대기 해제 (답할 필요 없음)', () => setNeedsOff([s.sessionId])) : s.sessionId in needsOff ? item('입력 대기 다시 표시', () => setNeedsOff([s.sessionId], false)) : null,
     s.job ? item(s.pinned ? '핀 해제' : '핀 고정 (맨 위로)', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions)) : null,
-    bg && s.live ? item('중지', () => act('stop', s)) : null,
+    bg && s.live ? item('중지', () => act('stop', s)) : termRun(s) ? item('터미널 세션 끝내기', () => endTerminal(s, false)) : null,
     bg ? item('재시작 (respawn)', () => act('respawn', s)) : null,
     el('div', { class: 'sep' }),
     S.tabs.includes(s.sessionId) ? item('탭 닫기', () => closeTab(s.sessionId)) : null,

@@ -172,7 +172,7 @@ function showServer() {
 }
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
-const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'newSession', 'resumeInBackground', 'cliVersion']);
+const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'cliVersion']);
 const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post }; // inbox: a message for a terminal session here (main.js sendFromSession)
 async function handle(fn, args) {
   if (!Array.isArray(args)) throw new Error('bad args');

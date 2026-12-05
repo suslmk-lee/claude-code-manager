@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('api', {
   deleteTranscript: (req) => ipcRenderer.invoke('session:deleteTranscript', req),
   newSession: (req) => ipcRenderer.invoke('session:new', req),
   resumeBg: (req) => ipcRenderer.invoke('session:resumeBg', req),
+  endSession: (sessionId, profile) => ipcRenderer.invoke('session:end', { sessionId, profile }),
   pickDir: () => ipcRenderer.invoke('dialog:pickDir'),
   planMove: (req) => ipcRenderer.invoke('folder:plan', req),
   moveFolder: (req) => ipcRenderer.invoke('folder:move', req),

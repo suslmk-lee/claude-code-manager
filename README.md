@@ -100,6 +100,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   interactive session open in another terminal) the terminal shows a read-only live log instead: the last
   40 turns rendered terminal-style (❯ prompt, ● reply, ⚙ tool, ↳ result, ✱ 완료), then the transcript tail
   as it grows. Attaching (background sessions) resets the terminal and takes over.
+- **여기서 이어서 · 터미널 세션 끝내기** — a session running in some terminal (this PC's or a 원격 PC's) can be taken over:
+  the live-log bar, the 대화 tab's hint and the right-click menu offer 「여기서 이어서」, which ends that terminal's Claude
+  (`data.endSession`: SIGTERM to the pid in `<profile>/sessions/<pid>.json`, only while that file names this session as
+  interactive and the process start time matches its `procStart`, UTC; waits until it is gone) and opens the same conversation
+  again with `--bg --resume`, attached here (`resumeHere`, shared with the 챗 → 터미널 hand-off). 「터미널 세션 끝내기」 only
+  ends it. A confirm first, with a warning while it is working (that turn's progress is lost).
 - **대화 (transcript viewer)** — a session's conversation without attaching: user / Claude text rendered as
   Markdown (`marked`, GFM tables, raw HTML escaped, only http/mailto links which open in the browser;
   `**bold**` also closes before Korean particles), the TUI's turn footer (✱ 완료 · 24.7s · 10:32, from
@@ -213,10 +219,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (`ccmsend.resolve`: running sessions, not the sender; a name shared by several asks for the short id) and puts
   `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
   session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
-  host fn `inbox`). The skill also puts one Stop hook in each profile's `settings.json` (`asyncRewake`, the rest of the file
-  untouched, taken out again with the skill): after every turn it runs `ccm-inbox`, an sh loop that waits for that session's
-  inbox and wakes it with the message (exit 2) — idle, or right after the turn it is in. A session started before the hook gets
-  it on restart. The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,
+  the rest of the file untouched, taken out again with the skill): from the session's start and after every turn it runs
+  `ccm-inbox`, an sh loop that waits for that session's inbox and wakes it with the message (exit 2) — idle, or right after the
+  turn it is in; it takes its empty inbox away when the session is gone. A session started before the hook gets it on restart
+  (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,

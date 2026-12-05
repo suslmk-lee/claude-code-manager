@@ -102,6 +102,7 @@ ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
 ipcMain.handle('session:new', (_e, req) => data.newSession(req));
 ipcMain.handle('session:resumeBg', (_e, req) => data.resumeInBackground(req));
+ipcMain.handle('session:end', (_e, { sessionId, profile }) => data.endSession(sessionId, profile)); // 터미널 세션의 Claude 를 끝냄 (「여기서 이어서」)
 let badgeN = 0;
 ipcMain.on('app:badge', (_e, n) => {
   n = Number(n) || 0;

@@ -132,9 +132,11 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   for (const p of profiles.slice(0, 2)) {
     assert.match(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'SKILL.md'), 'utf8'), /^---\nname: ccm-send\n[^]*\(회신\)/);
     assert.ok(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'ccm-send'), 'utf8').includes(`'${path.join(root, 'ccm-send.js')}' '/tmp/t.sock'`));
-    const mine = settings(p).hooks.Stop.filter((e) => JSON.stringify(e).includes('ccm-inbox'));
-    assert.equal(mine.length, 1);
-    assert.deepEqual(mine[0].hooks[0], { type: 'command', command: `exec /bin/sh '${path.join(p.dir, 'skills', 'ccm-send', 'ccm-inbox')}'`, asyncRewake: true, timeout: 86400 });
+    for (const ev of ['Stop', 'SessionStart']) { // after every turn, and from the start (a reopened session takes messages without a first turn)
+      const mine = settings(p).hooks[ev].filter((e) => JSON.stringify(e).includes('ccm-inbox'));
+      assert.equal(mine.length, 1);
+      assert.deepEqual(mine[0].hooks[0], { type: 'command', command: `exec /bin/sh '${path.join(p.dir, 'skills', 'ccm-send', 'ccm-inbox')}'`, asyncRewake: true, timeout: 86400 });
+    }
   }
   assert.deepEqual(settings(profiles[0]).hooks.Stop[0], other); assert.equal(settings(profiles[0]).model, 'opus'); // the rest of the file stays
   assert.equal(fs.readFileSync(path.join(profiles[2].dir, 'settings.json'), 'utf8'), '{ broken'); // unparseable: left alone
@@ -180,4 +182,12 @@ test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: proces
   assert.deepEqual(ccmsend.post(sid, '둘째'), { waiting: true });
   assert.equal(await b.done, 2); assert.match(b.err, /^ccm-send :: [^\n]*\n둘째\n$/);
   assert.throws(() => ccmsend.post('../../etc', 'x'), /bad session id/);
+  // the session (the watcher's parent) is gone: the watcher stops and takes its empty inbox away
+  const sid2 = 'fedc0000-4567-89ef-0123-456789abcdef', input = path.join(path.dirname(sh), 'in.json'), box2 = path.join(process.env.HOME, '.ccm-host', 'inbox', sid2);
+  fs.writeFileSync(input, JSON.stringify({ session_id: sid2 }) + '\n');
+  spawn('/bin/sh', ['-c', `/bin/sh '${sh}' < '${input}' & sleep 1`], { stdio: 'ignore' }); // the watcher's parent lives 1 s
+  await sleep(500);
+  assert.ok(fs.existsSync(path.join(box2, '.waiter')));
+  for (let i = 0; i < 50 && fs.existsSync(box2); i++) await sleep(100);
+  assert.ok(!fs.existsSync(box2));
 });

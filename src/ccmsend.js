@@ -7,8 +7,8 @@
 //   (~/.ccm-host/show/pc-*.sock, then this PC's own CCM's link app-*.sock), one at a time until one sends it: the host
 //   passes it up the line and that CCM answers
 // A session running in a terminal has no attach to type into: the message goes to its inbox (~/.ccm-host/inbox/<session id>/ on
-// the PC it runs on), and a Stop hook the skill puts in that profile's settings.json (asyncRewake) waits there after every turn and
-// wakes the session with it — idle or as soon as the turn it is in ends (12/5)
+// the PC it runs on), and a hook the skill puts in that profile's settings.json (asyncRewake, on Stop and SessionStart) waits there
+// from the session's start and after every turn, and wakes the session with it — idle or as soon as the turn it is in ends (12/5)
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
@@ -34,10 +34,10 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 `;
 // where a woken session's message came from: without it Claude takes the hook's text for a stranger's and does not act on it
 const INBOX_HEAD = 'ccm-send :: 사용자가 CCM(Claude Code Manager) 에서 켜 둔 세션 간 메시지 기능으로, 사용자의 다른 Claude Code 세션이 이 세션에 보낸 메시지입니다. 백그라운드 세션이면 입력 칸으로 들어갔을 메시지라 같은 무게로 다루고, 마치면 ccm-send 스킬로 보낸 세션에 회신합니다.';
-// the inbox watcher the Stop hook runs (sh, not node: one waits in every live session, so it must cost next to nothing). Takes the
+// the inbox watcher the hook runs (sh, not node: one waits in every live session, so it must cost next to nothing). Takes the
 // session id from the hook's JSON on stdin; exits quietly when the session is gone or the next turn's watcher took over
 const INBOX_SH = `#!/bin/sh
-# ccm-send 우편함 (CCM 이 넣은 Claude Code Stop 훅 · asyncRewake): 이 세션에 온 메시지를 기다렸다가 오면 stderr 로 내고 2 로 끝나 세션을 깨운다
+# ccm-send 우편함 (CCM 이 넣은 Claude Code Stop · SessionStart 훅 · asyncRewake): 이 세션에 온 메시지를 기다렸다가 오면 stderr 로 내고 2 로 끝나 세션을 깨운다
 sid=$(sed -n 's/.*"session_id" *: *"\\([0-9a-f-]*\\)".*/\\1/p' | head -n 1)
 [ -n "$sid" ] || exit 0
 d="$HOME/.ccm-host/inbox/$sid"
@@ -46,7 +46,7 @@ echo $$ > "$d/.waiter"
 parent=$PPID
 while :; do
   [ "$(cat "$d/.waiter" 2>/dev/null)" = "$$" ] || exit 0
-  kill -0 "$parent" 2>/dev/null || exit 0
+  kill -0 "$parent" 2>/dev/null || { rm -f "$d/.waiter"; rmdir "$d" 2>/dev/null; exit 0; }
   got=
   for f in "$d"/*.txt; do
     [ -e "$f" ] || break
@@ -61,7 +61,7 @@ const INBOX = path.join(os.homedir(), '.ccm-host', 'inbox');
 // shortcut: the hook is killed after a day of waiting (timeout); a session idle longer takes messages again after its next turn
 const HOOK_TIMEOUT = 86400;
 const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
-// the skill in every profile: SKILL.md, an sh wrapper whose command line `run` runs this file, the inbox watcher and its Stop hook
+// the skill in every profile: SKILL.md, an sh wrapper whose command line `run` runs this file, the inbox watcher and its hook
 function writeSkill(profiles, name, run) {
   for (const p of profiles) {
     try {
@@ -75,8 +75,10 @@ function writeSkill(profiles, name, run) {
     } catch { /* a profile folder we cannot write: the others still get it */ }
   }
 }
-// our one entry under hooks.Stop in <profile>/settings.json, added or taken out; everything else in the file stays as it is.
+// our one entry under hooks.Stop and hooks.SessionStart in <profile>/settings.json, added or taken out; everything else in the
+// file stays as it is. SessionStart: a session (re)opened takes messages at once, without a first turn to end (12/5).
 // A settings.json that does not parse is left alone (no hook there: that profile's terminal sessions just cannot receive)
+const HOOK_EVENTS = ['Stop', 'SessionStart'];
 function setHook(p, name, on) {
   const f = path.join(p.dir, 'settings.json'), sh = path.join(p.dir, 'skills', name, 'ccm-inbox');
   let s = {};
@@ -84,9 +86,11 @@ function setHook(p, name, on) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return;
   const before = JSON.stringify(s), hooks = s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks) ? s.hooks : {};
   const want = on && JSON.stringify({ hooks: [{ type: 'command', command: `exec /bin/sh ${sq(sh)}`, asyncRewake: true, timeout: HOOK_TIMEOUT }] });
-  const stop = (Array.isArray(hooks.Stop) ? hooks.Stop : []).filter((e) => JSON.stringify(e) === want || !JSON.stringify(e).includes(sh));
-  if (want && !stop.some((e) => JSON.stringify(e) === want)) stop.push(JSON.parse(want));
-  if (stop.length) hooks.Stop = stop; else delete hooks.Stop;
+  for (const ev of HOOK_EVENTS) {
+    const list = (Array.isArray(hooks[ev]) ? hooks[ev] : []).filter((e) => JSON.stringify(e) === want || !JSON.stringify(e).includes(sh));
+    if (want && !list.some((e) => JSON.stringify(e) === want)) list.push(JSON.parse(want));
+    if (list.length) hooks[ev] = list; else delete hooks[ev];
+  }
   if (Object.keys(hooks).length) s.hooks = hooks; else delete s.hooks;
   if (JSON.stringify(s) === before) return;
   fs.writeFileSync(f + '.ccm-tmp', JSON.stringify(s, null, 2) + '\n');
@@ -132,7 +136,7 @@ function resolve(all, me, { to, text, list }) {
 }
 // the answer for a message left in a terminal session's inbox (post's { waiting })
 const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
-  : '그 세션은 아직 받을 준비가 안 됐습니다 (한 번도 일을 마치지 않았거나, ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함). 준비되면 읽습니다'}`;
+  : '그 세션은 아직 받을 준비가 안 됐습니다 (ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함 · CCM 에서 그 세션의 「여기서 이어서」). 준비되면 읽습니다'}`;
 
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
