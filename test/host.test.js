@@ -51,6 +51,13 @@ test('원격 PC host: ccm-show sends the files up as an event', { skip: process.
     const ev = evs.find((e) => e.ev === 'show');
     assert.equal(ev.sessionId, 'sess-9');
     assert.deepEqual(ev.files.map((f) => [f.name, Buffer.from(f.data, 'base64').toString()]), [['a.html', '<img src="img/b.png">'], [path.join('img', 'b.png'), 'png']]);
+    // ccm-send from a session here: up the line as {ev:'msg'}, the CCM answers with msgDone, the command prints that answer
+    const send = path.join(dir, '.claude', 'skills', 'ccm-send', 'ccm-send');
+    const sent = new Promise((res) => { const c = spawn(send, ['@ mate', '알림', '고쳐'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => res({ code, out })); });
+    let msg; for (const t0 = Date.now(); !(msg = evs.find((e) => e.ev === 'msg')) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual([msg.me, msg.args], ['sess-9', { to: '@ mate', text: '알림 고쳐' }]);
+    p.stdin.write(JSON.stringify({ id: 7, fn: 'msgDone', args: [msg.id, { text: '보냄: mate (aaaa1111)' }] }) + '\n');
+    assert.deepEqual(await sent, { code: 0, out: '보냄: mate (aaaa1111)\n' });
     await new Promise((r) => { p.on('exit', r); p.stdin.end(); });
     assert.ok(!fs.existsSync(sock)); // gone with the connection
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

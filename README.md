@@ -212,8 +212,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
   (`ccmsend.resolve`: running background sessions only, not the sender; a name shared by several asks for the short id) and
   types `[sender → receiver] message` into it through its attach, the way CCMy and 폰 원격 do. The skill `ccm-send`
-  (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). It works from sessions on
-  this PC; a 원격 PC's session cannot send yet.
+  (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
+  too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
+  then that PC's own CCM) one at a time; the host passes it up as `{ev:'msg', id}` and the CCM answers with `msgDone(id, …)`.
 - **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/ccmshow.js` + `src/host.js` to

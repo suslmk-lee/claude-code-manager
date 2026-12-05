@@ -10,6 +10,7 @@ const net = require('net');
 const { execFile } = require('child_process');
 const data = require('./data');
 const ccmshow = require('./ccmshow');
+const ccmsend = require('./ccmsend');
 
 // macOS :: ssh 로 들어온 프로세스는 키체인을 못 읽어 거기서 띄운 데몬은 Claude 로그인 · gh 가 안 된다.
 // 그래서 데몬은 로그인 세션(gui/<uid>)의 LaunchAgent 로 띄우고, ssh 에서는 kickstart 로 깨우기만 한다
@@ -131,6 +132,19 @@ function showFiles(q) {
   // shortcut: the other CCM does not answer back, so a pane it could not open (no such session there) still reads as sent; add a reply event if that bites
   return `다른 PC 의 CCM 으로 보냈습니다 — 그 화면에서 이 세션의 브라우저 칸에 열립니다: ${path.basename(files[0])}`;
 }
+// ccm-send (src/ccmsend.js) from a session here: up the line as {ev:'msg', id, me, args}; that CCM finds the session, types it in
+// and answers with msgDone(id, { text } | { error }), which goes back to the command
+const waiting = new Map();
+let msgN = 0;
+function relayMsg(q) {
+  const a = q.args || {}, args = a.list ? { list: true } : { to: String(a.to ?? ''), text: String(a.text ?? '') };
+  return new Promise((resolve) => {
+    const id = ++msgN, t = setTimeout(() => { waiting.delete(id); resolve({ error: '다른 PC 의 CCM 이 1분 안에 답하지 않았습니다.' }); }, 60000);
+    waiting.set(id, (r) => { clearTimeout(t); resolve(r && typeof r === 'object' ? r : { error: 'CCM 의 답을 읽지 못했습니다.' }); });
+    emit({ ev: 'msg', id, me: String(q.me), args });
+  });
+}
+function msgDone(id, r) { const w = waiting.get(id); if (w) { waiting.delete(id); w(r); } return true; }
 function showServer() {
   if (process.platform === 'win32') return; // shortcut: unix sockets only, so a Windows PC has no ccm-show; use a named pipe if one is ever registered
   const sock = path.join(ccmshow.SOCKS, `pc-${process.pid}.sock`);
@@ -140,12 +154,13 @@ function showServer() {
       let buf = '';
       c.setEncoding('utf8');
       c.on('error', () => {});
-      c.on('data', (d) => {
+      c.on('data', async (d) => {
         buf += d;
         const i = buf.indexOf('\n');
         if (i === -1) { if (buf.length > 1 << 20) c.destroy(); return; }
         c.removeAllListeners('data');
-        let r; try { r = { text: showFiles(JSON.parse(buf.slice(0, i))) }; } catch (e) { r = { error: e.message }; }
+        let r; try { const q = JSON.parse(buf.slice(0, i)); r = q?.fn === 'msg' ? await relayMsg(q) : { text: showFiles(q) }; } catch (e) { r = { error: e.message }; }
+        if (c.destroyed) return;
         c.end(JSON.stringify(r) + '\n');
       });
     }).on('error', () => {}).listen(sock);
@@ -153,11 +168,12 @@ function showServer() {
   } catch { return; } // no ccm-show from this PC; the rest works
   const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
   for (const p of data.profiles()) try { ccmshow.install(path.join(p.dir, 'skills', 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
+  ccmsend.installPc(data.profiles());
 }
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'newSession', 'resumeInBackground', 'cliVersion']);
-const HOST_FNS = { info, setupDaemon, watch, unwatch };
+const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone };
 async function handle(fn, args) {
   if (!Array.isArray(args)) throw new Error('bad args');
   if (Object.hasOwn(HOST_FNS, fn)) return HOST_FNS[fn](...args);

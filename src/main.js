@@ -421,8 +421,9 @@ ipcMain.handle('transcript:unwatch', () => { stopTail(); return true; });
 // ---- 원격 PC (src/machines.js · src/host.js): 실험 기능 'remote' 가 켜져 있을 때만 연결한다 ----
 machines.init(app.getPath('userData'), {
   changed: () => { send('machines:changed', machines.list()); send('sessions:changed'); },
-  event: (_name, ev) => {
+  event: (name, ev) => {
     if (ev.ev === 'changed') send('sessions:changed');
+    else if (ev.ev === 'msg') sendFromSession(String(ev.me), ev.args || {}).catch((e) => ({ error: e.message })).then((r) => machines.call(name, 'msgDone', [ev.id, r]).catch(() => {})); // ccm-send from a session on that PC
     else if (ev.ev === 'append' && tail?.away && tail.sessionId === ev.sessionId) send('transcript:append', { sessionId: ev.sessionId, turns: ev.turns });
     else if (ev.ev === 'show') showFromPc(ev);
   },
