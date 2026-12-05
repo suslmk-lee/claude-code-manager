@@ -109,3 +109,37 @@ test('browserctl: `tab <n> <command>` runs the command on tab n; `tab <n>` alone
   assert.deepEqual(calls[1], ['ccmBrowserEnsure', 's', 'tab 3', '탭', 0]);
   assert.match((await browserctl.run('s', { cmd: 'tab', argv: ['2', 'rm'] })).error, /모르는 명령: rm/);
 });
+
+test('ccm-send: one request over the socket (message from args or stdin), the skill in every profile, and who it reaches', { skip: process.platform === 'win32' }, async () => {
+  const ccmsend = require('../src/ccmsend'), SEND = path.join(__dirname, '../src/ccmsend.js');
+  const app = await fakeApp((q) => (q.args.list ? { text: 'c502e4a2  CCM @MAC_M1' } : { text: `보냄: ${q.args.to}` }));
+  const run = (args, input) => new Promise((r) => { const p = spawn(process.execPath, [SEND, app.sock, ...args], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1' } }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (code) => r({ code, out })); p.stdin.end(input || ''); });
+  try {
+    assert.equal((await run(['CCM', '알림', '고쳐'])).out, '보냄: CCM\n');
+    assert.deepEqual(app.got[0], { me: 'sess-1', fn: 'msg', args: { to: 'CCM', text: '알림 고쳐' } });
+    await run(['c502e4a2'], '긴 지시\n둘째 줄\n'); // no message: stdin (a heredoc)
+    assert.deepEqual(app.got[1].args, { to: 'c502e4a2', text: '긴 지시\n둘째 줄' });
+    assert.equal((await run(['list'])).out, 'c502e4a2  CCM @MAC_M1\n');
+    assert.deepEqual(app.got[2].args, { list: true });
+  } finally { app.close(); }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccms-')), profiles = [{ dir: path.join(root, '.claude') }, { dir: path.join(root, '.claude-work') }];
+  ccmsend.install({ profiles, userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  for (const p of profiles) {
+    assert.match(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'SKILL.md'), 'utf8'), /^---\nname: ccm-send\n/);
+    assert.ok(fs.readFileSync(path.join(p.dir, 'skills', 'ccm-send', 'ccm-send'), 'utf8').includes(`'${path.join(root, 'ccm-send.js')}' '/tmp/t.sock'`));
+  }
+  ccmsend.uninstall({ profiles, name: 'ccm-send' });
+  for (const p of profiles) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', 'ccm-send')));
+  // who `to` names: only running background sessions, not the sender, a 원격 PC's by name, short id or name@PC
+  const S = (sessionId, short, name, o = {}) => ({ sessionId, short, name, live: true, kind: 'background', cwd: '/w', profile: 'default', ...o });
+  const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' })];
+  const r = ccmsend.resolve(all, 'me-1', { to: '@ CCM', text: ' 알림 고쳐 ' });
+  assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate → CCM] 알림 고쳐'); assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM@MAC_M1', text: 'x' }).target.short, 'c502e4a2');
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x' }).error, /여럿입니다[^]*bbbb2222[^]*cccc3333/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'cccc3333', text: 'x' }).target.name, 'dup');
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /실행 중이 아니라/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).error, /실행 중이 아니라/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'mate', text: 'x' }).error, /세션이 없습니다/); // not to itself
+  assert.doesNotMatch(ccmsend.resolve(all, 'me-1', { list: true }).text, /mate|off|term/);
+});

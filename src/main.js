@@ -354,9 +354,19 @@ team.init(app.getPath('userData'), {
   changed: () => send('team:changed', team.list()),
   browser: (me, args) => browserctl.run(me, args),
   show: (me, args) => browserctl.show(me, args),
+  msg: (me, args) => sendFromSession(me, args),
 });
+// ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
+async function sendFromSession(me, { to, text, list }) {
+  if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat(), me, { to, text, list });
+  if (!r.target) return r;
+  await sendToSession({ short: r.target.short, cwd: r.target.cwd, text: r.text, profile: r.target.profile });
+  return { text: r.sent };
+}
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');
+const ccmsend = require('./ccmsend');
 browserctl.init({
   userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
   // a call into the window's browser.js (ccmBrowserEnsure · ccmBrowserCursor · ccmBrowserDone), arguments as JSON
@@ -364,8 +374,10 @@ browserctl.init({
 });
 // the socket is up while either feature is on; the skill folder exists only while 브라우저 조작 is
 function teamSock() {
-  if (lab.enabled('team') || lab.enabled('browser')) team.listen(); else team.close();
+  const on = lab.enabled('team') || lab.enabled('browser'), send = { profiles: data.profiles(), userData: app.getPath('userData'), name: DEV ? 'ccm-send-dev' : 'ccm-send' };
+  if (on) team.listen(); else team.close();
   if (lab.enabled('browser')) browserctl.install(team.sockPath()); else browserctl.uninstall();
+  if (on) ccmsend.install({ ...send, sock: team.sockPath() }); else ccmsend.uninstall(send);
 }
 teamSock();
 ipcMain.handle('team:list', () => team.list());
