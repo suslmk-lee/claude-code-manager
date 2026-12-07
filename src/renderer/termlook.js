@@ -167,8 +167,8 @@ function accountsPage() {
   const fill = async () => {
     const all = await api.vaultList();
     list.replaceChildren(...(all.length ? all.sort((a, b) => a.origin.localeCompare(b.origin) || a.label.localeCompare(b.label)).map((a) => {
-      const pw = el('span', { class: 'hint', text: '••••••' });
-      return el('div', { class: 'ccmy-note' },
+      const pw = el('span', { class: 'hint acct-pw', text: '••••••' });
+      return el('div', { class: 'ccmy-note acct-row' },
         el('span', { class: 'ccmy-tag' + (a.policy === 'ask' ? ' wait' : ''), text: POL[a.policy] }),
         el('span', { text: `${a.origin.replace(/^https:\/\//, '')} · ${a.label} · ${a.user}`, 'data-tip': a.lastUsed ? `마지막 사용 ${new Date(a.lastUsed).toLocaleString()}` : '아직 쓰지 않음' }), pw,
         el('select', { onchange: async (e) => { try { await api.vaultSave({ id: a.id, policy: e.target.value }); fill(); } catch (err) { msg.textContent = errText(err); } } },
@@ -183,7 +183,7 @@ function accountsPage() {
   };
   const f = { url: el('input', { placeholder: '주소 (https://…)', autocomplete: 'off' }), label: el('input', { placeholder: '라벨 (관리자 · 일반 …)', maxlength: '40', autocomplete: 'off' }),
     user: el('input', { placeholder: 'ID', autocomplete: 'off', spellcheck: 'false' }), pw: el('input', { type: 'password', placeholder: '비밀번호', autocomplete: 'new-password' }),
-    policy: el('select', {}, el('option', { value: '', text: '자동 (관리자 라벨은 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
+    policy: el('select', { style: 'width:auto' }, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
   const add = async () => { try { await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); f.url.value = f.label.value = f.user.value = f.pw.value = ''; msg.textContent = ''; fill(); } catch (e) { msg.textContent = errText(e); } };
   fill();
   return el('div', {},

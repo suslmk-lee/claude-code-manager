@@ -1171,3 +1171,7 @@ html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; he
 .br-save input { width:150px; }
 .br-save .hint { flex-basis:100%; color:var(--bad); }
 .br-save .hint:empty { display:none; }
+/* 설정 › 브라우저 계정 :: the account text takes the room, the policy select · password · buttons stay their own size */
+.acct-row > span:nth-child(2) { min-width:0; }
+.acct-row select { width:auto; flex:none; }
+.acct-row .acct-pw { flex:none; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
