@@ -186,7 +186,7 @@ function renderToolbar(b) {
     el('button', { class: 'icon sq', 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') + '\n\n누르면 선택 목록에 추가' : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) },
       svgIcon(ICON.shell), n || w ? el('b', { class: 'n' + (n ? ' bad' : ''), text: String(n || w) }) : null),
     ib('code', '개발자 도구', () => v.openDevTools()),
-    ib('x', '패널 닫기', () => slide(() => { b.open = false; renderDetail(); })));
+    ib('x', '칸 닫기 · 백그라운드로 (Claude 의 조작은 뒤에서 계속, 주소 줄 「브라우저」로 다시 열기)', () => slide(() => { b.open = false; renderDetail(); })));
   if (typing) { url.focus(); url.setSelectionRange(typing[1], typing[2]); }
 }
 
