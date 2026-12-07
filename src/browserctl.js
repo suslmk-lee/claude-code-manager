@@ -9,6 +9,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { webContents } = require('electron');
 const ccmshow = require('./ccmshow');
+const { hostOwned } = require('./ccmsend');
 const vault = require('./vault');
 const FILLING = new Set(); // webContents ids where login is typing a password: js is refused there
 
@@ -391,8 +392,8 @@ function install(sock) {
   }
 }
 function uninstall() {
-  // a remote PC's host (src/host.js) also writes ccm-show here when another PC's CCM connects; it writes it again then
-  for (const p of deps.profiles()) for (const n of [NAME(), SHOW()]) try { fs.rmSync(path.join(p.dir, 'skills', n), { recursive: true, force: true }); } catch { /* gone */ }
+  // a remote PC's host (src/host.js) also writes ccm-show here when another PC's CCM connects: that one stays
+  for (const p of deps.profiles()) for (const n of [NAME(), SHOW()]) try { const d = path.join(p.dir, 'skills', n); if (!hostOwned(d, 'ccm-show')) fs.rmSync(d, { recursive: true, force: true }); } catch { /* gone */ }
   try { fs.unlinkSync(showLink()); } catch { /* gone */ }
 }
 

@@ -61,8 +61,11 @@ test('browserctl: the skill goes into every profile while on, and away when off'
     }
     assert.equal(fs.readlinkSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')), '/tmp/it is.sock');
   }
+  // the work profile's ccm-show was written by a host (another PC's CCM connected here): it stays
+  const hostShow = path.join(profiles[1].dir, 'skills', 'ccm-show');
+  if (process.platform !== 'win32') fs.writeFileSync(path.join(hostShow, 'ccm-show'), `#!/bin/sh\nexec node '${path.join(os.homedir(), '.ccm-host', 'ccmshow.js')}' "$@"\n`);
   browserctl.uninstall();
-  for (const p of profiles) for (const n of ['ccm-browser', 'ccm-show']) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', n)));
+  for (const p of profiles) for (const n of ['ccm-browser', 'ccm-show']) assert.equal(fs.existsSync(path.join(p.dir, 'skills', n)), process.platform !== 'win32' && path.join(p.dir, 'skills', n) === hostShow);
   assert.ok(!fs.existsSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')));
 });
 
@@ -144,6 +147,12 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   for (const p of profiles) assert.ok(!fs.existsSync(path.join(p.dir, 'skills', 'ccm-send')));
   assert.deepEqual(settings(profiles[0]), { model: 'opus', hooks: { Stop: [other], UserPromptSubmit: [other] } }); // only ours went
   assert.deepEqual(settings(profiles[1]), {});
+  // one a host wrote (its wrapper runs ~/.ccm-host/ccmsend.js) serves the PC connected here: this PC's CCM turning off leaves it and its hook
+  ccmsend.install({ profiles: [profiles[1]], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  fs.writeFileSync(path.join(profiles[1].dir, 'skills', 'ccm-send', 'ccm-send'), `#!/bin/sh\nexec node '${path.join(os.homedir(), '.ccm-host', 'ccmsend.js')}' pc "$@"\n`);
+  ccmsend.uninstall({ profiles, name: 'ccm-send' });
+  assert.ok(fs.existsSync(path.join(profiles[1].dir, 'skills', 'ccm-send', 'ccm-inbox')));
+  assert.equal(settings(profiles[1]).hooks.SessionStart.length, 1);
   // who `to` names: any running session but the sender (a terminal one by inbox), a 원격 PC's by name, short id or name@PC
   const S = (sessionId, short, name, o = {}) => ({ sessionId, short, name, live: true, kind: 'background', cwd: '/w', profile: 'default', ...o });
   const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' })];
