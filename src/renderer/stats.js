@@ -271,7 +271,7 @@ function renderSessionStats(st, pane, s) {
       kpi('총 토큰', total, fmtTok, { i: 3, color: 'var(--warn)', spark: series.map((r) => (r.b ? totalOf(r.b) : 0)), sub: `캐시 적중률 ${cacheHit.toFixed(1)}%` }),
       kpi('기간', st.durationMs, (ms) => fmtDur(ms), { i: 4, sub: `${fmtLocalDT(st.firstTs)} → ${fmtLocalDT(st.lastTs)}` }),
       kpi('활동일', dayKeys.length, fmtN, { i: 5, sub: `${span}일 중 · 하루 평균 출력 ${fmtTok(dayKeys.length ? tk.output / dayKeys.length : 0)}` }),
-      kpi('API 요금 환산', costOf(st.byModel, prices) || 0, fmtUsd, { i: 6, sub: '단가표 기준 · 구독에는 청구되지 않음' }),
+      (() => { const c = costOf(st.byModel, prices); return kpi('API 요금 환산', c || 0, (v) => (c == null ? '-' : fmtUsd(v)), { i: 6, sub: c == null ? '단가표에 없는 모델 · 전체 통계의 단가표에서 추가' : '단가표 기준 · 구독에는 청구되지 않음' }); })(),
       kpi('트랜스크립트', st.size, fmtBytes, { i: 7, sub: `${st.gitBranch ? `branch ${st.gitBranch} · ` : ''}${shortPath(st.cwd || s.cwd || '')}` })),
     card('일별 추이', dayChart(st.days, { metric: SS.metric, n, end: last ? parseDay(last) : todayLocal() }),
       seg(Object.entries(METRICS).map(([k, [t]]) => [k, t]), SS.metric, (v) => { SS.metric = v; renderSessionStats(st, pane, s); })),

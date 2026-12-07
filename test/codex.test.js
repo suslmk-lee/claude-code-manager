@@ -1,0 +1,60 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-codex-'));
+process.env.CODEX_HOME = home;
+const codex = require('../src/codex');
+
+const ID = '01a24f32-eaec-7c01-932d-6fce5be1af04', SUB = '019e161e-1d24-7200-8000-000000000000';
+const rec = (type, payload, ts = '2026-12-07T06:31:00.000Z') => JSON.stringify({ timestamp: ts, type, payload });
+const usage = (i, c, o) => ({ input_tokens: i, cached_input_tokens: c, output_tokens: o, reasoning_output_tokens: 1, total_tokens: i + o });
+const lines = [
+  rec('session_meta', { id: ID, cwd: '/w/app', cli_version: '0.174.0', source: 'vscode', git: { branch: 'dev' } }),
+  rec('turn_context', { model: 'gpt-6.2', effort: 'high' }),
+  rec('response_item', { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'system stuff' }] }),
+  rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>\n<cwd>/w/app</cwd>' }] }),
+  rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '프로젝트 파악해봐' }] }),
+  rec('response_item', { type: 'reasoning', encrypted_content: 'x' }),
+  rec('response_item', { type: 'custom_tool_call', name: 'exec', input: 'ls -la' }),
+  rec('response_item', { type: 'custom_tool_call_output', output: [{ type: 'input_text', text: 'a.txt' }] }),
+  rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(100, 60, 10) } }),
+  rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(100, 60, 10) } }), // 같은 값 다시 :: 한 번만
+  rec('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '구조는 이렇습니다' }] }),
+  rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(250, 160, 30) } }),
+  rec('event_msg', { type: 'token_count', info: null }),
+  rec('event_msg', { type: 'task_complete', duration_ms: 4200 }),
+];
+const dir = path.join(home, 'sessions', '2026', '12', '07');
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, `rollout-2026-12-07T15-31-06-${ID}.jsonl`), lines.join('\n') + '\n');
+fs.writeFileSync(path.join(dir, `rollout-2026-12-07T15-40-00-${SUB}.jsonl`), rec('session_meta', { id: SUB, cwd: '/w/app', source: { subagent: { other: 'guardian' } } }) + '\n');
+fs.writeFileSync(path.join(home, 'session_index.jsonl'), JSON.stringify({ id: ID, thread_name: '프로젝트를 파악해' }) + '\n');
+
+test('codex: lists user sessions with the thread name, hides subagents and injected text', async () => {
+  const list = await codex.listSessions();
+  assert.deepEqual(list.map((s) => s.sessionId), [ID]);
+  const s = list[0];
+  assert.equal(s.name, '프로젝트를 파악해'); assert.equal(s.provider, 'codex'); assert.equal(s.live, false);
+  assert.equal(s.cwd, '/w/app'); assert.equal(s.gitBranch, 'dev'); assert.equal(s.lastModel, 'gpt-6.2');
+  assert.equal(s.prompts, 1); assert.equal(s.firstPrompt, '프로젝트 파악해봐');
+  assert.equal(await codex.find(ID), s.file); assert.ok(codex.isCodex(s.file));
+});
+
+test('codex: transcript turns in CCM shape', () => {
+  const turns = [], ctx = {};
+  for (const l of lines) codex.ingestTurn(l, turns, ctx);
+  assert.deepEqual(turns.map((t) => [t.role, t.name || t.kind || '', t.text]), [
+    ['user', '', '프로젝트 파악해봐'], ['tool', 'exec', 'ls -la'], ['result', '', 'a.txt'], ['assistant', '', '구조는 이렇습니다'], ['meta', 'duration', ''],
+  ]);
+  assert.equal(turns[3].model, 'gpt-6.2');
+});
+
+test('codex: stats count cumulative tokens once, split cached input', () => {
+  const bucket = () => ({ msgs: 0, tools: 0, input: 0, cacheRead: 0, cacheCreate: 0, output: 0 });
+  const addUsage = (b, u, tools) => { b.msgs++; b.tools += tools; b.input += u.input_tokens; b.cacheRead += u.cache_read_input_tokens; b.output += u.output_tokens; };
+  const s = { userMessages: 0, assistantMessages: 0, toolCalls: 0, tokens: { input: 0, cacheRead: 0, cacheCreate: 0, output: 0, thinking: 0 }, models: {}, efforts: {}, tools: {}, versions: {}, byModel: {}, days: {} };
+  for (const l of lines) codex.ingest(l, s, addUsage, bucket, () => '2026-12-07');
+  assert.deepEqual(s.tokens, { input: 90, cacheRead: 160, cacheCreate: 0, output: 30, thinking: 1 });
+  assert.equal(s.userMessages, 1); assert.equal(s.assistantMessages, 1); assert.equal(s.toolCalls, 1);
+  assert.equal(s.byModel['gpt-6.2'].output, 30); assert.equal(s.days['2026-12-07'].input, 90);
+});

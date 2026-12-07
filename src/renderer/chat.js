@@ -3,7 +3,7 @@
 // 대화 탭의 챗 레이어: composer under the transcript, streaming assistant text, tool lines, permission / question cards.
 
 const CH = new Map(); // key (sessionId) → { key, s, busy, model, pending: Map<id, req>, stream: { text, el } | null, status, closed }
-const chatCapable = (s) => (s.chatNew || !s.local) && (CH.has(s.sessionId) || !s.live) && isAbs(s.cwd);
+const chatCapable = (s) => !isCodex(s) && (s.chatNew || !s.local) && (CH.has(s.sessionId) || !s.live) && isAbs(s.cwd);
 
 function chatState(s) {
   let st = CH.get(s.sessionId);

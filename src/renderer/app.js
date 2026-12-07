@@ -517,7 +517,8 @@ function linksLabel(job) {
 }
 const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의 세션 (src/machines.js): 폴더 · git 은 그 PC 에 있다
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
-const profileBadge = (s) => (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
+const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
+const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s) {
   const st = activity(s);
@@ -650,7 +651,8 @@ function renderDetail() {
   const sec = $('#session-detail');
   if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
-  const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...[['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']].map(([k, label]) =>
+  if (isCodex(s) && !['transcript', 'stats'].includes(S.tab)) S.tab = 'transcript';
+  const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(isCodex(s) ? [['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
@@ -717,6 +719,7 @@ async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's
 
 // ---------- embedded terminal ----------
 function attachArgs(s) {
+  if (isCodex(s)) return null;
   if (s.local) return s.args;
   if (typeof CH !== 'undefined' && CH.has(s.sessionId)) return null; // an SDK chat owns this session; no TUI exists
   if (s.live && s.kind === 'background') return ['attach', s.short];
@@ -858,6 +861,7 @@ function resyncViewport(term) {
   term.scrollToLine(y);
 }
 function showTerminal(s, pane, focus = true) {
+  if (isCodex(s)) { pane.append(el('div', { class: 'empty', text: `"${s.name}" :: Codex 세션은 대화 · 통계 보기만 됩니다` })); return; }
   if (s.starting) { pane.append(el('div', { class: 'starting' }, el('span', { class: 'spin' }), el('span', { text: `"${s.name}" 세션을 시작하는 중… (claude --bg${s.profile !== 'default' ? ` · ${s.profile}` : ''})` }))); return; }
   let t = S.terms.get(s.sessionId);
   if (!t) { t = createTerm(s); S.terms.set(s.sessionId, t); }
@@ -1270,7 +1274,12 @@ function showCtx(e, s) {
   const t = S.terms.get(s.sessionId);
   const bg = s.kind === 'background';
   const item = (text, fn, cls = '') => el('div', { class: 'item ' + cls, text, onclick: () => { hideCtx(); fn(); } });
-  const items = [
+  const items = isCodex(s) ? [ // Codex 세션 :: 이어가기 · 이름 변경 · 삭제는 Claude 경로라 막는다
+    el('div', { class: 'head', text: s.name }),
+    S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
+    s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
+    S.tabs.includes(s.sessionId) ? item('탭 닫기', () => closeTab(s.sessionId)) : null,
+  ] : [
     el('div', { class: 'head', text: s.name }),
     S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
     s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),

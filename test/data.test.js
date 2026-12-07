@@ -7,7 +7,7 @@ const path = require('path');
 
 process.env.TZ = 'Asia/Seoul'; // day buckets are local-date based
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-test-'));
-process.env.CLAUDE_CONFIG_DIR = tmp;
+process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); // never the real ~/.codex
 process.env.CLAUDE_BIN = '/bin/false'; // no real CLI in tests → listAgents() returns []
 const data = require('../src/data');
 data.setCacheDir(path.join(tmp, 'cache'));

@@ -14,7 +14,7 @@ const rows = [
 ];
 const bin = path.join(tmp, 'fake-claude');
 fs.writeFileSync(bin, `#!/bin/sh\ncat <<'J'\n${JSON.stringify(rows)}\nJ\n`, { mode: 0o755 });
-process.env.CLAUDE_CONFIG_DIR = tmp;
+process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); // never the real ~/.codex
 process.env.CLAUDE_BIN = bin;
 const data = require('../src/data');
 data.setCacheDir(path.join(tmp, 'cache'));

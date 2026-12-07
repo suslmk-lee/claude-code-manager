@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-prs-'));
-process.env.CLAUDE_CONFIG_DIR = tmp;
+process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); // never the real ~/.codex
 process.env.CLAUDE_BIN = '/bin/false';
 const data = require('../src/data');
 data.setCacheDir(path.join(tmp, 'cache'));

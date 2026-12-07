@@ -1180,3 +1180,4 @@ html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; he
 #addr-acts button.br-bg .ring { box-sizing:border-box; flex:none; width:11px; height:11px; border-radius:50%; border:2px solid color-mix(in srgb, var(--fg) 18%, transparent); border-top-color:#8fa8ff; border-right-color:#b59cff; animation:ccm-spin .9s linear infinite; }
 #addr-acts button.br-bg .br-act { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
 @media (prefers-reduced-motion: reduce) { #addr-acts button.br-bg .ring { animation:none; } }
+.pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */

@@ -1,0 +1,143 @@
+'use strict';
+// Codex CLI 세션 (보기 전용, 1단계) :: ~/.codex/sessions/YYYY/MM/DD/rollout-<시각>-<id>.jsonl[.zst] 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다.
+// 실행 · 이어 하기 · 실시간 상태는 2단계
+const fs = require('fs'), fsp = require('fs/promises'), path = require('path'), os = require('os'), zlib = require('zlib');
+
+const HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+const SESSIONS = path.join(HOME, 'sessions');
+const isCodex = (file) => !!file && path.resolve(file).startsWith(SESSIONS + path.sep);
+
+// 오래된 세션은 Codex 가 zstd 로 묶어 둔다 (rollout-….jsonl.zst) :: 통째로 풀어 줄 단위로
+const readText = async (file) => { const b = await fsp.readFile(file); return (file.endsWith('.zst') ? zlib.zstdDecompressSync(b) : b).toString('utf8'); };
+
+async function walk(dir, out = []) {
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) await walk(f, out);
+    else if (/^rollout-.*\.jsonl(\.zst)?$/.test(e.name)) out.push(f);
+  }
+  return out;
+}
+
+// Codex 가 사용자 차례에 끼워 넣는 글 (환경 · AGENTS.md · 이미지 틀) :: 사용자가 쓴 글이 아니다
+const INJECTED = /^\s*(<environment_context>|<user_instructions>|<\/?image>|# AGENTS\.md instructions)/;
+function userText(content = []) {
+  const text = content.filter((c) => c.type === 'input_text' && c.text && !INJECTED.test(c.text)).map((c) => c.text).join('\n').trim();
+  return { text, images: content.filter((c) => c.type === 'input_image').length };
+}
+const outText = (o) => typeof o === 'string' ? o : Array.isArray(o) ? o.map((c) => c.text || '').join('\n') : JSON.stringify(o ?? '');
+
+// ---------- 목록 ----------
+async function threadNames() {
+  const names = new Map();
+  for (const l of (await fsp.readFile(path.join(HOME, 'session_index.jsonl'), 'utf8').catch(() => '')).split('\n')) {
+    try { const d = JSON.parse(l); if (d.id && d.thread_name) names.set(d.id, d.thread_name); } catch { /* 빈 줄 */ }
+  }
+  return names;
+}
+const INFO = new Map(); // file → { size, mtime, info } :: 바뀐 파일만 다시 읽는다
+async function fileInfo(file, st) {
+  const c = INFO.get(file);
+  if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.info;
+  const info = { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null };
+  for (const l of (await readText(file)).split('\n')) {
+    let d; try { d = JSON.parse(l); } catch { continue; }
+    const p = d.payload || {};
+    if (d.timestamp) info.lastTs = d.timestamp;
+    if (d.type === 'session_meta') Object.assign(info, { id: p.id || p.session_id, cwd: p.cwd, branch: p.git?.branch || null, version: p.cli_version || null, sub: !!p.source?.subagent });
+    else if (d.type === 'turn_context' && p.model) info.model = p.model;
+    else if (d.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+      const { text } = userText(p.content);
+      if (text) { info.prompts++; info.firstPrompt ||= text; info.lastPrompt = text; }
+    }
+  }
+  INFO.set(file, { size: st.size, mtime: st.mtimeMs, info });
+  return info;
+}
+async function listSessions() {
+  const [files, names] = await Promise.all([walk(SESSIONS), threadNames()]);
+  const out = await Promise.all(files.map(async (file) => {
+    try {
+      const st = await fsp.stat(file), i = await fileInfo(file, st);
+      const sessionId = i.id || path.basename(file).match(/([0-9a-f-]{36})\.jsonl/)?.[1];
+      if (!sessionId || i.sub) return null; // Codex 가 띄운 하위 에이전트 (검토 guardian 등) :: 사용자 세션이 아니다
+      return {
+        sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: false,
+        file, size: st.size, mtime: st.mtimeMs, cwd: i.cwd, launchDir: i.cwd, projectDir: i.cwd ? i.cwd.replace(/[^A-Za-z0-9]/g, '-') : null,
+        gitBranch: i.branch, lastModel: i.model, lastTs: i.lastTs, version: i.version,
+        prompts: i.prompts, firstPrompt: i.firstPrompt, lastPrompt: i.lastPrompt,
+        name: names.get(sessionId) || (i.firstPrompt || '').slice(0, 60) || sessionId.slice(0, 8),
+        lastActivity: Date.parse(i.lastTs) || st.mtimeMs,
+      };
+    } catch { return null; }
+  }));
+  return out.filter(Boolean);
+}
+async function find(sessionId) {
+  return (await walk(SESSIONS)).find((f) => f.includes(sessionId)) || null;
+}
+
+// ---------- 대화 (data.js ingestTurn 과 같은 차례 모양) ----------
+const clip = (t, n) => t.length > n ? t.slice(0, n) + `\n… (${t.length - n}자 생략)` : t;
+function ingestTurn(line, turns, ctx = {}) {
+  let d; try { d = JSON.parse(line); } catch { return; }
+  const p = d.payload || {}, base = { ts: d.timestamp, uuid: p.id };
+  if (d.type === 'turn_context') { ctx.model = p.model; return; }
+  if (d.type === 'event_msg' && p.type === 'task_complete' && p.duration_ms) { turns.push({ ...base, role: 'meta', kind: 'duration', ms: p.duration_ms, text: '' }); return; }
+  if (d.type !== 'response_item') return;
+  if (p.type === 'message' && p.role === 'user') {
+    const { text, images } = userText(p.content);
+    if (text || images) turns.push({ ...base, role: 'user', text: clip(text, 6000), ...(images ? { images } : {}) });
+  } else if (p.type === 'message' && p.role === 'assistant') {
+    const text = (p.content || []).map((c) => c.text || '').join('\n').trim();
+    if (text) turns.push({ ...base, role: 'assistant', model: ctx.model, text: clip(text, 8000) });
+  } else if (p.type === 'custom_tool_call' || p.type === 'function_call') {
+    turns.push({ ...base, role: 'tool', name: p.name, text: clip(String(p.input ?? p.arguments ?? ''), 400) });
+  } else if (p.type === 'custom_tool_call_output' || p.type === 'function_call_output') {
+    turns.push({ ...base, role: 'result', text: clip(outText(p.output), 2000) });
+  } else if (p.type === 'web_search_call') {
+    turns.push({ ...base, role: 'tool', name: 'web_search', text: clip(String(p.action?.query || ''), 400) });
+  }
+}
+
+// ---------- 통계 (data.js emptyStats 모양에 더한다) ----------
+// 토큰 :: token_count 의 누적값 (total_token_usage) 차이 :: 같은 값이 두 번 오는 기록도 한 번만 센다
+function ingest(line, s, addUsage, bucket, localDay) {
+  let d; try { d = JSON.parse(line); } catch { return; }
+  const p = d.payload || {};
+  if (d.timestamp) {
+    if (!s.firstTs || d.timestamp < s.firstTs) s.firstTs = d.timestamp;
+    if (!s.lastTs || d.timestamp > s.lastTs) s.lastTs = d.timestamp;
+  }
+  if (d.type === 'session_meta') { s.cwd = p.cwd || s.cwd; s.gitBranch = p.git?.branch || s.gitBranch; if (p.cli_version) s.versions[p.cli_version] = (s.versions[p.cli_version] || 0) + 1; return; }
+  if (d.type === 'turn_context') { s.codexModel = p.model || s.codexModel; if (p.effort) s.efforts[p.effort] = (s.efforts[p.effort] || 0) + 1; return; }
+  const model = s.codexModel || '?';
+  if (d.type === 'response_item') {
+    if (p.type === 'message' && p.role === 'user' && userText(p.content).text) s.userMessages++;
+    else if (p.type === 'message' && p.role === 'assistant') { s.assistantMessages++; s.models[model] = (s.models[model] || 0) + 1; }
+    else if (/^(custom_tool_call|function_call|web_search_call)$/.test(p.type)) {
+      const name = p.name || 'web_search';
+      s.toolCalls++; s.tools[name] = (s.tools[name] || 0) + 1;
+      s.byModel[model] ||= bucket(); s.byModel[model].tools++;
+      const day = d.timestamp && localDay(d.timestamp);
+      if (day) (s.days[day] ||= bucket()).tools++;
+    }
+    return;
+  }
+  const t = d.type === 'event_msg' && p.type === 'token_count' && p.info?.total_token_usage;
+  if (!t) return;
+  const prev = s.codexTotal || {}, k = (n) => Math.max(0, (t[n] || 0) - (prev[n] || 0));
+  if ((t.total_tokens || 0) < (prev.total_tokens || 0)) s.codexTotal = {}; // 처음부터 다시 센 기록
+  const delta = s.codexTotal === prev ? { in: k('input_tokens'), cached: k('cached_input_tokens'), out: k('output_tokens'), think: k('reasoning_output_tokens') }
+    : { in: t.input_tokens || 0, cached: t.cached_input_tokens || 0, out: t.output_tokens || 0, think: t.reasoning_output_tokens || 0 };
+  s.codexTotal = t;
+  if (!delta.in && !delta.out) return;
+  // OpenAI 의 input_tokens 는 캐시 읽기를 포함한다 :: CCM 모양 (input · cacheRead 따로) 으로 나눈다
+  const u = { input_tokens: Math.max(0, delta.in - delta.cached), cache_read_input_tokens: delta.cached, output_tokens: delta.out };
+  s.tokens.input += u.input_tokens; s.tokens.cacheRead += delta.cached; s.tokens.output += delta.out; s.tokens.thinking += delta.think;
+  addUsage(s.byModel[model] ||= bucket(), u, 0);
+  const day = d.timestamp && localDay(d.timestamp);
+  if (day) addUsage(s.days[day] ||= bucket(), u, 0);
+}
+
+module.exports = { HOME, SESSIONS, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };

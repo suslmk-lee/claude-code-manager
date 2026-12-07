@@ -372,7 +372,7 @@ team.init(app.getPath('userData'), {
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
 async function sendFromSession(me, { to, text, list }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat(), me, { to, text, list });
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex'), me, { to, text, list });
   if (!r.target) return r;
   const t = r.target;
   if (t.kind !== 'background') return { text: ccmsend.posted(r.sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, r.text]) : ccmsend.post(t.sessionId, r.text)) }; // no attach: its inbox, on its PC

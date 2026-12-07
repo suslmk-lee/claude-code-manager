@@ -36,7 +36,7 @@ function turnEl(t) {
   if (t.role === 'tool') return el('div', { class: 'turn tool', id: 'turn-' + t.i }, el('span', { class: 'who', text: '⚙ ' + t.name }), el('span', { class: 'tsum', text: t.text }), el('span', { class: 'time', text: time }));
   if (t.role === 'result') return el('details', { class: 'turn result' + (t.isError ? ' err' : ''), id: 'turn-' + t.i }, el('summary', { text: `${t.isError ? '오류 결과' : '도구 결과'} · ${fmtN(t.text.length)}자` }), el('pre', { text: t.text }));
   return el('div', { class: 'turn ' + t.role, id: 'turn-' + t.i },
-    el('div', { class: 'head' }, el('span', { class: 'who', text: t.role === 'user' ? '나' : 'Claude' }), t.model ? el('span', { class: 'model', text: t.model }) : null, t.images ? el('span', { class: 'img-badge', text: `🖼 이미지 ${t.images}장` }) : null, el('span', { class: 'time', text: time })),
+    el('div', { class: 'head' }, el('span', { class: 'who', text: t.role === 'user' ? '나' : /^(gpt|o\d|codex)/.test(t.model || '') ? 'Codex' : 'Claude' }), t.model ? el('span', { class: 'model', text: t.model }) : null, t.images ? el('span', { class: 'img-badge', text: `🖼 이미지 ${t.images}장` }) : null, el('span', { class: 'time', text: time })),
     mdBody(t.text),
     t.thumbs?.length ? el('div', { class: 'thumbs' }, ...t.thumbs.map((u) => el('img', { src: u }))) : null);
 }
@@ -129,7 +129,7 @@ sessSearch.onkeydown = async (e) => {
     el('div', { class: 'group-title' }, `대화 검색 "${q}" · ${fmtN(hits.length)}건`, el('button', { class: 'mini', text: '닫기', onclick: () => results.replaceChildren() })),
     ...hits.map((h) => el('div', { class: 'sess hit', 'data-tip': `${shortPath(h.cwd)}\n${h.snippet}`, onclick: () => { closeFlyout(); openTranscriptAt(h.sessionId, h.i); } },
       el('span', { class: 'name', text: h.name }),
-      el('span', { class: 'detail' }, el('span', { class: 'role ' + h.role, text: { user: '나', assistant: 'Claude', tool: '도구', result: '결과', meta: 'recap' }[h.role] || h.role }), ' ', h.snippet),
+      el('span', { class: 'detail' }, el('span', { class: 'role ' + h.role, text: { user: '나', assistant: isCodex(S.sessions.find((x) => x.sessionId === h.sessionId)) ? 'Codex' : 'Claude', tool: '도구', result: '결과', meta: 'recap' }[h.role] || h.role }), ' ', h.snippet),
       el('span', { class: 'links' }),
       el('span', { class: 'age', text: h.ts ? h.ts.slice(5, 10) : '' }))));
 };

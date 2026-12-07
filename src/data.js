@@ -6,6 +6,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
+const codex = require('./codex');
 
 const HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); // the default profile's config dir
 const PROJECTS = path.join(HOME, 'projects');
@@ -347,7 +348,7 @@ const respawnAll = async () => { // every profile's daemon
 };
 
 async function listSessions() {
-  const all = await Promise.all(profiles().map(listProfileSessions));
+  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => [])]);
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
@@ -457,6 +458,9 @@ function ingest(line, s) {
 
 // Streams complete lines from `start`; resolves with the byte offset just past the last complete line.
 function streamLines(file, start, onLine) {
+  if (file.endsWith('.zst')) { // 묶인 Codex 세션 :: 다시 쓰이지 않으니 통째로 한 번 (offset = 묶인 파일 크기)
+    return start ? fsp.stat(file).then((st) => st.size) : codex.readText(file).then(async (t) => { t.split('\n').forEach((l) => l && onLine(l)); return (await fsp.stat(file)).size; });
+  }
   return new Promise((resolve, reject) => {
     let rest = Buffer.alloc(0);
     let consumed = start;
@@ -476,7 +480,8 @@ function streamLines(file, start, onLine) {
   });
 }
 async function scanFrom(file, s) {
-  s.offset = await streamLines(file, s.offset, (line) => ingest(line, s));
+  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
+  s.offset = await streamLines(file, s.offset, one);
   return s;
 }
 
@@ -566,8 +571,8 @@ async function loadTurns(file, sessionId) {
   const st = await fsp.stat(file);
   const c = TR_CACHE.get(sessionId);
   if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.turns;
-  const turns = [];
-  await streamLines(file, 0, (line) => ingestTurn(line, turns));
+  const turns = [], ctx = {};
+  await streamLines(file, 0, codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : (line) => ingestTurn(line, turns));
   turns.forEach((t, i) => { t.i = i; });
   TR_CACHE.set(sessionId, { size: st.size, mtime: st.mtimeMs, turns });
   if (TR_CACHE.size > 8) TR_CACHE.delete(TR_CACHE.keys().next().value);
@@ -582,7 +587,7 @@ async function findTranscript(sessionId) {
       if (fs.existsSync(f)) return f;
     }
   }
-  return null;
+  return codex.find(sessionId);
 }
 // 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
