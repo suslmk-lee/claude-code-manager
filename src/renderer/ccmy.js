@@ -421,7 +421,10 @@ function ccmyAlert(s, what) {
   if (ccmyAutoStep(s, what)) return ccmyPeek(`이어서 진행 :: ${s.name}`);
   const body = noteBody(s, workStart.get(s.sessionId), what === '입력 대기' ? '세션이 입력을 기다립니다' : '세션이 작업을 마쳤습니다');
   ccmyRing(); ccmyAway(`${what} :: ${s.name}`, body);
-  if (what === '입력 대기' || what === '작업 완료') api.remoteAlert(what === '입력 대기' ? 'needs' : 'done', { id: s.short, name: s.name, body }).catch(() => {}); // 폰 원격 (켜 둔 동안만)
+  if (what === '입력 대기' || what === '작업 완료') {
+    const via = s.kind === 'background' ? 'background' : ccmyTabVia(s);
+    api.remoteAlert(what === '입력 대기' ? 'needs' : 'done', { id: s.short, name: s.name, body, via }).catch(() => {});
+  }
   ccmyPeek(`${what} :: ${s.name}`);
   if (ccmyRoot.hidden || (typeof LOOK !== 'undefined' && LOOK.ccmyBrief === 'off')) return;
   CCMY.batch.push({ s, what }); clearTimeout(CCMY.batchTimer); CCMY.batchTimer = setTimeout(ccmyBrief, 2500);
