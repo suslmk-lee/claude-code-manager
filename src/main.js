@@ -75,6 +75,7 @@ ipcMain.handle('session:stats', (_e, id) => data.sessionStats(id));
 ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
+ipcMain.handle('codex:ptyOf', (_e, pid) => codexPty(Number(pid))); // 새 Codex 탭 합치기 (renderer adoptCodexTabs)
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('folder:plan', (_e, req) => require('./move').planMove(req));

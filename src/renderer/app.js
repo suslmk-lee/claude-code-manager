@@ -73,6 +73,23 @@ menu.onmouseleave = () => { if (ctx.classList.contains('hidden')) menu.classList
 const closeFlyout = () => { menu.classList.remove('open'); menu.classList.add('closed'); }; // stays shut until the mouse leaves
 
 // ---------- sessions ----------
+// 새 Codex 탭 (local-…) :: 시작할 땐 대화 id 를 모른다. 그 탭의 터미널 아래에서 대화를 쓰는 codex (잠금을 연 pid) 가 보이면 탭을 그 세션으로 바꾼다
+// (목록에 같은 대화가 두 줄로 남지 않게). 터미널은 그대로, 끝난 뒤 다시 켜면 codex resume
+async function adoptCodexTabs() {
+  const locals = S.local.filter((l) => isCodex(l) && S.terms.get(l.sessionId)?.ptyId);
+  for (const s of locals.length ? S.sessions.filter((x) => isCodex(x) && x.live && x.pid && !S.tabs.includes(x.sessionId)) : []) {
+    const pty = await api.codexPtyOf(s.pid).catch(() => null), l = pty && locals.find((x) => x.local && S.terms.get(x.sessionId)?.ptyId === pty);
+    if (!l) continue;
+    const from = l.sessionId, to = s.sessionId, swap = (x) => (x === from ? to : x);
+    S.terms.set(to, S.terms.get(from)); S.terms.delete(from);
+    if (S.shells.has(from)) { S.shells.set(to, S.shells.get(from)); S.shells.delete(from); }
+    if (S.paneShells.delete(from)) S.paneShells.add(to);
+    S.tabs = S.tabs.map(swap); S.sel = swap(S.sel); if (S.group) S.group = S.group.map(swap);
+    Object.assign(l, { sessionId: to, local: false }); // 터미널 칸이 쥔 세션 객체 :: 이제 그 대화 (다시 켜기 = codex resume)
+    S.local = S.local.filter((x) => x !== l);
+    renderSessionList(); renderTabs(); renderDetail();
+  }
+}
 async function loadSessions() {
   const before = S.sessions, panesBefore = panesOn();
   [S.sessions, S.cliVersion, S.profiles, S.teams] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles), api.teamList().catch(() => S.teams)]);
@@ -94,6 +111,7 @@ async function loadSessions() {
   const selBefore = S.sel;
   for (const s of S.sessions) if (s.continuedIn && !s.live && S.sessions.some((x) => x.sessionId === s.continuedIn)) followContinuation(s.sessionId, s.continuedIn);
   S.local =S.local.filter((l) => !S.sessions.some((s) => s.sessionId === l.sessionId)); // a new chat's placeholder gives way to the real session
+  adoptCodexTabs();
   // 원격 PC 의 탭 :: 다시 켠 직후나 그 PC 가 잠든 동안엔 그 PC 의 세션이 목록에 없다. 버리지 않고 S.held 에서 기다리다 그 PC 의 목록이 오면 제자리로
   const known = (id) => S.sessions.some((s) => s.sessionId === id) || S.local.some((s) => s.sessionId === id);
   const listed = new Set(S.sessions.map((s) => s.machine).filter(Boolean)); // shortcut: a PC with no session at all never counts as listed, so a gone tab of it waits (unseen) until it has one
