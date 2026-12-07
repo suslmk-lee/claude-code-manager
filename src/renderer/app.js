@@ -746,7 +746,7 @@ async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's
 
 // ---------- embedded terminal ----------
 function attachArgs(s) {
-  if (isCodex(s)) return s.local ? s.args : s.live ? null : ['resume', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (Codex 는 붙기가 없음)
+  if (isCodex(s)) return s.local ? s.args : s.live ? null : ['--no-daemon', 'resume', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (Codex 는 붙기가 없음)
   if (s.local) return s.args;
   if (typeof CH !== 'undefined' && CH.has(s.sessionId)) return null; // an SDK chat owns this session; no TUI exists
   if (s.live && s.kind === 'background') return ['attach', s.short];
@@ -1278,7 +1278,7 @@ dlg.onclose = async () => {
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: [...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] };
+    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js codexPty)
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session

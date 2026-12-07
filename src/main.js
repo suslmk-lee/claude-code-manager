@@ -231,10 +231,11 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
     env: { ...L.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'en_US.UTF-8' },
   });
   ptys.set(id, p);
+  if (profile === 'codex') codexPtys.add(id); // Codex 탭 :: ccm-send · 탭 합치기가 찾는 터미널은 이것만 (셸 칸 등은 아님)
   ptyLast.set(id, { at: Date.now(), sawPrompt: false });
   if (args[0] === 'attach') attachPtys.set(args[1], id);
   p.onData((d) => { const m = ptyLast.get(id); if (m) { m.at = Date.now(); if (d.includes('❯')) m.sawPrompt = true; } send('pty:data', { id, data: d }); });
-  p.onExit(({ exitCode }) => { ptys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
+  p.onExit(({ exitCode }) => { ptys.delete(id); codexPtys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
   return id;
 }
 ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile, name }) => {
@@ -256,12 +257,14 @@ ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profi
   }
   return openPty(args, cwd, cols, rows, false, profile);
 });
-// a Codex session's lock holder → the CCM pty it runs under (the pty's codex is one of its ancestors)
+// a Codex session's lock holder → the CCM Codex tab it runs under. CCM 탭은 codex --no-daemon 으로 띄워 그 탭의 codex 가 잠금을 직접 쥔다;
+// 공유 백그라운드 서버 (codex app-server) 가 쥔 대화는 그 서버를 띄운 터미널 아래로 보여 탭과 짝지으면 안 된다 → Codex 탭 터미널만 본다
+const codexPtys = new Set();
 function codexPty(pid) {
   if (!pid) return Promise.resolve(null);
   return new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) => {
     const parent = new Map(String(out || '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)));
-    const mine = new Map([...ptys].map(([id, p]) => [p.pid, id]));
+    const mine = new Map([...ptys].filter(([id]) => codexPtys.has(id)).map(([id, p]) => [p.pid, id]));
     for (let x = pid, n = 0; x > 1 && n < 30; x = parent.get(x), n++) if (mine.has(x)) return res(mine.get(x));
     res(null);
   }));
