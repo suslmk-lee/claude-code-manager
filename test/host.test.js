@@ -97,3 +97,9 @@ test('원격 PC machines: validates what is registered and routes only @pc profi
     assert.deepEqual(machines.remove('mini'), []);
   } finally { machines.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('host bundle: every local require of an uploaded file is uploaded too', () => {
+  const fs = require('fs'), path = require('path'), src = path.join(__dirname, '..', 'src');
+  const list = JSON.parse(fs.readFileSync(path.join(src, 'machines.js'), 'utf8').match(/const BUNDLE = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  for (const f of list) for (const [, r] of fs.readFileSync(path.join(src, f), 'utf8').matchAll(/require\('\.\/([\w-]+)'\)/g)) assert.ok(list.includes(r + '.js'), `${f} → ${r}.js 가 BUNDLE 에 없음`);
+});

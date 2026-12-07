@@ -14,7 +14,7 @@ const NAME = /^[A-Za-z0-9_-]{1,24}$/;
 const TARGET = /^(?!-)([A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+$/; // user@host 또는 ~/.ssh/config 의 Host 별칭 (포트 등은 거기서)
 const PROF = /^@([A-Za-z0-9_-]{1,24})(?:\/([A-Za-z0-9_.-]+))?$/;
 const SSH = fs.existsSync('/usr/bin/ssh') ? '/usr/bin/ssh' : 'ssh';
-const BUNDLE = ['data.js', 'ccmshow.js', 'ccmsend.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
+const BUNDLE = ['codex.js', 'data.js', 'ccmshow.js', 'ccmsend.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
 const STAMP = crypto.createHash('sha256').update(Buffer.concat(BUNDLE.map(([, b]) => b))).digest('hex').slice(0, 16); // 올린 판이 다르면 다시 올린다
 
 let file = null, hooks = { changed() {}, event() {} }, running = false;
