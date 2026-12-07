@@ -117,16 +117,31 @@ function install({ profiles, userData, sock, name }) {
   const js = path.join(userData, 'ccm-send.js'), src = fs.readFileSync(__filename, 'utf8');
   let old = null; try { old = fs.readFileSync(js, 'utf8'); } catch { /* first run */ }
   if (old !== src) fs.writeFileSync(js, src);
-  writeSkill(profiles, name, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`);
+  const run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`;
+  writeSkill(profiles, name, run);
+  writeCodexSkill(name, run);
 }
 // on a 원격 PC (host.js): this file sits in ~/.ccm-host next to it
 const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(process.execPath)} ${sq(__filename)} pc`);
-function uninstall({ profiles, name }) { for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
+// Codex (~/.codex/skills) :: 같은 명령. 명령은 샌드박스 안에서 돌아 소켓이 막히므로 (EPERM) 승인을 받아 밖에서 돌리라고 적는다.
+// 샌드박스를 푸는 규칙 (~/.codex/rules) 은 깔지 않는다 :: 승인은 사용자 몫
+const CODEX_SKILLS = () => path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
+const CODEX_NOTE = '\n## Codex 에서\nCodex 의 샌드박스 안에서는 CCM 에 닿지 못합니다 (소켓 EPERM). 이 명령은 처음부터 샌드박스 밖 실행 승인을 요청해 실행합니다 — 사용자가 승인합니다.\n';
+function writeCodexSkill(name, run) {
+  if (!fs.existsSync(path.dirname(CODEX_SKILLS()))) return; // Codex 를 안 쓰는 PC
+  try {
+    const d = path.join(CODEX_SKILLS(), name), bin = path.join(d, 'ccm-send');
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`); fs.chmodSync(bin, 0o755);
+    fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin).replace(/Claude Code 세션/g, 'Claude Code · Codex 세션') + CODEX_NOTE);
+  } catch { /* ~/.codex 에 못 쓰면 Codex 에서만 못 보냄 */ }
+}
+function uninstall({ profiles, name }) { try { fs.rmSync(path.join(CODEX_SKILLS(), name), { recursive: true, force: true }); } catch { /* gone */ } for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
 
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
 function resolve(all, me, { to, text, list }) {
-  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : ' (터미널)'} — ${s.cwd || ''}`;
+  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : ' (터미널)'} — ${s.cwd || ''}`;
   const open = all.filter((s) => s.live && s.sessionId !== me);
   if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
@@ -146,8 +161,8 @@ function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
   if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력', 0);
-  const me = process.env.CLAUDE_CODE_SESSION_ID;
-  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code 세션에서만 쓸 수 있습니다.', 1);
+  const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
+  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex 세션에서만 쓸 수 있습니다.', 1);
   const list = to === 'list' && !rest.length;
   const text = list ? '' : (rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim();
   if (!list && !text) done('보낼 메시지가 없습니다.', 1);
@@ -162,6 +177,7 @@ function main() {
       if (r && !r.error) done(r.text || '', 0);
       first ||= r;
     }
+    if (!first && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
     done(first?.error || (pc ? 'CCM 에 닿지 않습니다. 이 PC 에 연결된 CCM 이 없습니다 (다른 PC 의 CCM 에서 이 PC 가 「됨」이어야 합니다).'
       : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.'), 1);
   })();

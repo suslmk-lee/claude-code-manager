@@ -58,3 +58,19 @@ test('codex: stats count cumulative tokens once, split cached input', () => {
   assert.equal(s.userMessages, 1); assert.equal(s.assistantMessages, 1); assert.equal(s.toolCalls, 1);
   assert.equal(s.byModel['gpt-6.2'].output, 30); assert.equal(s.days['2026-12-07'].input, 90);
 });
+
+test('codex: a growing session is read from where it left off (prompts, last reply)', async () => {
+  const f = (await codex.listSessions())[0].file;
+  fs.appendFileSync(f, [
+    rec('event_msg', { type: 'task_started' }, '2026-12-07T06:40:00.000Z'),
+    rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '두 번째 질문' }] }, '2026-12-07T06:40:00.000Z'),
+  ].join('\n') + '\n');
+  fs.utimesSync(f, new Date(), new Date(Date.now() + 2000));
+  let s = (await codex.listSessions())[0];
+  assert.equal(s.prompts, 2); assert.equal(s.lastPrompt, '두 번째 질문'); assert.equal(s.lastTs, '2026-12-07T06:40:00.000Z');
+  fs.appendFileSync(f, rec('event_msg', { type: 'task_complete', last_agent_message: '끝났습니다' }) + '\n{"partial');
+  fs.utimesSync(f, new Date(), new Date(Date.now() + 4000));
+  s = (await codex.listSessions())[0];
+  assert.equal(s.lastReply, '끝났습니다'); assert.equal(s.prompts, 2);
+  assert.equal(s.live, false); assert.equal(s.status, null); // 잠금이 없으면 꺼짐
+});

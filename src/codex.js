@@ -33,14 +33,19 @@ const bin = () => [process.env.CCM_CODEX_BIN, path.join(os.homedir(), '.local', 
 
 // 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다. 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시)
 const LOCKS = path.join(HOME, 'thread-writer-locks');
-let liveAt = 0, liveSet = new Set();
+// → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
+let liveAt = 0, liveKey = '', liveMap = new Map(), liveRun = null; // liveRun :: 도는 중인 조회 (동시에 불려도 lsof 는 한 번, 모두 그 결과를 기다림)
 async function liveIds() {
-  if (Date.now() - liveAt < 2000) return liveSet;
-  const locks = (await fsp.readdir(LOCKS).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f));
-  liveSet = !locks.length || process.platform === 'win32' ? new Set() : await new Promise((res) => execFile('lsof', ['-w', '-Fn', '+d', LOCKS], (_e, out) => // exit 1 = 열린 것 일부만: 결과는 그대로
-    res(new Set(String(out || '').split('\n').map((l) => l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]).filter(Boolean)))));
-  liveAt = Date.now();
-  return liveSet;
+  const locks = (await fsp.readdir(LOCKS).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f)), key = locks.join();
+  if (Date.now() - liveAt < 2000 && key === liveKey) return liveMap; // 잠금이 새로 생기거나 사라졌으면 바로 다시 본다
+  if (liveRun?.key === key) return liveRun.p;
+  const p = (!locks.length || process.platform === 'win32' ? Promise.resolve(new Map()) : new Promise((res) => execFile('lsof', ['-w', '-Fpn', '+d', LOCKS], (_e, out) => { // exit 1 = 열린 것 일부만: 결과는 그대로
+    const m = new Map(); let pid = 0;
+    for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = Number(l.slice(1)); const id = l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]; if (id && !m.has(id)) m.set(id, pid); }
+    res(m);
+  }))).then((m) => { if (liveRun?.p === p) { liveMap = m; liveKey = key; liveAt = Date.now(); liveRun = null; } return m; });
+  liveRun = { key, p };
+  return p;
 }
 
 // ---------- 목록 ----------
@@ -51,14 +56,27 @@ async function threadNames() {
   }
   return names;
 }
-const INFO = new Map(); // file → { size, mtime, info } :: 바뀐 파일만 다시 읽는다
+// 바뀐 파일만, 쓰는 중인 .jsonl 은 덧붙은 부분만 읽는다 (Codex 가 일하는 동안 목록이 자주 다시 불림)
+const INFO = new Map(); // file → { size, mtime, offset, info }
+async function appended(file, from, to) {
+  const fh = await fsp.open(file, 'r');
+  try { const b = Buffer.alloc(to - from); await fh.read(b, 0, b.length, from); const end = b.lastIndexOf(10) + 1; return { text: b.subarray(0, end).toString('utf8'), next: from + end }; } finally { await fh.close(); }
+}
 async function fileInfo(file, st) {
-  const c = INFO.get(file);
+  let c = INFO.get(file);
   if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.info;
-  const info = { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null };
-  for (const l of (await readText(file)).split('\n')) {
+  let text;
+  if (c && !file.endsWith('.zst') && st.size > c.offset) ({ text, next: c.offset } = await appended(file, c.offset, st.size));
+  else {
+    c = { offset: 0, info: { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null, busy: false, lastReply: null } };
+    if (file.endsWith('.zst')) text = await readText(file); else ({ text, next: c.offset } = await appended(file, 0, st.size));
+  }
+  const info = c.info;
+  for (const l of text.split('\n')) {
     let d; try { d = JSON.parse(l); } catch { continue; }
     const p = d.payload || {};
+    if (d.type === 'event_msg' && p.type === 'task_started') info.busy = true; // 작업 중 :: 시작했고 아직 끝나지 않은 차례
+    else if (d.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) { info.busy = false; if (p.last_agent_message) info.lastReply = String(p.last_agent_message).slice(0, 400); }
     if (d.timestamp) info.lastTs = d.timestamp;
     if (d.type === 'session_meta') Object.assign(info, { id: p.id || p.session_id, cwd: p.cwd, branch: p.git?.branch || null, version: p.cli_version || null, sub: !!p.source?.subagent });
     else if (d.type === 'turn_context' && p.model) info.model = p.model;
@@ -67,7 +85,7 @@ async function fileInfo(file, st) {
       if (text) { info.prompts++; info.firstPrompt ||= text; info.lastPrompt = text; }
     }
   }
-  INFO.set(file, { size: st.size, mtime: st.mtimeMs, info });
+  INFO.set(file, { ...c, size: st.size, mtime: st.mtimeMs });
   return info;
 }
 async function listSessions() {
@@ -78,7 +96,8 @@ async function listSessions() {
       const sessionId = i.id || path.basename(file).match(/([0-9a-f-]{36})\.jsonl/)?.[1];
       if (!sessionId || i.sub) return null; // Codex 가 띄운 하위 에이전트 (검토 guardian 등) :: 사용자 세션이 아니다
       return {
-        sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: live.has(sessionId),
+        sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: live.has(sessionId), pid: live.get(sessionId) || null,
+        status: live.has(sessionId) ? (i.busy ? 'busy' : 'idle') : null, lastReply: i.lastReply,
         file, size: st.size, mtime: st.mtimeMs, cwd: i.cwd, launchDir: i.cwd, projectDir: i.cwd ? i.cwd.replace(/[^A-Za-z0-9]/g, '-') : null,
         gitBranch: i.branch, lastModel: i.model, lastTs: i.lastTs, version: i.version,
         prompts: i.prompts, firstPrompt: i.firstPrompt, lastPrompt: i.lastPrompt,

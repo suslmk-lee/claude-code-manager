@@ -200,3 +200,21 @@ test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: proces
   for (let i = 0; i < 50 && fs.existsSync(box2); i++) await sleep(100);
   assert.ok(!fs.existsSync(box2));
 });
+
+test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.codex exists, and a Codex session sends as itself', { skip: process.platform === 'win32' }, async () => {
+  const ccmsend = require('../src/ccmsend'), codexDir = path.join(process.env.HOME, '.codex');
+  fs.mkdirSync(codexDir, { recursive: true });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmx-'));
+  ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  const d = path.join(codexDir, 'skills', 'ccm-send'), md = fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8');
+  assert.match(md, /샌드박스 밖 실행 승인/); assert.ok(fs.existsSync(path.join(d, 'ccm-send'))); assert.ok(!fs.existsSync(path.join(d, 'ccm-inbox')));
+  assert.ok(!fs.existsSync(path.join(codexDir, 'rules'))); // 샌드박스를 푸는 규칙은 깔지 않는다
+  const app = await fakeApp(() => ({ text: '보냄' }));
+  try {
+    const env = { ...process.env, CODEX_THREAD_ID: '01a25039-39db-7a51-ab1d-7f043257d1fa' }; delete env.CLAUDE_CODE_SESSION_ID;
+    await new Promise((r) => spawn(process.execPath, [path.join(__dirname, '../src/ccmsend.js'), app.sock, 'CCM', '안녕'], { env }).on('close', r));
+    assert.equal(app.got[0].me, '01a25039-39db-7a51-ab1d-7f043257d1fa');
+  } finally { app.close(); }
+  ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
+  assert.ok(!fs.existsSync(d));
+});

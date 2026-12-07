@@ -167,11 +167,11 @@ function trackDone() {
     if (since) workStart.set(id, since);
     if (!since || !doneBooted) continue;
     // CCMy 작업 일지: work of 10 s or more that ended, or stopped on a question (a bare wait may be a permission menu mid-work)
-    if (Date.now() - since >= 10000 && (a !== 'blocked' || s.job?.needs) && !(typeof LOOK !== 'undefined' && LOOK.ccmyJournal === 'off')) api.ccmyJournal({ sessionId: id, name: s.name, cwd: s.cwd, fallback: s.job?.detail || s.lastPrompt || '' }).catch(() => {});
+    if (!isCodex(s) && Date.now() - since >= 10000 && (a !== 'blocked' || s.job?.needs) && !(typeof LOOK !== 'undefined' && LOOK.ccmyJournal === 'off')) api.ccmyJournal({ sessionId: id, name: s.name, cwd: s.cwd, fallback: s.job?.detail || s.lastPrompt || '' }).catch(() => {});
     if (a === 'blocked') continue;
-    if (typeof ccmyChainFire === 'function') ccmyChainFire(s); // CCMy 연결: "when this one finishes, give that one …"
+    if (typeof ccmyChainFire === 'function' && !isCodex(s)) ccmyChainFire(s); // CCMy 연결: "when this one finishes, give that one …"
     // CCMy 이어서 진행: every stop counts, short turns and the session on screen included; it answers instead of notifying
-    if (typeof ccmyAutoOn === 'function' && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
+    if (typeof ccmyAutoOn === 'function' && !isCodex(s) && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
     if (Date.now() - since < 10000) continue;
     if (document.hasFocus() && S.view === 'sessions' && (id === S.sel || (groupShown() && S.group.includes(id)))) continue;
     freshDone.add(id);

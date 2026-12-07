@@ -254,6 +254,16 @@ ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profi
   }
   return openPty(args, cwd, cols, rows, false, profile);
 });
+// a Codex session's lock holder → the CCM pty it runs under (the pty's codex is one of its ancestors)
+function codexPty(pid) {
+  if (!pid) return Promise.resolve(null);
+  return new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) => {
+    const parent = new Map(String(out || '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)));
+    const mine = new Map([...ptys].map(([id, p]) => [p.pid, id]));
+    for (let x = pid, n = 0; x > 1 && n < 30; x = parent.get(x), n++) if (mine.has(x)) return res(mine.get(x));
+    res(null);
+  }));
+}
 // Type a message into a running background session through its attach client (hidden one if the terminal tab is closed).
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function sendToSession({ short, cwd, text, profile }) {
@@ -375,9 +385,15 @@ team.init(app.getPath('userData'), {
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
 async function sendFromSession(me, { to, text, list }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex'), me, { to, text, list });
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex' || !s.machine), me, { to, text, list });
   if (!r.target) return r;
   const t = r.target;
+  if (t.provider === 'codex') { // Codex :: 우편함 · attach 가 없다. CCM 탭에서 띄운 codex 면 그 터미널에 입력
+    const id = await codexPty(t.pid);
+    if (!id) return { error: `${t.name} 는 CCM 밖에서 실행 중인 Codex 라 받을 수 없습니다 (CCM 의 터미널 탭에서 띄운 Codex 만 받음).` };
+    const p = ptys.get(id); p.write('\x1b[200~' + r.text + '\x1b[201~'); await sleep(120); p.write('\r');
+    return { text: r.sent };
+  }
   if (t.kind !== 'background') return { text: ccmsend.posted(r.sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, r.text]) : ccmsend.post(t.sessionId, r.text)) }; // no attach: its inbox, on its PC
   await sendToSession({ short: t.short, cwd: t.cwd, text: r.text, profile: t.profile });
   return { text: r.sent };
@@ -613,6 +629,7 @@ app.whenReady().then(() => {
   createWindow();
   watch(path.join(data.HOME, 'sessions'), {}, 'sessions:changed');
   watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
+  watch(codex.SESSIONS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('.jsonl')); // Codex 의 작업 중 · 완료 (목록은 덧붙은 부분만 읽음)
   watch(path.join(data.HOME, 'jobs'), { recursive: true }, 'sessions:changed', (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
   watch(data.PROJECTS, { recursive: true }, 'memory:changed', (n) => n.includes('/memory/'));
   watch(data.PROJECTS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('custom-title.json'));
