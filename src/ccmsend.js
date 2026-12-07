@@ -171,7 +171,17 @@ function writeCodexSkill(name, run, hookCmd) {
     fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin).replace(/Claude Code 세션/g, 'Claude Code · Codex 세션') + CODEX_NOTE);
   } catch { /* ~/.codex 에 못 쓰면 Codex 에서만 못 보냄 */ }
 }
-function uninstall({ profiles, name }) { try { fs.rmSync(path.join(CODEX_SKILLS(), name), { recursive: true, force: true }); setCodexHook(name, null); } catch { /* gone */ } for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
+// a skill a host wrote (its wrapper runs a file in ~/.ccm-host) serves the CCM of the PC connected to this one: this PC's CCM
+// turning its own features off leaves it (and its hook) alone — the host writes it only when it starts
+const hostOwned = (dir, bin) => { try { return fs.readFileSync(path.join(dir, bin), 'utf8').includes(path.join(os.homedir(), '.ccm-host') + path.sep); } catch { return false; } };
+function uninstall({ profiles, name }) {
+  try { const d = path.join(CODEX_SKILLS(), name); if (!hostOwned(d, 'ccm-send')) { fs.rmSync(d, { recursive: true, force: true }); setCodexHook(name, null); } } catch { /* gone */ }
+  for (const p of profiles) try {
+    const d = path.join(p.dir, 'skills', name);
+    if (hostOwned(d, 'ccm-send')) continue;
+    setHook(p, name, false); fs.rmSync(d, { recursive: true, force: true });
+  } catch { /* gone */ }
+}
 
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
@@ -231,4 +241,4 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, resolve, post, posted, INBOX_SH, codexHook };
+module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook };

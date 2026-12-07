@@ -179,8 +179,16 @@ function showServer() {
     process.on('exit', () => { try { fs.unlinkSync(sock); } catch { /* gone */ } });
   } catch { return; } // no ccm-show from this PC; the rest works
   const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
-  for (const p of data.profiles()) try { ccmshow.install(path.join(p.dir, 'skills', 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
-  ccmsend.installPc(data.profiles());
+  const put = (p, all) => { // all: at the start (the new version over the old); else only what is missing
+    const d = path.join(p.dir, 'skills'), want = (n) => all || !fs.existsSync(path.join(d, n, n));
+    if (want('ccm-show')) try { ccmshow.install(path.join(d, 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
+    if (want('ccm-send')) ccmsend.installPc([p]);
+  };
+  for (const p of data.profiles()) {
+    put(p, true);
+    // this PC's own CCM can take them away (its copy written over ours, removed when its features go off): back at once
+    let t; try { fs.watch(path.join(p.dir, 'skills'), () => { clearTimeout(t); t = setTimeout(() => put(p, false), 300); }); } catch { /* written again at the next connect */ }
+  }
 }
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
