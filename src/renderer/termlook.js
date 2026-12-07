@@ -186,7 +186,12 @@ function accountsPage() {
     policy: el('select', { style: 'width:auto' }, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
   const add = async () => { try { await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); f.url.value = f.label.value = f.user.value = f.pw.value = ''; msg.textContent = ''; fill(); } catch (e) { msg.textContent = errText(e); } };
   fill();
+  const openSel = el('select', { style: 'width:auto', onchange: (e) => { LOOK.browserOpen = e.target.value; applyLook(); } },
+    el('option', { value: '', text: '필요할 때만 열기 (기본)', selected: LOOK.browserOpen === 'always' ? null : '' }), el('option', { value: 'always', text: '항상 열기', selected: LOOK.browserOpen === 'always' ? '' : null }));
   return el('div', {},
+    el('label', { class: 'look-field' }, 'Claude 가 조작할 때', openSel),
+    el('p', { class: 'hint', text: '필요할 때만 :: 화면을 가리지 않고 뒤에서 조작하고, 주소 줄의 「브라우저」 버튼에 하는 일을 보여 줍니다. 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.' }),
+    el('div', { class: 'look-label', text: '계정' }),
     el('p', { class: 'hint', text: '세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 라벨만 보이고 ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다.' }),
     list,
     el('div', { class: 'look-label', text: '계정 추가' }),
@@ -347,7 +352,7 @@ function openLook(page) {
         el('p', { class: 'hint', text: '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때(이어서 진행 포함) 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 이어서 진행의 금지 항목은 풀리지 않습니다.' }),
         el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyJournal === 'off' ? null : '', onchange: (e) => { LOOK.ccmyJournal = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업 일지 쓰기'),
         el('p', { class: 'hint', text: '10초 넘게 작업한 세션이 멈출 때마다 한 일을 한 줄로 요약해 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다. 한 줄마다 haiku 를 한 번 부릅니다.' })); }],
-    ...(LAB_ON.has('browser') ? [['accounts', '브라우저 계정', accountsPage]] : []),
+    ...(LAB_ON.has('browser') ? [['accounts', '브라우저', accountsPage]] : []),
     ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage]] : []),
     ['lab', '실험 기능', () => { // features still being verified: off until their code is entered (src/lab.js)
       const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });

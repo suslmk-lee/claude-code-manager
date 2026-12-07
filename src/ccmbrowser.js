@@ -19,6 +19,7 @@ const USAGE = `ccm-browser <명령> [인자]  —  CCM 에서 이 세션 옆 브
   back | forward | reload
   wait <초 | 글>      그 글이 보일 때까지 (최대 20초) 또는 그 초만큼 기다림
   info               지금 제목 · 주소
+  reveal [이유]       브라우저 칸을 사용자 화면에 엶 (평소에는 뒤에서 조작)
   accounts           지금 사이트에 저장된 계정 라벨
   login [라벨]        저장된 계정으로 로그인 (CCM 이 ID/비밀번호를 넣음)
   tabs               탭 목록 (* 지금 탭)

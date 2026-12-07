@@ -260,7 +260,7 @@ function renderTabs() {
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
-      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions') ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
+      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
@@ -636,7 +636,7 @@ function renderAddr() {
     el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
     el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
   $('#addr-acts').replaceChildren(...[
-    !s.local || s.chatNew ? el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }) : null,
+    !s.local || s.chatNew ? brButton(s) : null,
     s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
   pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s));
 }
@@ -1463,6 +1463,13 @@ document.addEventListener('keydown', (e) => {
   }, true);
   window.addEventListener('keyup', (e) => { if (e.key === mod) off(); }, true);
   window.addEventListener('blur', off); // ⌘Tab away: the key-up never arrives here
+}
+
+// the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
+function brButton(s) {
+  const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
+  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `Claude 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
+    ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
 }
 
 // ---------- live updates ----------

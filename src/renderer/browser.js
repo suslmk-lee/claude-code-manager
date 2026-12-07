@@ -238,9 +238,10 @@ async function ccmBrowserEnsure(sid, what, label, n) {
   if (!t) return { error: `${n}번 탭이 없습니다 (탭 ${b.tabs.length}개 · tabs 로 목록을 보세요).` };
   const was = driving(b), opening = !b.open;
   if (b.tab !== t) b.cx = b.cy = null;
-  b.open = true; b.busy = true; b.agent = { what, label, at: Date.now() }; b.tab = t;
-  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
-  if (!vis(t)) t.w.classList.add('hidden', 'agent'); // style.css: drawn while hidden
+  if (LOOK.browserOpen === 'always') b.open = true; // 기본은 백그라운드: the pane opens only when the user should look (ccmBrowserReveal)
+  b.busy = true; b.agent = { what, label, at: Date.now() }; b.tab = t;
+  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening && b.open) slide(show); else show(); }
+  if (!vis(t)) t.w.classList.add('hidden', 'agent'); // style.css: drawn while hidden (until AGENT_IDLE passes: ccmBrowserDone)
   renderAgent(b);
   if (!was) renderTabs();
   await ready(t);
@@ -312,12 +313,21 @@ async function ccmBrowserCursor(sid, x, y, label) {
 }
 // ccm-browser key · type (browserctl keysTo): keys sent to a page land wherever this window's keyboard focus is (once a session's
 // terminal: the text went into that conversation). So that page's webview takes the focus first, or nothing is sent; then it goes back
-let keysPrev = null;
-function ccmBrowserKeys(sid, wcId, on) {
+// The move waits for a pause in the user's typing (≤ 3 s): a key pressed in the terminal during those milliseconds would land in the page
+let keysPrev = null, lastKeyAt = 0;
+window.addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLElement && e.target.tagName === 'WEBVIEW')) lastKeyAt = Date.now(); }, true);
+async function ccmBrowserKeys(sid, wcId, on) {
   const t = BR.get(sid)?.tabs.find((x) => { try { return x.view.getWebContentsId() === wcId; } catch { return false; } });
-  if (!on) { if (t && document.activeElement === t.view && keysPrev?.isConnected) keysPrev.focus(); keysPrev = null; return { ok: true }; }
+  if (!on) {
+    const a = document.activeElement;
+    if (t && keysPrev?.isConnected && (a === t.view || a === document.body || !a)) keysPrev.focus(); // renderAgent may have blurred the page to <body>
+    keysPrev = null; return { ok: true };
+  }
   if (!t) return { ok: false };
-  if (document.activeElement !== t.view) { keysPrev = document.activeElement; t.view.focus(); }
+  if (document.activeElement !== t.view) {
+    for (let i = 0; i < 30 && Date.now() - lastKeyAt < 500; i++) await new Promise((r) => setTimeout(r, 100));
+    keysPrev = document.activeElement; t.view.focus();
+  }
   return { ok: document.activeElement === t.view };
 }
 // a command ends: the pane stays in Claude's hands (glow, bar) until AGENT_IDLE passes with no new one
@@ -326,7 +336,22 @@ function ccmBrowserDone(sid) {
   if (!b) return;
   b.busy = false; if (b.agent) b.agent.at = Date.now();
   renderAgent(b);
-  clearTimeout(b.idleT); b.idleT = setTimeout(() => { renderAgent(b); renderTabs(); }, AGENT_IDLE + 100);
+  if (cur()?.sessionId === sid) renderAddr();
+  clearTimeout(b.idleT); b.idleT = setTimeout(() => {
+    if (!driving(b)) for (const x of b.tabs) x.w.classList.remove('agent'); // off screen and idle: no longer drawn (a page drawn for nothing costs GPU)
+    renderAgent(b); renderTabs(); if (cur()?.sessionId === sid) renderAddr();
+  }, AGENT_IDLE + 100);
+}
+// ccm-browser reveal · a login that needs the user: open the pane (the user should look). Off screen: a notification leads to it
+async function ccmBrowserReveal(sid, why) {
+  const s = S.sessions.find((x) => x.sessionId === sid), b = s && BR.get(sid);
+  if (!b) return { error: '이 세션의 브라우저가 없습니다.' };
+  const opening = !b.open;
+  b.open = true;
+  if (b.tab && b.tab !== b.cur) brFocusTab(b.tab);
+  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
+  else try { new Notification(`${s.name}: 브라우저를 봐 주세요`, { body: why || 'Claude 가 브라우저 칸을 열었습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* it is open there */ }
+  return { text: '브라우저 칸을 열었습니다. 사용자가 보고 있습니다.' };
 }
 const sameUrl = (a, b) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 function go(b, url) {
