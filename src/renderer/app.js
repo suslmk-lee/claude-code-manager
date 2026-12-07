@@ -1165,6 +1165,7 @@ const PERSONAS = {
   arch: { name: '설계자', text: '너는 설계자 겸 팀장이다. 먼저 구조와 인터페이스를 정해 문서로 남기고, 그 경계대로 팀원에게 나눠 맡긴다. 결과가 설계와 맞는지 검토한다.' },
   pm: { name: 'PM', text: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.' },
 };
+let CODEX_MODELS = []; // 새 세션 창을 열 때 받아 둠 (api.codexModels)
 function teamFields() {
   const form = $('#dlg-new form'), m = $('#new-mode').value || 'bg', on = m === 'team';
   $('#new-mode').value = m;
@@ -1173,7 +1174,12 @@ function teamFields() {
   for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
   for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만
-  $('#new-model').placeholder = m === 'codex' ? 'Codex 기본값 (~/.codex/config.toml)' : '기본값 (settings.json)';
+  // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
+  const cx = m === 'codex', inp = $('#new-model'), codexIds = CODEX_MODELS.map((o) => o.value);
+  $('#new-profile').closest('label').hidden = cx || S.profiles.length < 2;
+  if (cx) { inp.__opts = CODEX_MODELS; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
+  else { if (codexIds.includes(inp.value)) inp.value = ''; applyModelOptions(); }
+  inp.placeholder = cx ? 'Codex 기본값 (~/.codex/config.toml)' : '기본값 (settings.json)';
   if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-team').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
@@ -1211,7 +1217,7 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
-  api.codexBin().then((b) => { $('#new-modes [data-m="codex"]').hidden = !b; if (!b && $('#new-mode').value === 'codex') { $('#new-mode').value = 'bg'; teamFields(); } });
+  api.codexBin().then(async (b) => { $('#new-modes [data-m="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-modes [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
   dlg.showModal();

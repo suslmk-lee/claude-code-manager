@@ -48,6 +48,11 @@ async function liveIds() {
   return p;
 }
 
+// 새 세션 창의 모델 목록 :: Codex 가 받아 둔 목록 (~/.codex/models_cache.json) 중 선택지에 보이는 것 (visibility list)
+async function models() {
+  try { return (JSON.parse(await fsp.readFile(path.join(HOME, 'models_cache.json'), 'utf8')).models || []).filter((m) => m.slug && m.visibility !== 'hide').map((m) => ({ value: m.slug, text: m.display_name || m.slug })); } catch { return []; }
+}
+
 // ---------- 목록 ----------
 async function threadNames() {
   const names = new Map();
@@ -179,4 +184,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
   if (day) addUsage(s.days[day] ||= bucket(), u, 0);
 }
 
-module.exports = { HOME, SESSIONS, LOCKS, bin, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };
+module.exports = { HOME, SESSIONS, LOCKS, bin, models, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };
