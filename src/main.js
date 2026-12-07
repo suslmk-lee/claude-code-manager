@@ -114,6 +114,7 @@ ipcMain.on('app:badge', (_e, n) => {
   badgeN = n;
 });
 ipcMain.on('win:focus', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
+ipcMain.on('win:zoom', (_e, d) => { const wc = win && !win.isDestroyed() && win.webContents; if (wc) wc.setZoomLevel(d ? wc.getZoomLevel() + d * 0.5 : 0); }); // the app page itself (view menu)
 ipcMain.handle('dialog:pickDir', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
@@ -563,7 +564,14 @@ function buildMenu() {
       { type: 'separator' },
       { label: '단축키 안내', click: key('keys') },
     ] },
-    { label: '보기', submenu: [{ role: 'reload', ...(isMac ? {} : { registerAccelerator: false }) /* Ctrl+R = shell history search */ }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    { label: '보기', submenu: [{ role: 'reload', ...(isMac ? {} : { registerAccelerator: false }) /* Ctrl+R = shell history search */ }, { role: 'toggleDevTools' }, { type: 'separator' },
+      // not the zoom roles: they act on Electron's "focused" webContents, which is a <webview> whenever the browser pane has one,
+      // so ⌘+ only ever zoomed the browser. The renderer picks: terminal → its font size, browser → that page, else the app
+      { label: '실제 크기', click: key('zoom', 0) }, // ⌘0 stays 마지막 탭
+      { label: '확대 (터미널은 글자 크기)', accelerator: 'CmdOrCtrl+Plus', click: key('zoom', 1) },
+      { label: '확대', accelerator: 'CmdOrCtrl+=', click: key('zoom', 1), visible: false }, // ⌘= without Shift
+      { label: '축소 (터미널은 글자 크기)', accelerator: 'CmdOrCtrl+-', click: key('zoom', -1) },
+      { type: 'separator' }, { role: 'togglefullscreen' }] },
     { label: '윈도우', submenu: [{ role: 'minimize' }, ...(isMac ? [{ role: 'zoom' }, { type: 'separator' }, { role: 'front' }] : [])] },
   ]));
 }

@@ -1437,6 +1437,15 @@ function runAction(action, arg) {
   else if (action === 'tree') $('#btn-tree').click();
   else if (action === 'shell') { if (S.view !== 'sessions') setView('sessions'); if (cur()) toggleShell(); }
   else if (action === 'palette') openPalette();
+  else if (action === 'zoom') zoomFocused(arg);
+}
+// 보기 › 확대 · 축소 (⌘+ · ⌘-) :: the terminal with focus changes the terminal font size (설정 › 터미널, 9–24),
+// the browser pane its page, anything else the whole app. arg 0 = 실제 크기
+function zoomFocused(d) {
+  const a = document.activeElement;
+  if (a?.tagName === 'WEBVIEW') return a.setZoomLevel(d ? a.getZoomLevel() + d * 0.5 : 0);
+  if (a?.closest?.('.xterm')) { LOOK.size = d ? Math.min(24, Math.max(9, (Number(LOOK.size) || 13) + d)) : 13; return applyLook(); }
+  api.zoomApp(d);
 }
 api.onShortcut(({ action, arg }) => runAction(action, arg));
 document.addEventListener('keydown', (e) => {

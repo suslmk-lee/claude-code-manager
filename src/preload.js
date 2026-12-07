@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('api', {
   moveFolder: (req) => ipcRenderer.invoke('folder:move', req),
   setBadge: (n) => ipcRenderer.send('app:badge', n),
   focusWindow: () => ipcRenderer.send('win:focus'),
+  zoomApp: (d) => ipcRenderer.send('win:zoom', d), // 1 · -1 · 0 (실제 크기)
   ptyOpen: (req) => ipcRenderer.invoke('pty:open', req),
   ptyWrite: (id, data) => ipcRenderer.send('pty:write', { id, data }),
   ptyResize: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),
