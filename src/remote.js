@@ -248,9 +248,10 @@ function setEnabled(on, d) {
 }
 
 // 입력 대기 · 작업 완료 → 내 알림함 (켜 둔 동안만)
+// 백그라운드 또는 CCM 이 직접 연 터미널 · 대화 탭만 폰에 알린다.
 // 폰은 푸시를 받자마자 /ccm 에서 질문 글 (needs · ask) 을 읽어 알림을 띄운다 :: 방금 바뀐 상태를 먼저 올린다 (돌고 있는 틱은 끝나길 기다림)
 function alert(kind, s) {
-  if (!timer || !s?.id) return null;
+  if (!timer || !s?.id || !['background', 'tab', 'chat'].includes(s.via)) return null;
   return (async () => {
     await syncNow();
     return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);

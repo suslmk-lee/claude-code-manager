@@ -42,9 +42,19 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   const second = calls.shift();
   assert.deepEqual(second.body.done.map((d) => [d.id, d.ok]), [[1, true], [2, false], [3, false]]);
 
-  await remote.alert('needs', { id: 'aaaa1111', name: 'A', body: '진행할까요?' });
-  assert.equal(calls.shift().url, 'http://qm.test/ccm/sync'); // 폰이 질문 글을 바로 읽도록 상태를 먼저 올린다
-  assert.deepEqual(calls.shift(), { url: 'http://qm.test/ccm/alert', auth: 'Bearer qmo_x', body: { kind: 'needs', session: 'aaaa1111', name: 'A', body: '진행할까요?' } });
+  for (const kind of ['needs', 'done']) {
+    assert.equal(remote.alert(kind, { id: 'bbbb2222', name: '일반 터미널', via: null }), null);
+  }
+  assert.deepEqual(calls, []);
+
+  for (const [kind, via] of [['needs', 'background'], ['needs', 'tab'], ['done', 'chat']]) {
+    await remote.alert(kind, { id: 'aaaa1111', name: 'A', body: '진행할까요?', via });
+    assert.equal(calls.shift().url, 'http://qm.test/ccm/sync'); // 폰이 질문 글을 바로 읽도록 상태를 먼저 올린다
+    assert.deepEqual(calls.shift(), {
+      url: 'http://qm.test/ccm/alert', auth: 'Bearer qmo_x',
+      body: { kind, session: 'aaaa1111', name: 'A', body: '진행할까요?' },
+    });
+  }
 
   // 되돌리기 어려운 일은 폰에서 시작하지 않는다 (폰 전용 목록 :: 머지 · push 는 허용, 배포 · 삭제 등은 막음)
   commands = [{ id: 4, session: 'aaaa1111', body: '운영에 배포해줘' }, { id: 5, session: 'aaaa1111', body: 'PR 머지하고 푸시해줘' }];
@@ -55,7 +65,7 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   assert.deepEqual(third.map((d) => [d.id, d.ok]), [[4, false], [5, true]]); assert.match(third[0].note, /폰에서 시킬 수 없습니다/);
 
   remote.setEnabled(false);
-  assert.equal(remote.alert('done', { id: 'aaaa1111' }), null); // 꺼 두면 보내지 않는다
+  assert.equal(remote.alert('done', { id: 'aaaa1111', via: 'background' }), null); // 꺼 두면 보내지 않는다
 });
 
 test('remote: 켜기 · 끄기 · 새 세션 :: 꺼진 세션만 켜고, 실행 중인 백그라운드만 끄고, 새 세션 첫 지시도 금지 목록', async (t) => {
