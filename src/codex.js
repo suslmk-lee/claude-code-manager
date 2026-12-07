@@ -68,14 +68,17 @@ async function fileInfo(file, st) {
   let text;
   if (c && !file.endsWith('.zst') && st.size > c.offset) ({ text, next: c.offset } = await appended(file, c.offset, st.size));
   else {
-    c = { offset: 0, info: { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null, busy: false, lastReply: null } };
+    c = { offset: 0, info: { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null, busy: false, lastReply: null, ctx: null, ctxWin: null, limits: null } };
     if (file.endsWith('.zst')) text = await readText(file); else ({ text, next: c.offset } = await appended(file, 0, st.size));
   }
   const info = c.info;
   for (const l of text.split('\n')) {
     let d; try { d = JSON.parse(l); } catch { continue; }
     const p = d.payload || {};
-    if (d.type === 'event_msg' && p.type === 'task_started') info.busy = true; // 작업 중 :: 시작했고 아직 끝나지 않은 차례
+    if (d.type === 'event_msg' && p.type === 'token_count') { // 컨텍스트 · 계정 한도 (Codex /status 와 같은 값)
+      if (p.info?.last_token_usage) { info.ctx = p.info.last_token_usage.total_tokens || null; info.ctxWin = p.info.model_context_window || info.ctxWin; }
+      if (p.rate_limits) info.limits = { primary: p.rate_limits.primary || null, secondary: p.rate_limits.secondary || null, plan: p.rate_limits.plan_type || null, at: d.timestamp };
+    } else if (d.type === 'event_msg' && p.type === 'task_started') info.busy = true; // 작업 중 :: 시작했고 아직 끝나지 않은 차례
     else if (d.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) { info.busy = false; if (p.last_agent_message) info.lastReply = String(p.last_agent_message).slice(0, 400); }
     if (d.timestamp) info.lastTs = d.timestamp;
     if (d.type === 'session_meta') Object.assign(info, { id: p.id || p.session_id, cwd: p.cwd, branch: p.git?.branch || null, version: p.cli_version || null, sub: !!p.source?.subagent });
@@ -98,6 +101,7 @@ async function listSessions() {
       return {
         sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: live.has(sessionId), pid: live.get(sessionId) || null,
         status: live.has(sessionId) ? (i.busy ? 'busy' : 'idle') : null, lastReply: i.lastReply,
+        lastContext: i.ctx, ctxWindow: i.ctxWin, codexLimits: i.limits,
         file, size: st.size, mtime: st.mtimeMs, cwd: i.cwd, launchDir: i.cwd, projectDir: i.cwd ? i.cwd.replace(/[^A-Za-z0-9]/g, '-') : null,
         gitBranch: i.branch, lastModel: i.model, lastTs: i.lastTs, version: i.version,
         prompts: i.prompts, firstPrompt: i.firstPrompt, lastPrompt: i.lastPrompt,

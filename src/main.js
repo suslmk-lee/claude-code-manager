@@ -338,6 +338,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   tabKey: (sessionId, raw) => win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`), // 터미널 탭에 키
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
+  codexInbox: (sessionId, text) => ccmsend.post(sessionId, text), // CCM 밖 Codex (ccmsend.js codexHook 이 읽음)
   tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
   // 켜기 · 끄기 · 새 세션 :: CCMy 의 stop · resume · start_session 과 같은 호출 (src/ccmy.js)
   stop: async (s) => { const r = await data.agentAction('stop', s.id, s.profile); await ccmyDeps.changed(); return { ok: r.ok, note: r.ok ? '' : r.output }; },
@@ -390,7 +391,7 @@ async function sendFromSession(me, { to, text, list }) {
   const t = r.target;
   if (t.provider === 'codex') { // Codex :: 우편함 · attach 가 없다. CCM 탭에서 띄운 codex 면 그 터미널에 입력
     const id = await codexPty(t.pid);
-    if (!id) return { error: `${t.name} 는 CCM 밖에서 실행 중인 Codex 라 받을 수 없습니다 (CCM 의 터미널 탭에서 띄운 Codex 만 받음).` };
+    if (!id) { ccmsend.post(t.sessionId, r.text); return { text: `${r.sent} · CCM 밖의 Codex 라 우편함에 넣음 — 일하는 중이면 그 차례가 끝날 때, 쉬고 있으면 다음 입력 때 읽습니다` }; } // Codex 훅 (ccmsend.js codexHook)
     const p = ptys.get(id); p.write('\x1b[200~' + r.text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: r.sent };
   }

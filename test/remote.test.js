@@ -137,6 +137,41 @@ test('remote: CCM 탭 세션 (터미널 탭 · 대화 탭) 에도 넣고, Mac �
   remote.setEnabled(false);
 });
 
+test('remote: Codex 세션 :: 탭이면 탭에, CCM 밖이면 우편함에, 켜기 · 끄기 · 새 세션은 막음', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-'));
+  const file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' }));
+  usage.setFile(file);
+  const calls = [];
+  let commands = [
+    { id: 1, session: 'dddd4444', body: '탭 Codex' }, { id: 2, session: 'eeee5555', body: '밖 Codex' },
+    { id: 3, kind: 'resume', session: 'ffff6666' }, { id: 4, kind: 'start', session: 'eeee5555', name: 'x', body: 'y' },
+  ];
+  remote.setFetcher(async (url, opt) => {
+    calls.push(JSON.parse(opt.body));
+    const c = commands; commands = [];
+    return { ok: true, status: 200, json: async () => ({ commands: url.endsWith('/ccm/sync') ? c : [] }) };
+  });
+  const tabSent = [], inbox = [], resumed = [];
+  const sessions = [
+    { id: 'dddd4444', sessionId: 'S-D', name: 'D', live: true, canSend: false, tab: 'tab', codex: true },
+    { id: 'eeee5555', sessionId: 'S-E', name: 'E', live: true, canSend: false, tab: null, codex: true },
+    { id: 'ffff6666', sessionId: 'S-F', name: 'F', live: false, canSend: false, tab: null, codex: true },
+  ];
+  remote.setEnabled(true, { snapshot: async () => sessions, send: async () => {}, tabSend: async (id, text) => tabSent.push([id, text]), codexInbox: (id, text) => inbox.push([id, text]),
+    resume: async (s) => { resumed.push(s); return { ok: true }; }, start: async () => ({ ok: true }) });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls[0].sessions.map((x) => [x.canSend, x.outside]), [[true, false], [true, false], [false, false]]);
+  assert.deepEqual(tabSent, [['S-D', '탭 Codex']]); assert.deepEqual(inbox, [['S-E', '밖 Codex']]); assert.equal(resumed.length, 0);
+  await remote.tick();
+  const done = calls.at(-1).done;
+  assert.deepEqual(done.map((d) => [d.id, d.ok]), [[1, true], [2, true], [3, false], [4, false]]);
+  assert.match(done[1].note, /우편함/); assert.match(done[2].note, /Codex 세션은 폰에서 지시 보내기만/);
+  remote.setEnabled(false);
+});
+
 test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 1500 chars per turn', () => {
   const { viewItems, mask } = remote;
   for (const s of ['sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz12', 'qmo_abcdefghijklmnop', 'AKIAABCDEFGHIJKLMNOP', 'glpat-abcdefghijklmnopqr']) {

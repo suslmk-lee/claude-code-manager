@@ -204,8 +204,22 @@ test('ccm-send inbox: post() and the watcher the Stop hook runs', { skip: proces
 test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.codex exists, and a Codex session sends as itself', { skip: process.platform === 'win32' }, async () => {
   const ccmsend = require('../src/ccmsend'), codexDir = path.join(process.env.HOME, '.codex');
   fs.mkdirSync(codexDir, { recursive: true });
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmx-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmx-')), rex = { hooks: [{ type: 'command', command: 'rex session-start', timeout: 5 }] };
+  fs.writeFileSync(path.join(codexDir, 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [rex] } }));
   ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' }); // again: no duplicate
+  const hooks = () => JSON.parse(fs.readFileSync(path.join(codexDir, 'hooks.json'), 'utf8')).hooks;
+  assert.deepEqual(hooks().SessionStart[0], rex); assert.equal(hooks().SessionStart.length, 2);
+  for (const ev of ['Stop', 'UserPromptSubmit']) { assert.equal(hooks()[ev].length, 1); assert.match(hooks()[ev][0].hooks[0].command, /--codex-hook ccm-send$/); }
+  // the hook: nothing waiting → no output; waiting → Stop continues the turn with it, a prompt gets it as context, once
+  const sid = '01a25039-39db-7a51-ab1d-7f043257d1fa', hook = (ev) => ccmsend.codexHook(JSON.stringify({ session_id: sid, hook_event_name: ev }));
+  assert.equal(hook('Stop'), '');
+  ccmsend.post(sid, '[A (aaaa) → B] 안녕');
+  const stop = JSON.parse(hook('Stop'));
+  assert.equal(stop.decision, 'block'); assert.match(stop.reason, /ccm-send ::[\s\S]*\[A \(aaaa\) → B\] 안녕/);
+  assert.equal(hook('Stop'), '');
+  ccmsend.post(sid, '둘째');
+  assert.match(JSON.parse(hook('UserPromptSubmit')).hookSpecificOutput.additionalContext, /둘째/);
   const d = path.join(codexDir, 'skills', 'ccm-send'), md = fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8');
   assert.match(md, /샌드박스 밖 실행 승인/); assert.ok(fs.existsSync(path.join(d, 'ccm-send'))); assert.ok(!fs.existsSync(path.join(d, 'ccm-inbox')));
   assert.ok(!fs.existsSync(path.join(codexDir, 'rules'))); // 샌드박스를 푸는 규칙은 깔지 않는다
@@ -217,4 +231,5 @@ test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.cod
   } finally { app.close(); }
   ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
   assert.ok(!fs.existsSync(d));
+  assert.deepEqual(hooks(), { SessionStart: [rex] }); // ours gone, Rex's stays
 });

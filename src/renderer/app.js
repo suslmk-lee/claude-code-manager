@@ -541,21 +541,30 @@ async function getUsage() { if (Date.now() - usageCache.at > 60000) { usageCache
 // ---- account usage strip (sub-tab row): 5h / 7d / per-model (Fable) windows as mini gauges, refreshed every minute ----
 function renderUsageStrip(box, u) {
   if (!u) { box.replaceChildren(el('span', { class: 'msg', text: '사용량 캐시 없음' })); return; }
-  const items = [['5h', u.fiveHour, '5시간 창'], ['7d', u.sevenDay, '7일 창'], ...(u.scoped || []).map((s) => [`${s.name} ${s.group === 'weekly' ? '7d' : s.group}`, s, `${s.name} 모델 ${s.group === 'weekly' ? '주간' : s.group} 한도`])];
+  const items = u.codex ? u.scoped.map((s) => [`Codex ${s.group}`, s, `Codex ${s.group} 한도`]) // Codex 세션을 볼 때 :: Codex 계정 한도만
+    : [['5h', u.fiveHour, '5시간 창'], ['7d', u.sevenDay, '7일 창'], ...(u.scoped || []).map((s) => [`${s.name} ${s.group === 'weekly' ? '7d' : s.group}`, s, `${s.name} 모델 ${s.group === 'weekly' ? '주간' : s.group} 한도`])];
   box.replaceChildren(...[...items.filter(([, w]) => w && typeof w.pct === 'number').map(([label, w, desc]) => {
     const cls = w.pct >= 90 ? 'bad' : w.pct >= 70 ? 'warn' : '';
-    return el('span', { class: 'ug', 'data-tip': `${desc} 사용률 ${w.pct}%${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}${u.fetchedAt ? `\n사용량 캐시 ${fmtAgo(u.fetchedAt)} 갱신 · Claude Code가 세션 중에 갱신` : ''}` },
+    return el('span', { class: 'ug', 'data-tip': `${desc} 사용률 ${w.pct}%${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}${u.fetchedAt ? (u.codex ? `\nCodex 기록 ${fmtAgo(Date.parse(u.fetchedAt))} 기준 · Codex 가 응답할 때마다 갱신` : `\n사용량 캐시 ${fmtAgo(u.fetchedAt)} 갱신 · Claude Code가 세션 중에 갱신`) : ''}` },
       el('span', { class: 'ug-l', text: label }), el('span', { class: 'ub' }, el('i', { class: cls, style: `width:${Math.min(100, w.pct)}%` })),
       el('b', { class: cls, text: `${w.pct}%` }), w.resetsAt ? el('span', { class: 'ug-r', text: fmtUntil(w.resetsAt) || '곧' }) : null);
   }), u.fallback ? el('span', { class: 'ug ug-note', text: u.scoped?.length ? '⚠ 오래된 값' : '⚠ 모델별 한도 못 읽음',
     'data-tip': `${u.fallback}\n${u.scoped?.length ? '' : '지금 값은 상태줄 캐시에서 온 것이라 모델별 한도(Fable 등)가 없습니다.\n'}${u.fetchedAt ? `마지막 갱신 ${fmtAgo(u.fetchedAt)}\n` : ''}세션에서 /usage 를 한 번 열면 갱신됩니다. 계속되면 /login 을 다시 해 주세요.` }) : null].filter(Boolean));
 }
-function usageStrip() { const box = el('div', { class: 'usage-strip' }); getUsage().then((u) => renderUsageStrip(box, u)); return box; }
-setInterval(() => { const box = $('.usage-strip'); if (!box) return; usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
+function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
+// Codex 계정 한도 :: Codex 기록의 token_count.rate_limits (Codex /status 와 같은 값), 가장 최근에 기록된 세션 것. 창 길이로 5h · 7d 를 붙인다
+function codexUsage() {
+  const l = S.sessions.filter((s) => isCodex(s) && s.codexLimits).map((s) => s.codexLimits).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+  if (!l) return null;
+  const win = (w) => w && typeof w.used_percent === 'number' ? { pct: Math.round(w.used_percent), resetsAt: w.resets_at ? new Date(w.resets_at * 1000).toISOString() : null, min: w.window_minutes } : null;
+  const ws = [win(l.primary), win(l.secondary)].filter(Boolean), label = (m) => (m === 300 ? '5h' : m === 10080 ? '7d' : m >= 1440 ? `${Math.round(m / 1440)}d` : `${Math.round(m / 60)}h`);
+  return { codex: true, fetchedAt: l.at, scoped: ws.map((w) => ({ ...w, name: 'Codex', group: label(w.min) })) };
+}
+setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur())) return; usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
 function statusLine(s) {
   const sep = () => el('span', { class: 'sl-sep', text: '|' });
   const line = el('div', { class: 'statusline' });
-  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000;
+  const win = s.ctxWindow || (/haiku/.test(s.lastModel || '') ? 200000 : 1000000);
   const jobPr = s.job?.prs?.length ? s.job.prs[s.job.prs.length - 1] : null; // the daemon's link scan covers the whole transcript
   const pr = s.pr || (jobPr ? { number: jobPr.id, url: jobPr.href } : null);
   const ctxPct = s.lastContext ? s.lastContext / win : 0;
@@ -628,7 +637,7 @@ const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스�
 function renderAddr() {
   const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
   if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
-  const win = /haiku/.test(s.lastModel || '') ? 200000 : 1000000, branch = el('span', { class: 'ab', text: brName(s) });
+  const win = s.ctxWindow || (/haiku/.test(s.lastModel || '') ? 200000 : 1000000), branch = el('span', { class: 'ab', text: brName(s) });
   if (!s.local) gitMark(branch, hereDir(s, s.workCwd || s.cwd), brName(s));
   a.classList.toggle('swap', renderAddr.id !== s.sessionId); renderAddr.id = s.sessionId; // only another session slides in, not every refresh
   a.disabled = false; a.classList.toggle('open', !!S.addrOpen); a.setAttribute('aria-expanded', String(!!S.addrOpen)); a.dataset.tip = S.addrOpen ? '' : `${s.name}\n누르면 세션 정보를 펼칩니다`;

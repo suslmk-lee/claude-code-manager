@@ -20,7 +20,7 @@ const lines = [
   rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(100, 60, 10) } }),
   rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(100, 60, 10) } }), // 같은 값 다시 :: 한 번만
   rec('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '구조는 이렇습니다' }] }),
-  rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(250, 160, 30) } }),
+  rec('event_msg', { type: 'token_count', info: { total_token_usage: usage(250, 160, 30), last_token_usage: usage(150, 100, 20), model_context_window: 475000 }, rate_limits: { primary: { used_percent: 4, window_minutes: 10080, resets_at: 1796954604 }, plan_type: 'plus' } }),
   rec('event_msg', { type: 'token_count', info: null }),
   rec('event_msg', { type: 'task_complete', duration_ms: 4200 }),
 ];
@@ -37,6 +37,8 @@ test('codex: lists user sessions with the thread name, hides subagents and injec
   assert.equal(s.name, '프로젝트를 파악해'); assert.equal(s.provider, 'codex'); assert.equal(s.live, false);
   assert.equal(s.cwd, '/w/app'); assert.equal(s.gitBranch, 'dev'); assert.equal(s.lastModel, 'gpt-6.2');
   assert.equal(s.prompts, 1); assert.equal(s.firstPrompt, '프로젝트 파악해봐');
+  assert.equal(s.lastContext, 170); assert.equal(s.ctxWindow, 475000); // Codex /status 의 컨텍스트 · 주간 한도
+  assert.deepEqual(s.codexLimits.primary, { used_percent: 4, window_minutes: 10080, resets_at: 1796954604 }); assert.equal(s.codexLimits.plan, 'plus');
   assert.equal(await codex.find(ID), s.file); assert.ok(codex.isCodex(s.file));
 });
 

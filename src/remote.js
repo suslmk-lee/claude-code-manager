@@ -38,7 +38,7 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab), lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && !s.codex), // Codex 는 CCM 밖이어도 우편함으로 받음 lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
   ask, prs: prsOf(s), menu }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로), menu :: 떠 있는 메뉴 (menuOf)
 const prsOf = (s) => {
@@ -132,6 +132,7 @@ function viewItems(turns, maxTurns = 10) {
 async function run(c, s) {
   if (!s) return { ok: false, note: '세션을 찾지 못했습니다' };
   const kind = c.kind || 'send';
+  if (s.codex && kind !== 'send' && kind !== 'key') return { ok: false, note: 'Codex 세션은 폰에서 지시 보내기만 됩니다 (켜기 · 끄기 · 새 세션은 Mac 에서)' }; // 켜기 · 새 세션은 Claude 경로
   if (kind === 'send' || kind === 'start') {
     const hit = FORBID.exec(String(c.body));
     if (hit) { deps.notice?.(`폰 지시를 막았습니다 :: ${s.name}`, String(c.body).slice(0, 200)); return { ok: false, note: `되돌리기 어려운 일("${hit[0]}")은 폰에서 시킬 수 없습니다. PC에서 직접 해 주세요` }; }
@@ -161,6 +162,10 @@ async function run(c, s) {
   }
   if (s.tab) await deps.tabSend(s.sessionId, c.body); // CCM 터미널 탭 · 대화 탭
   else if (s.canSend) await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
+  else if (s.codex && s.live && deps.codexInbox) { // CCM 밖 Codex :: 우편함 (Codex 훅이 차례가 끝날 때 · 다음 입력 때 읽음)
+    deps.codexInbox(s.sessionId, c.body); deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
+    return { ok: true, note: 'Codex 우편함에 넣었습니다 · 일하는 중이면 그 차례가 끝날 때, 쉬고 있으면 다음 입력 때 읽습니다' };
+  }
   else return { ok: false, note: s.live ? 'Mac 일반 터미널에서 실행 중인 세션이라 폰에서 보낼 수 없습니다. CCM 에서 열면 보낼 수 있습니다' : '꺼진 세션입니다. 켜기로 켠 뒤 보내 주세요' };
   deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
   return { ok: true, note: '' };

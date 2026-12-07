@@ -119,7 +119,7 @@ function install({ profiles, userData, sock, name }) {
   if (old !== src) fs.writeFileSync(js, src);
   const run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`;
   writeSkill(profiles, name, run);
-  writeCodexSkill(name, run);
+  writeCodexSkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
 }
 // on a 원격 PC (host.js): this file sits in ~/.ccm-host next to it
 const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(process.execPath)} ${sq(__filename)} pc`);
@@ -127,8 +127,43 @@ const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(proc
 // 샌드박스를 푸는 규칙 (~/.codex/rules) 은 깔지 않는다 :: 승인은 사용자 몫
 const CODEX_SKILLS = () => path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
 const CODEX_NOTE = '\n## Codex 에서\nCodex 의 샌드박스 안에서는 CCM 에 닿지 못합니다 (소켓 EPERM). 이 명령은 처음부터 샌드박스 밖 실행 승인을 요청해 실행합니다 — 사용자가 승인합니다.\n';
-function writeCodexSkill(name, run) {
+// CCM 밖에서 도는 Codex 의 우편함 :: Codex 훅은 Claude 와 같은 모양이지만 쉬는 세션을 깨우는 asyncRewake 가 없다.
+// 그래서 차례가 끝날 때 (Stop :: block + reason 으로 이어서 읽게) · 다음 입력 · 세션 시작 때 (additionalContext) 우편함을 비운다.
+// ~/.codex/hooks.json 의 다른 훅 (Rex 등) 은 그대로, 우리 항목은 `--codex-hook <name>` 으로 알아본다
+const CODEX_HOOKS = () => path.join(path.dirname(CODEX_SKILLS()), 'hooks.json');
+const CODEX_EVENTS = ['Stop', 'UserPromptSubmit', 'SessionStart'];
+function setCodexHook(name, cmd) {
+  const f = CODEX_HOOKS(), mark = `--codex-hook ${name}`;
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT' || !cmd) return; } // 못 읽는 파일은 두고 간다
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+  const before = JSON.stringify(s), hooks = s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks) ? s.hooks : {};
+  for (const ev of CODEX_EVENTS) {
+    const list = (Array.isArray(hooks[ev]) ? hooks[ev] : []).filter((e) => !JSON.stringify(e).includes(mark));
+    if (cmd) list.push({ hooks: [{ type: 'command', command: `${cmd} ${mark}`, timeout: 10 }] });
+    if (list.length) hooks[ev] = list; else delete hooks[ev];
+  }
+  if (Object.keys(hooks).length) s.hooks = hooks; else delete s.hooks;
+  if (JSON.stringify(s) === before) return;
+  fs.writeFileSync(f + '.ccm-tmp', JSON.stringify(s, null, 2) + '\n');
+  fs.renameSync(f + '.ccm-tmp', f);
+}
+// the hook itself (`ccm-send.js --codex-hook <name>`, hook JSON on stdin): this session's waiting messages, once, as Codex reads them
+function codexHook(input) {
+  let q = {}; try { q = JSON.parse(input); } catch { return ''; }
+  const sid = String(q.session_id || ''), ev = q.hook_event_name || '';
+  if (!/^[0-9a-f-]{36}$/.test(sid)) return '';
+  const d = path.join(INBOX, sid), msgs = [];
+  for (const n of (fs.existsSync(d) ? fs.readdirSync(d) : []).filter((n) => n.endsWith('.txt')).sort()) {
+    try { msgs.push(fs.readFileSync(path.join(d, n), 'utf8')); fs.rmSync(path.join(d, n)); } catch { /* another hook took it */ }
+  }
+  if (!msgs.length) return '';
+  const text = `${INBOX_HEAD}\n${msgs.join('\n')}`;
+  return JSON.stringify(ev === 'Stop' ? { decision: 'block', reason: text } : { hookSpecificOutput: { hookEventName: ev, additionalContext: text } });
+}
+function writeCodexSkill(name, run, hookCmd) {
   if (!fs.existsSync(path.dirname(CODEX_SKILLS()))) return; // Codex 를 안 쓰는 PC
+  try { setCodexHook(name, hookCmd); } catch { /* hooks.json 에 못 쓰면 CCM 탭의 Codex 만 받음 */ }
   try {
     const d = path.join(CODEX_SKILLS(), name), bin = path.join(d, 'ccm-send');
     fs.mkdirSync(d, { recursive: true });
@@ -136,7 +171,7 @@ function writeCodexSkill(name, run) {
     fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin).replace(/Claude Code 세션/g, 'Claude Code · Codex 세션') + CODEX_NOTE);
   } catch { /* ~/.codex 에 못 쓰면 Codex 에서만 못 보냄 */ }
 }
-function uninstall({ profiles, name }) { try { fs.rmSync(path.join(CODEX_SKILLS(), name), { recursive: true, force: true }); } catch { /* gone */ } for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
+function uninstall({ profiles, name }) { try { fs.rmSync(path.join(CODEX_SKILLS(), name), { recursive: true, force: true }); setCodexHook(name, null); } catch { /* gone */ } for (const p of profiles) try { setHook(p, name, false); fs.rmSync(path.join(p.dir, 'skills', name), { recursive: true, force: true }); } catch { /* gone */ } }
 
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
@@ -159,6 +194,7 @@ const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편�
 
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
+  if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
   if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
@@ -195,4 +231,4 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, resolve, post, posted, INBOX_SH };
+module.exports = { install, installPc, uninstall, resolve, post, posted, INBOX_SH, codexHook };
