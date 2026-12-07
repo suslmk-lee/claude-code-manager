@@ -159,6 +159,41 @@ let LAB_ON = new Set(); // 켜 둔 실험 기능 (src/lab.js): 원격 PC 쪽 화
 api.labList().then((l) => { LAB_ON = new Set(l.map((x) => x.id)); }).catch(() => {});
 // 설정 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
 const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
+// 설정 › 브라우저 계정 (src/vault.js, 실험 기능 'browser') :: 사이트별 · 권한별 계정. 비밀번호는 가리고, 「보기」는 Touch ID 뒤에 10초만
+function accountsPage() {
+  const list = el('div', { class: 'ccmy-notes' }), logBox = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
+  const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
+  const POL = { auto: '자동 입력', ask: '매번 묻기' };
+  const fill = async () => {
+    const all = await api.vaultList();
+    list.replaceChildren(...(all.length ? all.sort((a, b) => a.origin.localeCompare(b.origin) || a.label.localeCompare(b.label)).map((a) => {
+      const pw = el('span', { class: 'hint', text: '••••••' });
+      return el('div', { class: 'ccmy-note' },
+        el('span', { class: 'ccmy-tag' + (a.policy === 'ask' ? ' wait' : ''), text: POL[a.policy] }),
+        el('span', { text: `${a.origin.replace(/^https:\/\//, '')} · ${a.label} · ${a.user}`, 'data-tip': a.lastUsed ? `마지막 사용 ${new Date(a.lastUsed).toLocaleString()}` : '아직 쓰지 않음' }), pw,
+        el('select', { onchange: async (e) => { try { await api.vaultSave({ id: a.id, policy: e.target.value }); fill(); } catch (err) { msg.textContent = errText(err); } } },
+          ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v, selected: k === a.policy ? '' : null }))),
+        el('button', { text: '보기', onclick: async () => { try { pw.textContent = await api.vaultReveal(a.id); setTimeout(() => { pw.textContent = '••••••'; }, 10000); } catch (err) { msg.textContent = errText(err); } } }),
+        el('button', { class: 'x', text: '×', 'aria-label': '삭제', onclick: async () => { if (confirm(`${a.origin} · ${a.label} 계정을 지울까요?`)) { await api.vaultRemove(a.id); fill(); } } }));
+    }) : [el('p', { class: 'hint', text: '저장한 계정이 없습니다. 브라우저 칸에서 직접 로그인하면 저장할지 묻습니다.' })]));
+    const log = await api.vaultLog();
+    logBox.replaceChildren(...(log.length ? log.slice(0, 15).map((l) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: l.result.split(':')[0] }),
+      el('span', { text: `${new Date(l.t).toLocaleString()} · ${l.origin.replace(/^https:\/\//, '')} · ${l.label} · ${l.session === '사용자' ? '사용자' : `세션 ${String(l.session).slice(0, 8)}`}`, 'data-tip': l.result })))
+      : [el('p', { class: 'hint', text: '기록이 없습니다.' })]));
+  };
+  const f = { url: el('input', { placeholder: '주소 (https://…)', autocomplete: 'off' }), label: el('input', { placeholder: '라벨 (관리자 · 일반 …)', maxlength: '40', autocomplete: 'off' }),
+    user: el('input', { placeholder: 'ID', autocomplete: 'off', spellcheck: 'false' }), pw: el('input', { type: 'password', placeholder: '비밀번호', autocomplete: 'new-password' }),
+    policy: el('select', {}, el('option', { value: '', text: '자동 (관리자 라벨은 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
+  const add = async () => { try { await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); f.url.value = f.label.value = f.user.value = f.pw.value = ''; msg.textContent = ''; fill(); } catch (e) { msg.textContent = errText(e); } };
+  fill();
+  return el('div', {},
+    el('p', { class: 'hint', text: '세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 라벨만 보이고 ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다.' }),
+    list,
+    el('div', { class: 'look-label', text: '계정 추가' }),
+    el('div', { class: 'ccmy-note-add' }, f.url, f.label), el('div', { class: 'ccmy-note-add' }, f.user, f.pw, f.policy, el('button', { text: '추가', onclick: add })), msg,
+    el('p', { class: 'hint', text: '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.' }),
+    el('div', { class: 'look-label', text: '최근 기록 (비밀번호는 기록하지 않음)' }), logBox);
+}
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
   const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), typeof label === 'string' ? el('span', { text: label }) : label, ...rest);
@@ -312,6 +347,7 @@ function openLook(page) {
         el('p', { class: 'hint', text: '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때(이어서 진행 포함) 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 이어서 진행의 금지 항목은 풀리지 않습니다.' }),
         el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyJournal === 'off' ? null : '', onchange: (e) => { LOOK.ccmyJournal = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업 일지 쓰기'),
         el('p', { class: 'hint', text: '10초 넘게 작업한 세션이 멈출 때마다 한 일을 한 줄로 요약해 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다. 한 줄마다 haiku 를 한 번 부릅니다.' })); }],
+    ...(LAB_ON.has('browser') ? [['accounts', '브라우저 계정', accountsPage]] : []),
     ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage]] : []),
     ['lab', '실험 기능', () => { // features still being verified: off until their code is entered (src/lab.js)
       const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
@@ -338,6 +374,7 @@ function openLook(page) {
     ccmyAuto: '<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 4.500V9h-4.500M19 12a7 7 0 0 1-12 4.900L5 15M5 19.500V15h4.5"/>',
     ccmyMem: '<path d="M6 4.500h9.500L19 8v11.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3.5"/>',
     ccmy: '<rect x="5" y="8" width="14" height="11" rx="4"/><path d="M12 8V4.500M9.5 13.500h.01M14.5 13.500h.01"/>',
+    accounts: '<circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20.5M17.5 12v3M20.5 12v2.5"/>',
     machines: '<rect x="3.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M7 16h4M9 12.500V16"/><rect x="15" y="9.5" width="5.5" height="10" rx="1.5"/><path d="M17.5 17h.01"/>',
     lab: '<path d="M9.5 3.5h5M10.5 3.5v6L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L13.5 9.5v-6"/><path d="M7.5 14.5h9"/>',
     keys: '<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',

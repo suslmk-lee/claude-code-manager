@@ -1166,3 +1166,8 @@ html #br-toolbar .br-url:focus { border-color:var(--acc); } html #br-toolbar .br
 html #br-toolbar button.pick { height:30px; padding:0 10px 0 8px; gap:6px; font-size:12px; } html #br-toolbar button.pick.wait { opacity:.55; }
 html #br-toolbar button.pick.active { color:var(--acc); }
 html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; height:28px; padding:0; } html #br-tabs button.icon svg { width:15px; height:15px; }
+/* 브라우저 계정 :: 「저장할까요?」 over the page (browser.js offerSave) */
+.br-save { position:absolute; left:8px; right:8px; top:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; background:var(--raised); color:var(--fg); box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:12.5px; }
+.br-save input { width:150px; }
+.br-save .hint { flex-basis:100%; color:var(--bad); }
+.br-save .hint:empty { display:none; }

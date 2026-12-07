@@ -42,6 +42,12 @@ contextBridge.exposeInMainWorld('api', {
   setBadge: (n) => ipcRenderer.send('app:badge', n),
   focusWindow: () => ipcRenderer.send('win:focus'),
   zoomApp: (d) => ipcRenderer.send('win:zoom', d), // 1 · -1 · 0 (실제 크기)
+  vaultList: () => ipcRenderer.invoke('vault:list'), // 브라우저 계정 (src/vault.js)
+  vaultLog: () => ipcRenderer.invoke('vault:log'),
+  vaultCheck: (c) => ipcRenderer.invoke('vault:check', c),
+  vaultSave: (a) => ipcRenderer.invoke('vault:save', a),
+  vaultRemove: (id) => ipcRenderer.invoke('vault:remove', id),
+  vaultReveal: (id) => ipcRenderer.invoke('vault:reveal', id),
   ptyOpen: (req) => ipcRenderer.invoke('pty:open', req),
   ptyWrite: (id, data) => ipcRenderer.send('pty:write', { id, data }),
   ptyResize: (id, cols, rows) => ipcRenderer.send('pty:resize', { id, cols, rows }),

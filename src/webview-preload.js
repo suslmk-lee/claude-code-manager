@@ -80,6 +80,21 @@ function setPicking(on) {
   else { document.removeEventListener('mousemove', onMove, true); document.removeEventListener('click', onClick, true); document.removeEventListener('keydown', onKey, true); document.documentElement.style.cursor = ''; box.style.display = 'none'; label.style.display = 'none'; lastEl = null; }
   ipcRenderer.sendToHost('picking', on);
 }
+// 브라우저 계정 :: a login submitted here (a filled password field) is offered to the window, which asks whether to save it
+// (src/vault.js). Logins CCM typed itself are already saved: the window drops them. Top frame only (preloads do not run in iframes)
+let lastCred = '';
+function grab() {
+  const pw = [...document.querySelectorAll('input[type=password]')].find((e) => e.value);
+  if (!pw) return;
+  const user = [...(pw.form || document).querySelectorAll('input')].filter((e) => /^(text|email|tel|)$/.test(e.getAttribute('type') || '') && e.value && (e.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+  const c = { url: location.href, user: user ? user.value : '', pw: pw.value }, key = c.user + '\n' + c.pw;
+  if (key === lastCred) return;
+  lastCred = key;
+  ipcRenderer.sendToHost('cred', c);
+}
+document.addEventListener('submit', grab, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target && e.target.type === 'password') grab(); }, true);
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button,input[type=submit],[role=button]')) grab(); }, true);
 ipcRenderer.on('pick', (_e, on) => setPicking(!!on));
 ipcRenderer.on('ping', () => ipcRenderer.sendToHost('ready'));
 ipcRenderer.sendToHost('ready');

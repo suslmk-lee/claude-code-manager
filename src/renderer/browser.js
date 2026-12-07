@@ -35,6 +35,28 @@ const ready = (t) => (t.domReady ? null : new Promise((r) => { t.view.addEventLi
 // redraw the pane if this session's is the one on screen
 function refresh(b) { if (cur()?.sessionId === b.s.sessionId && S.view === 'sessions') syncBrowserPane(b.s); }
 
+// 브라우저 계정 (src/vault.js) :: 「저장할까요?」 over the page after the user logged in by hand (webview-preload.js grab).
+// The password stays in this closure until 저장 · 안 함; logins CCM typed are already saved and never ask
+async function offerSave(t, c) {
+  if (!LAB_ON.has('browser') || !c?.pw) return;
+  const r = await api.vaultCheck(c).catch(() => null);
+  if (!r || r.state === 'same' || r.state === 'skip') return;
+  t.w.querySelector('.br-save')?.remove();
+  const msg = el('span', { class: 'hint' }), close = () => bar.remove();
+  const user = el('input', { value: c.user, placeholder: 'ID', autocomplete: 'off', spellcheck: 'false' });
+  const label = el('input', { placeholder: '라벨 (예: 관리자 · 일반)', maxlength: '40', autocomplete: 'off' });
+  const save = async () => {
+    try { await api.vaultSave(r.state === 'update' ? { id: r.id, pw: c.pw } : { url: c.url, user: user.value, label: label.value, pw: c.pw }); close(); }
+    catch (e) { msg.textContent = String(e.message).replace(/^.*?Error: /, ''); }
+  };
+  const bar = el('div', { class: 'br-save' },
+    ...(r.state === 'update' ? [el('span', { text: `${r.origin} · "${r.label}" 의 비밀번호가 바뀌었습니다. 저장한 값을 바꿀까요?` })]
+      : [el('span', { text: `${r.origin} 계정을 저장할까요?` }), user, label]),
+    el('button', { class: 'primary', text: r.state === 'update' ? '바꾸기' : '저장', onclick: save }), el('button', { text: '안 함', onclick: close }), msg);
+  t.w.append(bar);
+  (r.state === 'update' ? bar.querySelector('button') : c.user ? label : user).focus();
+}
+
 function brNewTab(b, url, bg) {
   const t = { b, url, title: '', console: [] };
   const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
@@ -49,6 +71,7 @@ function brNewTab(b, url, bg) {
     else if (e.channel === 'picking') { t.picking = !!e.args[0]; bar(); }
     else if (e.channel === 'ready') { t.ready = true; bar(); }
     else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
+    else if (e.channel === 'cred') offerSave(t, e.args[0]);
   });
   v.addEventListener('focus', () => { if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
   v.addEventListener('did-navigate', (e) => {
@@ -286,6 +309,16 @@ async function ccmBrowserCursor(sid, x, y, label) {
   renderAgent(b);
   await new Promise((r) => setTimeout(r, 480));
   const c = $('#br-cursor'); c.classList.remove('click'); void c.offsetWidth; c.classList.add('click'); // the ripple, as the press lands
+}
+// ccm-browser key · type (browserctl keysTo): keys sent to a page land wherever this window's keyboard focus is (once a session's
+// terminal: the text went into that conversation). So that page's webview takes the focus first, or nothing is sent; then it goes back
+let keysPrev = null;
+function ccmBrowserKeys(sid, wcId, on) {
+  const t = BR.get(sid)?.tabs.find((x) => { try { return x.view.getWebContentsId() === wcId; } catch { return false; } });
+  if (!on) { if (t && document.activeElement === t.view && keysPrev?.isConnected) keysPrev.focus(); keysPrev = null; return { ok: true }; }
+  if (!t) return { ok: false };
+  if (document.activeElement !== t.view) { keysPrev = document.activeElement; t.view.focus(); }
+  return { ok: document.activeElement === t.view };
 }
 // a command ends: the pane stays in Claude's hands (glow, bar) until AGENT_IDLE passes with no new one
 function ccmBrowserDone(sid) {
