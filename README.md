@@ -233,7 +233,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
   then that PC's own CCM) one at a time; the host passes it up as `{ev:'msg', id}` and the CCM answers with `msgDone(id, …)`.
   That PC's own CCM, starting with both features off, leaves a `ccm-send` / `ccm-show` the host wrote (`ccmsend.hostOwned`: the
-  wrapper runs a file in `~/.ccm-host`) — the host writes them only when it starts, so removing them cut the connected PC off.
+  wrapper runs a file in `~/.ccm-host`); and while connected the host watches each profile's `skills` folder (`fs.watch`, no
+  polling) and writes back whichever of the two goes missing (e.g. that CCM's own copy, removed when its features go off).
 - **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/ccmshow.js` + `src/host.js` to

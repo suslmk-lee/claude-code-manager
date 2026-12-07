@@ -65,6 +65,11 @@ test('원격 PC host: ccm-show sends the files up as an event', { skip: process.
     assert.deepEqual([msg.me, msg.args], ['sess-9', { to: '@ mate', text: '알림 고쳐' }]);
     p.stdin.write(JSON.stringify({ id: 7, fn: 'msgDone', args: [msg.id, { text: '보냄: mate (aaaa1111)' }] }) + '\n');
     assert.deepEqual(await sent, { code: 0, out: '보냄: mate (aaaa1111)\n' });
+    // this PC's own CCM takes them away (its own copy over ours, removed with its hook when its features go off): the host puts them back
+    const settings = path.join(dir, '.claude', 'settings.json'), hooked = () => fs.existsSync(settings) && fs.readFileSync(settings, 'utf8').includes('ccm-inbox');
+    fs.writeFileSync(settings, '{}'); fs.rmSync(path.dirname(send), { recursive: true }); fs.rmSync(path.dirname(bin), { recursive: true });
+    for (const t0 = Date.now(); !(fs.existsSync(send) && fs.existsSync(bin) && hooked()) && Date.now() - t0 < 5000;) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(fs.readFileSync(send, 'utf8').includes(path.join(__dirname, '..', 'src', 'ccmsend.js')) && fs.existsSync(bin) && hooked());
     await new Promise((r) => { p.on('exit', r); p.stdin.end(); });
     assert.ok(!fs.existsSync(sock)); // gone with the connection
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
