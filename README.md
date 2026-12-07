@@ -290,6 +290,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **Needs-input alerts** — when a background session flips to blocked/`needs`, a macOS notification fires
   (click → that tab), the tab gets an 입력 badge until opened, and the Dock icon plus the 세션 ▾ button show
   how many sessions are waiting. Sessions already waiting at launch are counted but not re-notified.
+  A 원격 PC's session that starts waiting gets no tab here (count and notification only): that PC's own CCM opens it there,
+  and a remote tab here would come back at every reconnect.
 - **Tabs** — running sessions open as tabs at start; picking a session in the flyout adds a tab.
   Closing a tab only detaches. The tab body shows live status from `~/.claude/sessions` and
   `~/.claude/jobs`, token/tool/model stats scanned

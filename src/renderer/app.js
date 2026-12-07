@@ -222,7 +222,8 @@ function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
 }
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);
-  if (!S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId);
+  // a 원격 PC's session gets no tab here: that PC's own CCM opens it there, and a tab here comes back at every reconnect (S.held)
+  if (!s.machine && !S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId);
   if (typeof ccmyAlert === 'function') ccmyAlert(s, '입력 대기');
   try {
     const n = new Notification(`입력 대기: ${s.name}`, { body: noteBody(s, workStart.get(s.sessionId), '세션이 입력을 기다립니다'), silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
