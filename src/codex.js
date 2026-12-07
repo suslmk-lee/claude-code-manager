@@ -1,7 +1,8 @@
 'use strict';
-// Codex CLI 세션 (보기 전용, 1단계) :: ~/.codex/sessions/YYYY/MM/DD/rollout-<시각>-<id>.jsonl[.zst] 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다.
-// 실행 · 이어 하기 · 실시간 상태는 2단계
+// Codex CLI 세션 :: ~/.codex/sessions/YYYY/MM/DD/rollout-<시각>-<id>.jsonl[.zst] 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다.
+// 2단계 :: 터미널 탭에서 codex · codex resume 실행 (main.js openPty), 실행 중 표시 (liveIds)
 const fs = require('fs'), fsp = require('fs/promises'), path = require('path'), os = require('os'), zlib = require('zlib');
+const { execFile } = require('child_process');
 
 const HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const SESSIONS = path.join(HOME, 'sessions');
@@ -26,6 +27,21 @@ function userText(content = []) {
   return { text, images: content.filter((c) => c.type === 'input_image').length };
 }
 const outText = (o) => typeof o === 'string' ? o : Array.isArray(o) ? o.map((c) => c.text || '').join('\n') : JSON.stringify(o ?? '');
+
+// codex 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 흔한 설치 자리를 직접 본다
+const bin = () => [process.env.CCM_CODEX_BIN, path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')].find((f) => f && fs.existsSync(f)) || null;
+
+// 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다. 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시)
+const LOCKS = path.join(HOME, 'thread-writer-locks');
+let liveAt = 0, liveSet = new Set();
+async function liveIds() {
+  if (Date.now() - liveAt < 2000) return liveSet;
+  const locks = (await fsp.readdir(LOCKS).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f));
+  liveSet = !locks.length || process.platform === 'win32' ? new Set() : await new Promise((res) => execFile('lsof', ['-w', '-Fn', '+d', LOCKS], (_e, out) => // exit 1 = 열린 것 일부만: 결과는 그대로
+    res(new Set(String(out || '').split('\n').map((l) => l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]).filter(Boolean)))));
+  liveAt = Date.now();
+  return liveSet;
+}
 
 // ---------- 목록 ----------
 async function threadNames() {
@@ -55,14 +71,14 @@ async function fileInfo(file, st) {
   return info;
 }
 async function listSessions() {
-  const [files, names] = await Promise.all([walk(SESSIONS), threadNames()]);
+  const [files, names, live] = await Promise.all([walk(SESSIONS), threadNames(), liveIds()]);
   const out = await Promise.all(files.map(async (file) => {
     try {
       const st = await fsp.stat(file), i = await fileInfo(file, st);
       const sessionId = i.id || path.basename(file).match(/([0-9a-f-]{36})\.jsonl/)?.[1];
       if (!sessionId || i.sub) return null; // Codex 가 띄운 하위 에이전트 (검토 guardian 등) :: 사용자 세션이 아니다
       return {
-        sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: false,
+        sessionId, short: sessionId.slice(0, 8), provider: 'codex', profile: 'codex', kind: 'codex', live: live.has(sessionId),
         file, size: st.size, mtime: st.mtimeMs, cwd: i.cwd, launchDir: i.cwd, projectDir: i.cwd ? i.cwd.replace(/[^A-Za-z0-9]/g, '-') : null,
         gitBranch: i.branch, lastModel: i.model, lastTs: i.lastTs, version: i.version,
         prompts: i.prompts, firstPrompt: i.firstPrompt, lastPrompt: i.lastPrompt,
@@ -140,4 +156,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
   if (day) addUsage(s.days[day] ||= bucket(), u, 0);
 }
 
-module.exports = { HOME, SESSIONS, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };
+module.exports = { HOME, SESSIONS, LOCKS, bin, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };

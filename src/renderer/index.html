@@ -70,7 +70,7 @@
     <form method="dialog">
       <button value="ok" style="display:none" aria-hidden="true" tabindex="-1"></button> <!-- default submit: Enter confirms -->
       <h3>새 세션 <input type="hidden" id="new-mode" value="bg">
-        <span class="seg modes" id="new-modes"><button type="button" data-m="bg" data-tip="백그라운드 세션 · 터미널 탭에서 진행 (claude --bg)">백그라운드</button><button type="button" data-m="chat" data-tip="챗 · 앱 안에서 대화 (SDK)">챗</button><button type="button" data-m="team" data-tip="협업 모드 (실험) · 팀장 세션이 팀원을 옆 창에 만들고 지시" hidden>협업</button></span></h3>
+        <span class="seg modes" id="new-modes"><button type="button" data-m="bg" data-tip="백그라운드 세션 · 터미널 탭에서 진행 (claude --bg)">백그라운드</button><button type="button" data-m="chat" data-tip="챗 · 앱 안에서 대화 (SDK)">챗</button><button type="button" data-m="team" data-tip="협업 모드 (실험) · 팀장 세션이 팀원을 옆 창에 만들고 지시" hidden>협업</button><button type="button" data-m="codex" data-tip="Codex CLI · 터미널 탭에서 codex 실행" hidden>Codex</button></span></h3>
       <label>작업 폴더 <div class="row"><input id="new-cwd" readonly autofocus placeholder="폴더를 선택하세요"><button type="button" id="new-pick">선택…</button></div></label>
       <label hidden>프로파일 <select id="new-profile"></select></label>
       <div id="new-team" hidden> <!-- 협업 모드: the team as its four panes; only the lead is set here -->
@@ -88,20 +88,20 @@
             <option value="sonnet"></option><option value="haiku"></option>
             <option value="claude-fable-5-1[1m]"></option><option value="claude-opus-5-5"></option>
           </datalist></label>
-        <label>Effort <select id="new-effort">
+        <label class="no-codex">Effort <select id="new-effort">
           <option value="">기본값</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option>
         </select></label>
       </div>
       <div class="team-cap team-only" hidden><span class="ic-team"></span>②–④ 팀원 · 이름 · 역할 · 페르소나는 팀장이 정함</div>
       <div class="grid2">
         <label class="team-only" hidden>팀원 기본 모델 <input id="new-member-model" list="model-list" placeholder="비우면 기본값" autocomplete="off"></label>
-        <label><span id="new-permission-cap">권한 모드</span> <select id="new-permission">
+        <label class="no-codex"><span id="new-permission-cap">권한 모드</span> <select id="new-permission">
           <option value="">기본값</option><option>auto</option><option>acceptEdits</option><option>plan</option><option>manual</option><option>dontAsk</option><option>bypassPermissions</option>
         </select></label>
-        <label class="no-team">Agent <input id="new-agent" placeholder="claude (기본)" autocomplete="off"></label>
+        <label class="no-team no-codex">Agent <input id="new-agent" placeholder="claude (기본)" autocomplete="off"></label>
       </div>
       <label id="new-prompt-label"><span id="new-prompt-cap">첫 프롬프트</span> <textarea id="new-prompt" rows="3" placeholder="비워두면 터미널에서 직접 입력"></textarea></label>
-      <p class="hint no-team">백그라운드 세션(<code>claude --bg</code>)으로 띄운 뒤 바로 붙습니다. 폴더가 아직 신뢰되지 않았으면 터미널에서 바로 열어 신뢰 프롬프트를 받습니다.</p>
+      <p class="hint no-team no-codex">백그라운드 세션(<code>claude --bg</code>)으로 띄운 뒤 바로 붙습니다. 폴더가 아직 신뢰되지 않았으면 터미널에서 바로 열어 신뢰 프롬프트를 받습니다.</p>
       <div class="row right"><span class="note team-only" hidden>확인 없이 진행 · 끝내기: 보라색 「협업」 묶음의 ×</span><button value="cancel">취소</button><button value="ok" id="new-ok">시작</button></div>
     </form>
   </dialog>

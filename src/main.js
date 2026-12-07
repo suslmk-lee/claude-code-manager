@@ -5,6 +5,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const pty = require('node-pty');
 const data = require('./data');
+const codex = require('./codex');
 const chat = require('./chat');
 const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
@@ -72,6 +73,7 @@ ipcMain.handle('sessions:list', async () => { // 원격 PC 의 세션도 한 목
 });
 ipcMain.handle('session:stats', (_e, id) => data.sessionStats(id));
 ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
+ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('folder:plan', (_e, req) => require('./move').planMove(req));
@@ -215,7 +217,8 @@ const ptyLast = new Map();    // ptyId → { at, sawPrompt }
 function openPty(args, cwd, cols, rows, shell = false, profile) {
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
-  let exe = L.bin, spawnArgs;
+  let exe = profile === 'codex' ? codex.bin() : L.bin, spawnArgs; // Codex CLI 세션 (src/codex.js)
+  if (!exe) throw new Error('codex 실행 파일을 찾지 못했습니다 (~/.local/bin · /opt/homebrew/bin · /usr/local/bin)');
   const away = machines.ptySpec(profile, args, cwd, shell); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
   if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
   else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load
@@ -447,7 +450,7 @@ ipcMain.handle('transcript:watch', async (_e, sessionId) => {
       if (size < t.offset) t.offset = 0;
       if (size > t.offset) {
         const turns = [];
-        t.offset = await data.streamLines(t.file, t.offset, (line) => data.ingestTurn(line, turns));
+        t.offset = await data.streamLines(t.file, t.offset, codex.isCodex(t.file) ? (line) => codex.ingestTurn(line, turns, t.ctx ||= {}) : (line) => data.ingestTurn(line, turns));
         if (turns.length && tail === t) send('transcript:append', { sessionId, turns });
       }
     } catch { /* file rotated */ } finally { t.busy = false; }
@@ -609,6 +612,7 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   watch(path.join(data.HOME, 'sessions'), {}, 'sessions:changed');
+  watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
   watch(path.join(data.HOME, 'jobs'), { recursive: true }, 'sessions:changed', (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
   watch(data.PROJECTS, { recursive: true }, 'memory:changed', (n) => n.includes('/memory/'));
   watch(data.PROJECTS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('custom-title.json'));

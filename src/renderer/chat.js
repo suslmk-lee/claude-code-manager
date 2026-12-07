@@ -46,6 +46,7 @@ function attachImages(ta, box) {
 
 // ---- composer + live extras, appended by showTranscript ----
 function renderChatUI(s, pane, list) {
+  if (isCodex(s)) return; // Codex :: 입력은 터미널 탭에서
   if (!chatCapable(s)) {
     if (s.live && s.kind === 'background') renderTerminalComposer(s, pane);
     else if (s.live) pane.append(el('div', { class: 'composer hint-bar' }, '다른 터미널에서 열린 세션이라 여기서는 읽기만 됩니다. 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기서 입력할 수 있습니다. ',

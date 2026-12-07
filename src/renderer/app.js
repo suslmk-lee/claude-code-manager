@@ -259,7 +259,7 @@ function renderTabs() {
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
-      isAway(s) ? null : profileBadge(s), // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
+      isAway(s) ? null : isCodex(s) ? el('span', { class: 'pbadge codex', text: 'C', 'data-tip': 'Codex CLI 세션' }) : profileBadge(s), // 탭은 좁아 Codex 는 한 글자 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
@@ -651,8 +651,8 @@ function renderDetail() {
   const sec = $('#session-detail');
   if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
-  if (isCodex(s) && !['transcript', 'stats'].includes(S.tab)) S.tab = 'transcript';
-  const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(isCodex(s) ? [['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>
+  if (isCodex(s) && S.tab === 'memory') S.tab = 'transcript'; // 메모리는 Claude 것
+  const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(isCodex(s) ? [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
@@ -705,7 +705,7 @@ async function act(action, s) {
 }
 // a session running in some terminal (this PC's or a 원격 PC's): CCM can only watch it. 「여기서 이어서」 ends that Claude and opens the
 // same conversation again as a background session attached here (it then also reads hooks added since, like ccm-send's inbox) (12/5)
-const termRun = (s) => s.live && s.kind !== 'background' && !s.local && !(typeof CH !== 'undefined' && CH.has(s.sessionId));
+const termRun = (s) => !isCodex(s) && s.live && s.kind !== 'background' && !s.local && !(typeof CH !== 'undefined' && CH.has(s.sessionId));
 async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's own terminal tab (백그라운드로 옮기기)
   const busy = activity(s) === 'working';
   const what = tab ? `"${s.name}" — 이 탭에서 띄운 Claude 를 끝내고, 같은 대화를 백그라운드 세션으로 다시 띄워 여기서 이어 갑니다.\nCCM 을 닫아도 계속 돌고, 다른 세션이 ccm-send 로 보낸 메시지도 입력 칸으로 바로 들어갑니다.`
@@ -719,7 +719,7 @@ async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's
 
 // ---------- embedded terminal ----------
 function attachArgs(s) {
-  if (isCodex(s)) return null;
+  if (isCodex(s)) return s.local ? s.args : s.live ? null : ['resume', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (Codex 는 붙기가 없음)
   if (s.local) return s.args;
   if (typeof CH !== 'undefined' && CH.has(s.sessionId)) return null; // an SDK chat owns this session; no TUI exists
   if (s.live && s.kind === 'background') return ['attach', s.short];
@@ -797,9 +797,9 @@ function createTerm(s) {
   // runs Claude itself (t.direct: a local --resume or a new session) ends Claude with it
   t.setLabel = () => {
     const x = fresh();
-    const [icon, tip] = t.ptyId ? (t.direct ? [ICON.stop, '끝내기 · 이 탭에서 띄운 Claude 를 끝냄 (대화 기록은 그대로)'] : x.live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (x.live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']);
+    const [icon, tip] = t.ptyId ? (t.direct ? [ICON.stop, `끝내기 · 이 탭에서 띄운 ${isCodex(x) ? 'Codex' : 'Claude'} 를 끝냄 (대화 기록은 그대로)`] : x.live ? [ICON.detach, '떼기 (detach) · 세션은 계속 실행'] : [ICON.stop, '터미널 닫기']) : (x.live ? [ICON.attach, '붙기 (attach)'] : [ICON.play, '이어가기 (resume)']);
     btn.replaceChildren(svgIcon(icon)); btn.dataset.tip = tip;
-    move.hidden = !(t.ptyId && t.direct && termRun(x));
+    move.hidden = !(t.ptyId && t.direct && termRun(x)) || isCodex(x); // 백그라운드 세션은 Claude 만
   };
   t.setLabel();
   // Claude Code draws attached background sessions with its fullscreen renderer (alt screen, own scrolling; not switchable):
@@ -843,7 +843,7 @@ function turnToAnsi(t, cols = 80) {
 }
 async function startLogMode(s, t) {
   t.logMode = true; t.btn.style.display = 'none';
-  t.status.textContent = (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? '실시간 로그 · 이 앱의 챗 세션입니다 (입력은 대화 탭에서, 터미널이 필요하면 "터미널로 넘기기")' : '실시간 로그 · 다른 터미널에서 열린 세션 — 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기로 넘어와 TUI로 이어집니다';
+  t.status.textContent = isCodex(s) ? '실시간 로그 · 다른 터미널에서 실행 중인 Codex 세션 (그 터미널을 끝내면 여기서 이어가기)' : (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? '실시간 로그 · 이 앱의 챗 세션입니다 (입력은 대화 탭에서, 터미널이 필요하면 "터미널로 넘기기")' : '실시간 로그 · 다른 터미널에서 열린 세션 — 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기로 넘어와 TUI로 이어집니다';
   if (termRun(s)) { t.take ||= el('button', { text: '여기서 이어서', 'data-tip': '그 터미널의 Claude 를 끝내고 같은 대화를 백그라운드로 다시 띄워 여기서 이어 갑니다', onclick: () => endTerminal(S.sessions.find((x) => x.sessionId === s.sessionId) || s, true) }); t.bar.insertBefore(t.take, t.status); t.take.hidden = false; }
   t.term.reset();
   const r = await api.transcript(s.sessionId, { limit: 40 }).catch(() => null);
@@ -861,7 +861,6 @@ function resyncViewport(term) {
   term.scrollToLine(y);
 }
 function showTerminal(s, pane, focus = true) {
-  if (isCodex(s)) { pane.append(el('div', { class: 'empty', text: `"${s.name}" :: Codex 세션은 대화 · 통계 보기만 됩니다` })); return; }
   if (s.starting) { pane.append(el('div', { class: 'starting' }, el('span', { class: 'spin' }), el('span', { text: `"${s.name}" 세션을 시작하는 중… (claude --bg${s.profile !== 'default' ? ` · ${s.profile}` : ''})` }))); return; }
   let t = S.terms.get(s.sessionId);
   if (!t) { t = createTerm(s); S.terms.set(s.sessionId, t); }
@@ -882,7 +881,7 @@ async function attach(s) {
   t.fit.fit();
   t.btn.disabled = true; // until the pty is up, so a double click cannot spawn two clients
   t.ptyId = await api.ptyOpen({ args, cwd: s.cwd, cols: t.term.cols, rows: t.term.rows, profile: s.profile, name: s.name }); // name: a remote session turned on with --bg --resume keeps it
-  t.direct = args[0] !== 'attach' && !String(s.profile || '').startsWith('@'); // a 원격 PC's --resume is turned into an attach by main
+  t.direct = args[0] !== 'attach' && !String(s.profile || '').startsWith('@'); t.codex = isCodex(s); // a 원격 PC's --resume is turned into an attach by main
   t.btn.disabled = false;
   t.setLabel();
   t.status.textContent = '';
@@ -993,7 +992,7 @@ api.onPtyData(({ id, data }) => { for (const t of [...S.terms.values(), ...S.she
 api.onPtyExit(({ id, code }) => {
   for (const t of S.terms.values()) if (t.ptyId === id) {
     t.ptyId = null; t.btn.disabled = false; t.setLabel(); t.status.textContent = `${t.direct ? '끝남' : '떼어냄'} (code ${code})`;
-    t.term.write(`\r\n\x1b[90m[${t.direct ? 'Claude 끝남 · 대화 기록은 그대로 · 이어가려면 위 버튼' : '떼어냄 · 세션은 계속 실행 중 · 다시 붙으려면 위 버튼'}]\x1b[0m\r\n`);
+    t.term.write(`\r\n\x1b[90m[${t.direct ? `${t.codex ? 'Codex' : 'Claude'} 끝남 · 대화 기록은 그대로 · 이어가려면 위 버튼` : '떼어냄 · 세션은 계속 실행 중 · 다시 붙으려면 위 버튼'}]\x1b[0m\r\n`);
   }
   for (const h of S.shells.values()) if (h.ptyId === id) {
     h.ptyId = null; h.exited = true; h.btn.disabled = false; h.setLabel(); h.status.textContent = `셸 종료 (code ${code})`;
@@ -1164,6 +1163,8 @@ function teamFields() {
   $('#new-team').hidden = !on;
   for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
+  for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만
+  $('#new-model').placeholder = m === 'codex' ? 'Codex 기본값 (~/.codex/config.toml)' : '기본값 (settings.json)';
   if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-team').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
@@ -1201,6 +1202,7 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
+  api.codexBin().then((b) => { $('#new-modes [data-m="codex"]').hidden = !b; if (!b && $('#new-mode').value === 'codex') { $('#new-mode').value = 'bg'; teamFields(); } });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-modes [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
   dlg.showModal();
@@ -1242,6 +1244,10 @@ dlg.onclose = async () => {
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
+  if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
+    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: [...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] };
+    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
+  }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session
   const ph = { sessionId: 'starting-' + Date.now(), local: true, starting: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default' };
   S.local.push(ph); S.tab = 'terminal'; openSession(ph.sessionId);
@@ -1274,10 +1280,12 @@ function showCtx(e, s) {
   const t = S.terms.get(s.sessionId);
   const bg = s.kind === 'background';
   const item = (text, fn, cls = '') => el('div', { class: 'item ' + cls, text, onclick: () => { hideCtx(); fn(); } });
-  const items = isCodex(s) ? [ // Codex 세션 :: 이어가기 · 이름 변경 · 삭제는 Claude 경로라 막는다
+  const items = isCodex(s) ? [ // Codex 세션 :: 이어가기는 codex resume, 이름 변경 · 삭제 · 백그라운드는 Claude 경로라 뺀다
     el('div', { class: 'head', text: s.name }),
     S.tabs.includes(s.sessionId) && s.sessionId === S.sel ? null : item('열기 (탭)', () => openSession(s.sessionId)),
     s.sessionId === S.sel ? null : item('엿보기 (⌥클릭)', () => peekSession(s.sessionId)),
+    t?.ptyId ? item('끝내기 (이 탭의 Codex · 대화 기록은 그대로)', () => api.ptyKill(t.ptyId))
+      : !s.live && !s.local ? item('이어가기 (codex resume)', () => { openSession(s.sessionId); S.tab = 'terminal'; renderDetail(); attach(s); }) : null,
     S.tabs.includes(s.sessionId) ? item('탭 닫기', () => closeTab(s.sessionId)) : null,
   ] : [
     el('div', { class: 'head', text: s.name }),
