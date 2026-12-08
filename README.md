@@ -124,7 +124,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   that one; its × ends the group and leaves the tabs). The group on screen (else the last one seen) is unfolded; the others fold to
   one chip (name · 창 수 · 「입력」 if one waits) — click it to see that group. With several groups each shows its name
   (묶음 N until renamed). Right-click a group's icon: 이 묶음 보기 · 이름 바꾸기 · 색 (the block, its panes' bands and border) ·
-  묶음 풀기 (tabs stay) · 묶음 닫기 (closes its tabs). Layout and sizes are shared by all groups.
+  묶음 풀기 (tabs stay) · 묶음 닫기 (closes its tabs). Each group remembers its own layout and sizes.
   A 원격 PC's pane keeps its place while that PC reconnects after a restart.
   Selecting a grouped tab (or clicking into a terminal) only moves the active pane — header, shell and browser follow it.
   Any other tab shows alone and the group returns when one of its tabs is selected. Layouts: 2 = side by side; 3 and 4 = 타일

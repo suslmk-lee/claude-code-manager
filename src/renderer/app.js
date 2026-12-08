@@ -102,12 +102,9 @@ async function loadSessions() {
     if (Array.isArray(saved?.held)) S.held = saved.held.filter((h) => typeof h?.id === 'string' && h.machine);
     { const ok = (ids) => Array.isArray(ids) && ids.length >= 1 && ids.length <= SPLIT_MAX && ids.every((id) => typeof id === 'string'), old = saved?.group || saved?.pair; // one: a team with only its lead (pruned below otherwise)
       S.groups = (Array.isArray(saved?.groups) ? saved.groups : ok(old) ? [{ ids: old }] : []).filter((g) => ok(g?.ids)) // group · pair: one group, before 묶음 여러 개
-        .map((g) => ({ ids: [...g.ids], name: typeof g.name === 'string' && g.name ? g.name : undefined, color: GCOL.includes(g.color) ? g.color : null })); }
-    if (saved?.layout === 'cols') S.layout = 'cols';
+        .map((g) => ({ ids: [...g.ids], name: typeof g.name === 'string' && g.name ? g.name : undefined, color: GCOL.includes(g.color) ? g.color : null,
+          layout: (g.layout || saved.layout) === 'cols' ? 'cols' : 'tile', sizes: sizesOf(g.sizes || saved.sizes) })); } // before: one layout and sizes for all
     if (Array.isArray(saved?.paneShells)) S.paneShells = new Set(saved.paneShells);
-    { const z = saved?.sizes, ok = (v) => v > 0.1 && v < 0.9, cols = (c, k) => Array.isArray(c) && c.length === k && [...c, 1 - sum(c)].every(ok);
-      if (z && ok(z.x) && ok(z.y) && cols(z.c, 2)) Object.assign(S.sizes, { x: z.x, y: z.y, c: [...z.c] });
-      if (cols(z?.d, 3)) S.sizes.d = [...z.d]; }
   }
   trackNeedsInput();
   const selBefore = S.sel;
@@ -251,7 +248,7 @@ function renderVersionBar() {
 
 // open tabs, their order and the selected one persist across restarts
 const loadTabs = () => { try { return JSON.parse(localStorage.getItem('openTabs')); } catch { return null; } };
-const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, groups: S.groups, layout: S.layout, sizes: S.sizes, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
+const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, groups: S.groups, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
 function renderTabs() {
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   for (const g of S.groups) { // each group's tabs sit together, in pane order, where its first tab was
@@ -376,14 +373,22 @@ function closeTab(id) {
 // ---------- 나란히 보기: 2 ~ 4 sessions as a fixed group, in order (terminal sub-tab only) ----------
 // The group shows whenever one of its tabs is selected, always in the same order; the selected one is the active pane
 // (header, sub-tabs, shell and browser follow it). Any other tab shows alone; coming back to a grouped tab brings the group back.
-// Layouts: 2 → side by side; 3 and 4 → S.layout 'tile' (3: one tall pane + two stacked, 4: 2×2) or 'cols' (all in columns, for wide screens).
-// Borders drag (S.sizes: x / y = the column / row split, c / d = the first two of three / three of four columns); a double click evens them out.
+// Layouts: 2 → side by side; 3 and 4 → layout 'tile' (3: one tall pane + two stacked, 4: 2×2) or 'cols' (all in columns, for wide screens).
+// Borders drag (sizes: x / y = the column / row split, c / d = the first two of three / three of four columns); a double click evens them out.
+// Each group keeps its own layout and sizes (zOf); the empty pane picked from a lone tab uses S's.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-const inCols = (n) => n > 2 && S.layout === 'cols';
-const colsOf = (n) => (n === 3 ? S.sizes.c : S.sizes.d); // the last column takes the rest
+function sizesOf(z) { // saved sizes, checked: anything off is even
+  const ok = (v) => v > 0.1 && v < 0.9, cols = (c, k) => Array.isArray(c) && c.length === k && [...c, 1 - sum(c)].every(ok), s = { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] };
+  if (z && ok(z.x) && ok(z.y) && cols(z.c, 2)) Object.assign(s, { x: z.x, y: z.y, c: [...z.c] });
+  if (cols(z?.d, 3)) s.d = [...z.d];
+  return s;
+}
+const zOf = () => { const g = curG(); if (g && !g.sizes) Object.assign(g, { layout: 'tile', sizes: sizesOf() }); return g || S; }; // a new group starts even, in tiles
+const inCols = (n) => n > 2 && zOf().layout === 'cols';
+const colsOf = (n) => (n === 3 ? zOf().sizes.c : zOf().sizes.d); // the last column takes the rest
 function applySplitSizes(pane, n) {
-  const z = S.sizes, fr = (...f) => f.map((v) => `minmax(0, ${v}fr)`).join(' ');
+  const z = zOf().sizes, fr = (...f) => f.map((v) => `minmax(0, ${v}fr)`).join(' ');
   pane.style.gridTemplateColumns = inCols(n) ? fr(...colsOf(n), 1 - sum(colsOf(n))) : fr(z.x, 1 - z.x);
   pane.style.gridTemplateRows = n > 2 && !inCols(n) ? fr(z.y, 1 - z.y) : '';
 }
@@ -398,7 +403,7 @@ function placeGrips(pane) { // each grip sits on the gap between the two panes i
 function splitGrip(pane, key, n) {
   const g = el('div', { class: 'split-grip ' + (key === 'y' ? 'h' : 'v'), 'data-k': key, 'data-tip': '끌어서 크기 조절 · 두 번 눌러 균등하게' });
   const set = (fx, fy) => {
-    const z = S.sizes;
+    const z = zOf().sizes;
     if (key === 'x') z.x = clamp(fx, 0.2, 0.8); else if (key === 'y') z.y = clamp(fy, 0.2, 0.8);
     else { // grip ci sits between columns i and i+1: only those two trade width
       const c = colsOf(n), i = +key[1], pair = c[i] + (c[i + 1] ?? 1 - sum(c));
@@ -495,7 +500,7 @@ function swapSplit(id = S.sel) {
   g.ids = g.ids[0] === id ? [rest[0], id, ...rest.slice(1)] : [id, ...rest];
   renderTabs(); renderDetail();
 }
-function toggleLayout() { S.layout = S.layout === 'cols' ? 'tile' : 'cols'; saveTabs(); renderDetail(); }
+function toggleLayout() { const z = zOf(); z.layout = z.layout === 'cols' ? 'tile' : 'cols'; saveTabs(); renderDetail(); }
 // the active side follows focus (a click into the other terminal, or ⌘⌥←/→) without rebuilding the pane
 function activatePane(id, refocus = true) { // refocus false: the click already put focus where the user wants it (terminal or its shell)
   const t = S.terms.get(id);
