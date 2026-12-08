@@ -331,7 +331,10 @@ tab instead (`main.js` turns the popup into `ccmBrowserPopup`). 「⬓ 나란히
 a grip between them, e.g. a sheet above and the page it should match below; the toolbar works the outlined half (click a
 half to pick it), a tab from outside the pair takes that half, and the lit button again goes back to one. Each tab is a box
 in `#br-views` holding its own webview, never moved; hidden ones keep 1100×800 like another session's. Only the toolbar's
-tab's URL is remembered. Google's sign-in refuses embedded browsers ("브라우저 또는 앱이 안전하지 않을 수 있습니다"), so
+tab's URL is remembered. 「− 100% +」 in the toolbar (also ⌘+ / ⌘− and 보기 › 실제 크기 when the page has focus) zooms the
+toolbar's tab, each tab its own (`zoomTab`, kept across reloads); a slide preview zooms its slides itself (100% = fit to
+the pane, the page's `ccmZoom`), any other page gets Chromium's page zoom. A trackpad pinch zooms on top (up to 4×,
+`setVisualZoomLevelLimits`). Google's sign-in refuses embedded browsers ("브라우저 또는 앱이 안전하지 않을 수 있습니다"), so
 pages that need a Google login open only if shared without one. "요소 선택" injects a picker into the page: hover highlights, click captures the element
 and suppresses the page's own click (Shift+click keeps picking, Esc cancels). Each pick becomes a chip with
 selector, text, size and whatever source hints the page carries (`data-v-inspector` / Vite & Vue inspector

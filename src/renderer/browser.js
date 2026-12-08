@@ -84,7 +84,8 @@ function brNewTab(b, url, bg) {
   v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame !== false && e.errorCode !== -3) showLoadError(t, e.errorCode, e.errorDescription, e.validatedURL); });
   v.addEventListener('did-start-loading', () => { clearError(); if (t === b.cur && shown(b)) $('#br-status').textContent = '로딩…'; });
   v.addEventListener('did-stop-loading', () => { if (t === b.cur && shown(b) && !t.error) $('#br-status').textContent = ''; });
-  v.addEventListener('dom-ready', () => { t.domReady = true; if (t.pendingUrl) { const u = t.pendingUrl; t.pendingUrl = null; v.loadURL(u); } });
+  v.addEventListener('dom-ready', () => { t.domReady = true; v.setVisualZoomLevelLimits(1, 4); if (t.pendingUrl) { const u = t.pendingUrl; t.pendingUrl = null; v.loadURL(u); } }); // 1–4: trackpad pinch
+  v.addEventListener('did-finish-load', () => { if ((t.zoom || 1) !== 1) applyZoom(t); }); // a new page (or a slide preview made anew) keeps the tab's zoom
   v.addEventListener('console-message', (e) => { // Electron levels: 0 verbose, 1 info, 2 warning, 3 error
     if (e.level < 2 || /^%cElectron Security Warning/.test(e.message)) return;
     t.console.push({ level: e.level === 3 ? 'error' : 'warn', message: String(e.message).slice(0, 500), source: e.sourceId ? `${e.sourceId.split(/[\\/]/).pop()}:${e.line}` : '', ts: Date.now() });
@@ -96,6 +97,20 @@ function brNewTab(b, url, bg) {
   if (!bg || !b.cur) pick(t);
   return t;
 }
+// − 100% + · ⌘+ ⌘− · 보기 › 실제 크기: each tab its own (t.zoom). A slide preview zooms its slides itself, 100% = fit to the pane
+// (browserctl.viewable's ccmZoom; page zoom would only make it fit again); any other page gets Chromium's page zoom
+const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+function zoomTab(t, d) {
+  const z = t.zoom || 1;
+  t.zoom = !d ? 1 : (d > 0 ? ZOOMS.find((x) => x > z + 0.01) : ZOOMS.findLast((x) => x < z - 0.01)) || z;
+  applyZoom(t);
+  if (t === t.b.cur) renderToolbar(t.b);
+}
+function applyZoom(t) {
+  const z = t.zoom || 1;
+  t.view.executeJavaScript(`window.ccmZoom?.(${z}) || false`).then((own) => t.view.setZoomFactor(own ? 1 : z)).catch(() => { /* not loaded yet: did-finish-load applies it */ });
+}
+function brZoomView(v, d) { for (const b of BR.values()) { const t = b.tabs.find((x) => x.view === v); if (t) return zoomTab(t, d) ?? true; } return false; } // app.js zoomFocused
 // t becomes the toolbar's tab; under 나란히 a tab from outside the pair takes the half that had the toolbar
 function pick(t) {
   const b = t.b;
@@ -180,6 +195,9 @@ function renderToolbar(b) {
     ib('fwd', '앞으로', () => v.canGoForward() && v.goForward()),
     ib('reload', '새로고침', () => v.reload()),
     el('div', { class: 'br-urlw' }, url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
+    el('div', { class: 'br-zoom' }, ib('minus', '축소 (⌘−)', () => zoomTab(t, -1)),
+      el('button', { class: 'pct' + ((t.zoom || 1) === 1 ? ' one' : ''), text: `${Math.round((t.zoom || 1) * 100)}%`, 'data-tip': '누르면 100% (슬라이드는 칸 너비에 맞춤)\n트랙패드 핀치로도 확대됩니다', onclick: () => zoomTab(t, 0) }),
+      ib('plus', '확대 (⌘+)', () => zoomTab(t, 1))),
     el('button', { class: 'icon pick' + (t.picking ? ' active' : '') + (t.ready ? '' : ' wait'), 'data-tip': t.ready ? '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개' : '선택기 준비 중 (페이지가 다 열리면 됩니다)', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } },
       svgIcon(ICON.pick), t.picking ? '선택 중 · Esc' : '요소 선택'),
     ib('camera', '페이지 스크린샷을 찍어 선택 목록에 추가', () => shotPage(b)),

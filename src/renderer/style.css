@@ -1190,6 +1190,10 @@ html #br-toolbar .br-url { width:100%; cursor:text; color:var(--fg); font:12px u
 html #br-toolbar .br-url:focus { border-color:var(--acc); } html #br-toolbar .br-url::placeholder { color:var(--dim); }
 html #br-toolbar button.pick { height:30px; padding:0 10px 0 8px; gap:6px; font-size:12px; } html #br-toolbar button.pick.wait { opacity:.55; }
 html #br-toolbar button.pick.active { color:var(--acc); }
+#br-toolbar .br-zoom { flex:none; display:flex; align-items:center; height:30px; margin-right:4px; border-radius:8px; background:color-mix(in srgb, var(--fg) 5%, transparent); }
+html #br-toolbar .br-zoom button.sq { width:26px; }
+html #br-toolbar .br-zoom .pct { all:unset; box-sizing:border-box; min-width:44px; height:30px; padding:0 2px; text-align:center; font-size:12px; line-height:30px; color:var(--fg); font-variant-numeric:tabular-nums; cursor:pointer; border-radius:6px; }
+html #br-toolbar .br-zoom .pct.one { color:var(--dim); } html #br-toolbar .br-zoom .pct:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); }
 html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; height:28px; padding:0; } html #br-tabs button.icon svg { width:15px; height:15px; }
 /* 브라우저 계정 :: 「저장할까요?」 over the page (browser.js offerSave) */
 .br-save { position:absolute; left:8px; right:8px; top:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; background:var(--raised); color:var(--fg); box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:12.5px; }

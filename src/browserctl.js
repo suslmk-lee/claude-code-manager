@@ -408,7 +408,9 @@ async function viewable(file) {
   }));
   // titled after the document (Quick Look's page has none); slides (fixed 960px) fit the pane's width, as PowerPoint does
   fs.writeFileSync(html, `${page}<style>${officeFonts(page)}</style><script>document.title = ${JSON.stringify(path.basename(file)).replace(/</g, '\\u003c')};
-(() => { const fit = () => { const s = document.querySelector('div.slide'); if (!s) return; document.body.style.zoom = ''; document.body.style.zoom = innerWidth / (s.offsetWidth + 2 * s.offsetLeft); }; // the left margin again on the right
+// the pane's − 100% + calls ccmZoom (browser.js zoomTab): slides are 100% when they fit, and zoom from there
+(() => { let z = 1; const fit = () => { const s = document.querySelector('div.slide'); if (!s) return; document.body.style.zoom = ''; document.body.style.zoom = z * innerWidth / (s.offsetWidth + 2 * s.offsetLeft); }; // the left margin again on the right
+  window.ccmZoom = (f) => (document.querySelector('div.slide') ? (z = f, fit(), true) : false);
   addEventListener('load', fit); addEventListener('resize', fit); })();</script>\n`);
   return html;
 }
