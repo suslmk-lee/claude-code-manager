@@ -14,9 +14,10 @@ const launch = !argv.includes('--no-launch')
 const dry = argv.includes('--dry-run')
 const NAME = 'Claude Code Manager'
 
-// Windows: run detached. Started from the app's own terminal (or by a Claude session it hosts), quitting the app kills
-// this script with it, mid-install; a detached copy outlives the app and relaunches the installed one. Output → log file.
-if (process.platform === 'win32' && !dry && !process.env.CCM_INSTALL_CHILD) {
+// Windows, or started inside the app (its terminals carry CCM_DEV): run detached. Started from the app's own terminal (or by a
+// Claude session it hosts), quitting the app kills this script with it, mid-install; a detached copy outlives the app and
+// relaunches the installed one. Output → log file.
+if ((process.platform === 'win32' || process.env.CCM_DEV !== undefined) && !dry && !process.env.CCM_INSTALL_CHILD) {
   const log = path.join(os.tmpdir(), 'ccm-install-app.log')
   const fd = fs.openSync(log, 'w')
   spawn(process.execPath, [__filename, ...argv], { cwd: root, detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env: { ...process.env, CCM_INSTALL_CHILD: '1' } }).unref()
@@ -72,15 +73,18 @@ if (process.platform === 'darwin') {
   const SRC = path.join(root, 'dist/mac-arm64', `${NAME}.app`)
   const proc = `${NAME}.app/Contents/MacOS`
   // by process name and by path: a copy relaunched by macOS at login once slipped past the path match, kept running the
-  // old binary under the freshly copied bundle, and `open -a` only brought that stale window forward
-  const pids = () => (spawnSync(`pgrep -x "${NAME}"; pgrep -f "${proc}/${NAME}"`, { shell: true, encoding: 'utf8' }).stdout || '').split(/\s+/).filter(Boolean)
+  // old binary under the freshly copied bundle, and `open -a` only brought that stale window forward.
+  // -a: macOS pgrep skips its own ancestors, and run from the app's terminal the app is one (it was never quit).
+  // No shell: with -a, a `sh -c "pgrep -f …"` parent matches its own pattern and the app looks running forever
+  const pg = (cmd, ...a) => spawnSync(cmd, ['-a', ...a], { encoding: 'utf8' }).stdout || ''
+  const pids = () => [...new Set((pg('pgrep', '-x', NAME) + pg('pgrep', '-f', `${proc}/${NAME}`)).split(/\s+/).filter(Boolean))]
   const running = () => pids().length > 0
   say(`quit running app (osascript, pkill after 5s) if "${NAME}" is running`)
   if (!dry && running()) {
     console.log(`quitting running app… (pid ${pids().join(', ')})`)
     quiet(`osascript -e 'quit app "${NAME}"'`)
     for (let i = 0; i < 5 && running(); i++) sleep(1000)
-    if (running()) { quiet(`pkill -x "${NAME}"`); quiet(`pkill -f "${proc}/${NAME}"`); sleep(1000) }
+    if (running()) { pg('pkill', '-x', NAME); pg('pkill', '-f', `${proc}/${NAME}`); sleep(1000) }
     if (running()) { console.error(`could not quit the running app (pid ${pids().join(', ')}) — quit it yourself and rerun`); process.exit(1) }
   }
   must(sh(`rm -rf "${APP}"`), 'rm')
