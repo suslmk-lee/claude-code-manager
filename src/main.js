@@ -493,10 +493,10 @@ machines.init(app.getPath('userData'), {
   },
 });
 // ccm-show from a session on a remote PC (src/ccmshow.js → its host.js): the files are written under userData/shown (emptied at
-// each start: they are only to look at) and the first opens in the session's browser pane
+// each start: they are only to look at) and the first opens in the session's browser pane (an Office document as its preview)
 const SHOWN = path.join(app.getPath('userData'), 'shown');
 fs.rmSync(SHOWN, { recursive: true, force: true });
-function showFromPc({ sessionId, files }) {
+async function showFromPc({ sessionId, files }) {
   try {
     const dir = path.join(SHOWN, String(Date.now()));
     const paths = files.map(({ name, data: b64 }) => {
@@ -507,8 +507,9 @@ function showFromPc({ sessionId, files }) {
       fs.writeFileSync(f, Buffer.from(String(b64), 'base64'));
       return f;
     });
-    if (paths[0] && win && !win.isDestroyed()) win.webContents.executeJavaScript(`ccmBrowserShow(${JSON.stringify(String(sessionId))}, ${JSON.stringify(pathToFileURL(paths[0]).href)})`).catch(() => {});
-  } catch { /* a bad message from the other PC: nothing to show */ }
+    const page = paths[0] && pathToFileURL(await browserctl.viewable(paths[0])).href;
+    if (page && win && !win.isDestroyed()) win.webContents.executeJavaScript(`ccmBrowserShow(${JSON.stringify(String(sessionId))}, ${JSON.stringify(page)}, ${JSON.stringify(path.basename(paths[0]))})`).catch(() => {});
+  } catch { /* a bad message from the other PC, or a document Quick Look could not read: nothing to show */ }
 }
 function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }
 remotePc(lab.enabled('remote'));

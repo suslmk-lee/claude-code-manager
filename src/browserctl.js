@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { execFile } = require('child_process');
 const { webContents } = require('electron');
 const ccmshow = require('./ccmshow');
 const { hostOwned } = require('./ccmsend');
@@ -379,7 +380,24 @@ async function show(me, args) {
   if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 실험 기능).' };
   const f = String(args.files?.[0] || '');
   if (!path.isAbsolute(f)) return { error: '잘못된 요청' };
-  return deps.win('ccmBrowserShow', String(me), pathToFileURL(f).href).catch((e) => ({ error: e.message }));
+  try { return await deps.win('ccmBrowserShow', String(me), pathToFileURL(await viewable(f)).href, path.basename(f)); } catch (e) { return { error: e.message }; }
+}
+// Office 문서 (PPTX · DOCX · XLSX): macOS Quick Look 이 만드는 HTML (슬라이드 · 쪽 전부, 그림은 그 옆 파일) 로 바꿔 띄운다 · 보기 전용.
+// 보는 쪽 CCM 에서 바꾸므로 원격 PC 의 문서도 같다 (main.js showFromPc). shortcut: macOS 만, 다른 OS 면 LibreOffice 같은 변환기가 필요
+const OFFICE = /\.(pptx?|pptm|ppsx|docx?|docm|xlsx?|xlsm)$/i;
+async function viewable(file) {
+  if (!OFFICE.test(file)) return file;
+  if (process.platform !== 'darwin') throw new Error('Office 문서 미리보기는 macOS 의 CCM 에서만 됩니다. PDF 나 PNG 로 만들어 보내세요.');
+  fs.mkdirSync(path.join(deps.userData, 'shown'), { recursive: true }); // emptied at each start (main.js)
+  const dir = fs.mkdtempSync(path.join(deps.userData, 'shown', 'doc-')), out = path.join(dir, path.basename(file) + '.qlpreview');
+  await new Promise((res) => execFile('/usr/bin/qlmanage', ['-p', '-o', dir, file], { timeout: 30000 }, () => res()));
+  const html = path.join(out, path.basename(file) + '.html'); // the tab is named after the document, not Preview.html
+  try { fs.renameSync(path.join(out, 'Preview.html'), html); } catch { throw new Error(`미리보기를 만들지 못했습니다 (Quick Look 이 읽지 못한 문서): ${path.basename(file)}`); }
+  // titled after the document (Quick Look's page has none); slides (fixed 960px) shrink to the pane's width
+  fs.appendFileSync(html, `<script>document.title = ${JSON.stringify(path.basename(file)).replace(/</g, '\\u003c')};
+(() => { const fit = () => { const b = document.body; if (!b || !document.querySelector('div.slide')) return; b.style.zoom = ''; const w = b.scrollWidth + 16; b.style.zoom = w > innerWidth ? innerWidth / w : ''; }; // + the left margin again on the right
+  addEventListener('load', fit); addEventListener('resize', fit); })();</script>\n`);
+  return html;
 }
 function install(sock) {
   const js = path.join(deps.userData, 'ccm-browser.js');
@@ -412,4 +430,4 @@ function uninstall() {
   try { fs.unlinkSync(showLink()); } catch { /* gone */ }
 }
 
-module.exports = { init, run, show, install, uninstall };
+module.exports = { init, run, show, viewable, install, uninstall };

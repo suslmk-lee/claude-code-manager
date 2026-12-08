@@ -220,7 +220,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (it sends the files up as `{ev:'show'}`; that CCM writes them under `<userData>/shown`, emptied at each start, keeping the
   paths relative to the first file so an HTML's images work), and `app-ccm-show.sock`, a link to this PC's team socket while
   브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
-  call; not on Windows.
+  call; not on Windows. The same name shown again (the file made anew) reloads its tab instead of adding one.
+  Office documents (PPTX · DOCX · XLSX) open as a preview made by the viewing CCM (`browserctl.viewable`: macOS Quick Look,
+  `qlmanage -p -o`, its HTML with images beside it, titled after the document, slides shrunk to the pane's width) — view only;
+  so the session does not `open` PowerPoint · Word · Excel windows. HWPX is not yet (a candidate: rhwp, Rust + WebAssembly).
 - **ccm-send** — a session sends a message to another session this CCM shows, a 원격 PC's included (Claude Code's own
   session messaging sees only its own PC): `ccm-send list` · `ccm-send <name | short id | name@PC> <message>` (no message:
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'

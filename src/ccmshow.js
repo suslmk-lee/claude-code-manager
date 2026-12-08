@@ -14,7 +14,7 @@ const MAX = 20 << 20; // a remote PC sends the files up its ssh line, as base64 
 
 const SKILL = (name, bin) => `---
 name: ${name}
-description: 만든 파일(시안 PNG · HTML · SVG · PDF …)을 사용자가 보고 있는 CCM(Claude Code Manager) 의 브라우저 칸에 띄운다. 사용자는 다른 PC 의 CCM 에서 이 세션을 보고 있을 수 있어 \`open\` 으로 연 창은 보지 못한다 — 사용자에게 보여줄 파일은 open 대신 이것으로 보여 준다.
+description: 만든 파일(시안 PNG · HTML · SVG · PDF, 문서 PPTX · DOCX · XLSX …)을 사용자가 보고 있는 CCM(Claude Code Manager) 의 브라우저 칸에 띄운다. 사용자는 다른 PC 의 CCM 에서 이 세션을 보고 있을 수 있어 \`open\` 으로 연 창은 보지 못한다 — 사용자에게 보여줄 파일은 open 대신 이것으로 보여 준다.
 ---
 
 # ccm-show
@@ -22,7 +22,9 @@ description: 만든 파일(시안 PNG · HTML · SVG · PDF …)을 사용자가
 실행: \`"${bin}" <파일> [같이 보낼 파일…]\`
 
 - 첫 파일이 CCM 에서 이 세션의 브라우저 칸에 새 탭으로 열립니다. 사용자가 다른 PC 의 CCM 으로 보고 있으면 그 PC 로 복사해서 엽니다 (임시 파일 · 그 CCM 을 다시 켜면 지워짐).
-- 브라우저로 볼 수 있는 파일만: PNG · JPG · GIF · WebP · SVG · HTML · PDF · 글.
+- 브라우저로 볼 수 있는 파일: PNG · JPG · GIF · WebP · SVG · HTML · PDF · 글.
+- Office 문서 PPTX · DOCX · XLSX 도 됩니다: 미리보기 (보기 전용, 슬라이드 · 쪽 전부) 로 바뀌어 열립니다. 문서를 만들거나 고친 뒤 \`open\` 으로 PowerPoint · Word · Excel 창을 띄우지 말고 이것으로 보여 줍니다.
+- 같은 이름의 파일을 다시 띄우면 그 탭이 새로 고쳐집니다 (고친 문서 · 시안을 다시 보여 줄 때). 이전 것과 나란히 비교하려면 이름을 다르게 합니다.
 - HTML 이 이미지 · CSS 를 따로 쓰면 그 파일들을 뒤에 같이 적습니다 (첫 파일의 폴더 기준 상대 경로가 그대로 이어짐). 한 파일로 만들 수 있으면 한 파일이 낫습니다.
 - 시안이 여러 개면 파일마다 한 번씩 부릅니다 (탭이 하나씩 생김).
 - 보낸 뒤에는 무엇을 띄웠는지 사용자에게 짧게 말합니다. 실패하면 파일 경로를 알려 줍니다.

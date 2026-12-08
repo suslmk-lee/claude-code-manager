@@ -89,7 +89,7 @@ test('ccm-show: asks every CCM listening in ~/.ccm-host/show, drops dead sockets
   const calls = [];
   browserctl.init({ enabled: () => true, win: async (...a) => { calls.push(a); return { text: 'ok' }; } });
   assert.deepEqual(await browserctl.show('s', { files: [file] }), { text: 'ok' });
-  assert.deepEqual(calls[0], ['ccmBrowserShow', 's', require('url').pathToFileURL(file).href]);
+  assert.deepEqual(calls[0], ['ccmBrowserShow', 's', require('url').pathToFileURL(file).href, path.basename(file)]);
   assert.match((await browserctl.show('s', { files: ['rel.png'] })).error, /잘못된 요청/);
   browserctl.init({ enabled: () => false });
   assert.match((await browserctl.show('s', { files: [file] })).error, /꺼져 있습니다/);
@@ -241,4 +241,17 @@ test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.cod
   ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
   assert.ok(!fs.existsSync(d));
   assert.deepEqual(hooks(), { SessionStart: [rex] }); // ours gone, Rex's stays
+});
+
+test('ccm-show: an Office document opens as its Quick Look preview (all pages, named after it); other files as they are', { skip: process.platform !== 'darwin' }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmb-doc-')), txt = path.join(root, 'memo.txt'), doc = path.join(root, '회의록.docx');
+  fs.writeFileSync(txt, '분기 실적 메모\n다음 분기 계획\n');
+  assert.equal(spawnSync('/usr/bin/textutil', ['-convert', 'docx', '-output', doc, txt]).status, 0);
+  browserctl.init({ userData: path.join(root, 'user data'), dev: false, profiles: () => [], enabled: () => true });
+  assert.equal(await browserctl.viewable(txt), txt);
+  const html = await browserctl.viewable(doc);
+  assert.equal(path.basename(html), '회의록.docx.html');
+  assert.match(fs.readFileSync(html, 'utf8'), /분기 실적 메모[^]*다음 분기 계획/);
+  fs.writeFileSync(path.join(root, 'bad.pptx'), 'not a zip');
+  await assert.rejects(browserctl.viewable(path.join(root, 'bad.pptx')), /미리보기를 만들지 못했습니다/);
 });

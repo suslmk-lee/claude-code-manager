@@ -270,25 +270,27 @@ async function ccmBrowserTab(sid, op, n, m, dir) {
   return { wcId, n: b.tabs.length, text: b.tabs.map((t, i) => `${t === b.cur ? '*' : ' '} ${i + 1}  ${t.title || hostOf(t.url) || '새 탭'} — ${t.url}${side(t)}`).join('\n') + '\n(* 지금 탭 · 번호 없는 명령은 이 탭에서)' };
 }
 // ccm-show (browserctl.js · main.js): a file the session made opens in a new tab of its pane, in front. It is not the pane's
-// remembered address (a remote PC's file is temporary); off screen, a notification leads to it
-async function ccmBrowserShow(sid, url) {
+// remembered address (a remote PC's file is temporary); off screen, a notification leads to it. The same name again (the file
+// made anew) reloads its tab instead. name: the file as the session named it (an Office document comes as its preview's url)
+async function ccmBrowserShow(sid, url, name = decodeURIComponent(url.split('/').pop())) {
   const find = () => S.sessions.find((x) => x.sessionId === sid);
   let s = find();
   if (!s) { await loadSessions(); s = find(); }
   if (!s) return { error: 'CCM 세션 목록에 이 세션이 없습니다.' };
-  const b = brState(s);
-  if (b.tabs.length >= MAX_TABS) { // the oldest shown file makes room; the user's own pages stay
+  const b = brState(s), again = b.tabs.find((t) => t.shown === name);
+  if (!again && b.tabs.length >= MAX_TABS) { // the oldest shown file makes room; the user's own pages stay
     const old = b.tabs.find((t) => t.shown && t !== b.cur);
     if (!old) return { error: `브라우저 칸의 탭이 가득합니다 (${MAX_TABS}개). 사용자에게 탭을 닫아 달라고 하세요.` };
     brCloseTab(old);
   }
-  const t = brNewTab(b, url), name = decodeURIComponent(url.split('/').pop());
-  t.shown = true;
+  const t = again || brNewTab(b, url);
+  if (again) { pick(t); t.url = url; if (t.domReady) t.view.loadURL(url); else t.pendingUrl = url; }
+  t.shown = name;
   const opening = !b.open;
   b.open = true;
   if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: ${name}`, { body: '브라우저 칸에 띄웠습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* the tab is there */ }
-  return { text: `CCM 브라우저 칸에 띄웠습니다: ${name}` };
+  return { text: `CCM 브라우저 칸에 띄웠습니다: ${name}${again ? ' (같은 이름의 탭을 새로 고침)' : ''}` };
 }
 // a link that opens a window (target=_blank, window.open) opens a tab after its page's; false: main opens it in that page (full)
 function ccmBrowserPopup(wcId, url, bg) {
