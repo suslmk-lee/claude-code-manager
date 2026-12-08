@@ -254,4 +254,10 @@ test('ccm-show: an Office document opens as its Quick Look preview (all pages, n
   assert.match(fs.readFileSync(html, 'utf8'), /분기 실적 메모[^]*다음 분기 계획/);
   fs.writeFileSync(path.join(root, 'bad.pptx'), 'not a zip');
   await assert.rejects(browserctl.viewable(path.join(root, 'bad.pptx')), /미리보기를 만들지 못했습니다/);
+  // a shape comes out of Quick Look as a PDF image (blank in Chromium) → PNG; Office's own fonts are pointed at when installed
+  const deck = fs.readFileSync(await browserctl.viewable(path.join(__dirname, 'fixtures', 'shape.pptx')), 'utf8');
+  assert.doesNotMatch(deck, /src="[^"]*\.pdf"/);
+  assert.match(deck, /src="Attachment\d+\.pdf\.png"/);
+  if (['PowerPoint', 'Word', 'Excel'].some((a) => fs.existsSync(`/Applications/Microsoft ${a}.app/Contents/Resources/applicationfontmetadata.json`)))
+    assert.match(deck, /@font-face \{ font-family: "Calibri"; src: url\("file:\/\/\/Applications\/Microsoft[^"]*\/DFonts\/Calibri\.ttf"\); font-weight: 400; font-style: normal; \}/);
 });

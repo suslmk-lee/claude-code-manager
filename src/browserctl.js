@@ -393,11 +393,35 @@ async function viewable(file) {
   await new Promise((res) => execFile('/usr/bin/qlmanage', ['-p', '-o', dir, file], { timeout: 30000 }, () => res()));
   const html = path.join(out, path.basename(file) + '.html'); // the tab is named after the document, not Preview.html
   try { fs.renameSync(path.join(out, 'Preview.html'), html); } catch { throw new Error(`미리보기를 만들지 못했습니다 (Quick Look 이 읽지 못한 문서): ${path.basename(file)}`); }
-  // titled after the document (Quick Look's page has none); slides (fixed 960px) shrink to the pane's width
-  fs.appendFileSync(html, `<script>document.title = ${JSON.stringify(path.basename(file)).replace(/</g, '\\u003c')};
-(() => { const fit = () => { const b = document.body; if (!b || !document.querySelector('div.slide')) return; b.style.zoom = ''; const w = b.scrollWidth + 16; b.style.zoom = w > innerWidth ? innerWidth / w : ''; }; // + the left margin again on the right
+  // Quick Look outlines every filled box in black whatever its line colour; decks mostly outline a box in its own fill colour
+  // (shortcut: a box really outlined in another colour loses its outline, until Quick Look gets line colours right)
+  let page = fs.readFileSync(html, 'utf8').replace(/background-color:(#[0-9a-f]{6}); border-style:solid;border-width:thin;border-color:black;/gi, 'background-color:$1; border-style:solid;border-width:thin;border-color:$1;');
+  // Quick Look draws shapes (bars, boxes, lines) as PDF images, which Chromium's <img> can't show: rasterize each at 3x
+  const pdfs = fs.readdirSync(out).filter((f) => /^Attachment\d+\.pdf$/.test(f));
+  const sips = (args) => new Promise((res) => execFile('/usr/bin/sips', args, { cwd: out, timeout: 30000 }, (e, so) => res(e ? '' : so)));
+  const dims = pdfs.length ? await sips(['-g', 'pixelWidth', '-g', 'pixelHeight', ...pdfs]) : '';
+  await Promise.all(pdfs.map(async (f) => {
+    const m = new RegExp(`${f}\\s+pixelWidth: ([\\d.]+)\\s+pixelHeight: ([\\d.]+)`).exec(dims);
+    if (!m) return;
+    await sips(['-s', 'format', 'png', '-Z', String(Math.ceil(3 * Math.max(m[1], m[2]))), f, '--out', f + '.png']);
+    if (fs.existsSync(path.join(out, f + '.png'))) page = page.split(`src="${f}"`).join(`src="${f}.png"`);
+  }));
+  // titled after the document (Quick Look's page has none); slides (fixed 960px) fit the pane's width, as PowerPoint does
+  fs.writeFileSync(html, `${page}<style>${officeFonts(page)}</style><script>document.title = ${JSON.stringify(path.basename(file)).replace(/</g, '\\u003c')};
+(() => { const fit = () => { const s = document.querySelector('div.slide'); if (!s) return; document.body.style.zoom = ''; document.body.style.zoom = innerWidth / (s.offsetWidth + 2 * s.offsetLeft); }; // the left margin again on the right
   addEventListener('load', fit); addEventListener('resize', fit); })();</script>\n`);
   return html;
+}
+// Office keeps its fonts (맑은 고딕, Calibri, Aptos …) inside the app, not in the system, so the page falls back to another
+// font and lines wrap differently: point the families the page uses at Office's own files when Office is installed
+function officeFonts(page) {
+  const names = new Set([...page.matchAll(/font-family:([^;}]+)/g)].flatMap((m) => m[1].split(',').map((n) => n.trim().replace(/^["']|["']$/g, ''))));
+  const res = ['PowerPoint', 'Word', 'Excel'].map((a) => `/Applications/Microsoft ${a}.app/Contents/Resources`).find((d) => fs.existsSync(path.join(d, 'applicationfontmetadata.json')));
+  let fl = [];
+  try { fl = JSON.parse(fs.readFileSync(path.join(res, 'applicationfontmetadata.json'), 'utf8')).fl; } catch { return ''; }
+  // g: the family name documents use (GDI), [locale, name, locale, name …]; fa would also put Arial Narrow under "Arial"
+  return fl.filter((f) => /\.(ttf|otf)$/i.test(f.i)).flatMap((f) => f.ft.flatMap((t) => (t.g || []).filter((n, i) => i % 2 && names.has(n)).map((n) =>
+    `@font-face { font-family: ${JSON.stringify(n)}; src: url(${JSON.stringify(pathToFileURL(path.join(res, 'DFonts', f.i)).href)}); font-weight: ${t.w}; font-style: ${t.sy === 2 ? 'italic' : 'normal'}; }`))).join('\n');
 }
 function install(sock) {
   const js = path.join(deps.userData, 'ccm-browser.js');

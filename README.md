@@ -224,8 +224,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
   call; not on Windows. The same name shown again (the file made anew) reloads its tab instead of adding one.
   Office documents (PPTX · DOCX · XLSX) open as a preview made by the viewing CCM (`browserctl.viewable`: macOS Quick Look,
-  `qlmanage -p -o`, its HTML with images beside it, titled after the document, slides shrunk to the pane's width) — view only;
-  so the session does not `open` PowerPoint · Word · Excel windows. HWPX is not yet (a candidate: rhwp, Rust + WebAssembly).
+  `qlmanage -p -o`, its HTML with images beside it, titled after the document, slides fit to the pane's width) — view only;
+  so the session does not `open` PowerPoint · Word · Excel windows. Closer to Office: the shapes Quick Look draws as PDF
+  images (blank in Chromium) are made PNG at 3x with `sips`; the fonts Office keeps inside its app (맑은 고딕, Calibri, Aptos …,
+  listed in its `applicationfontmetadata.json`) are pointed at with `@font-face`; a filled box's outline takes its fill colour
+  (Quick Look draws every one black). Still off: a shape from an earlier slide sometimes shows again on a later one (Quick Look). HWPX is not yet (a candidate: rhwp, Rust + WebAssembly).
 - **ccm-send** — a session sends a message to another session this CCM shows, a 원격 PC's included (Claude Code's own
   session messaging sees only its own PC): `ccm-send list` · `ccm-send <name | short id | name@PC> <message>` (no message:
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
