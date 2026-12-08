@@ -7,7 +7,8 @@ const path = require('path')
 const root = path.join(__dirname, '..')
 const argv = process.argv.slice(2)
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: root, stdio: 'inherit', ...opts })
-if (!argv.includes('--no-dist') && run('node', ['scripts/dist.js']).status) process.exit(1)
+// sync-sdk first: local installs don't commit its pin, so the release commit carries it
+if (!argv.includes('--no-dist') && (run('node', ['scripts/sync-sdk.js']).status || run('node', ['scripts/dist.js']).status)) process.exit(1)
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
 const tag = `v${version}`
 const files = fs.readdirSync(path.join(root, 'dist')).filter((f) => f.includes(version) && /\.(dmg|exe)$/i.test(f)).map((f) => path.join('dist', f))

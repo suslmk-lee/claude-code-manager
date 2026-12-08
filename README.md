@@ -16,7 +16,9 @@ npm run install-app   # sync-sdk + pack + quit the running copy + replace the in
                       #   (--no-launch to skip launching, --dry-run to print the steps only)
 npm run sync-sdk      # pin the Agent SDK to the installed Claude Code's patch number
 npm run pack:mac / dist:mac / pack:win / dist:win   # explicit per-platform targets
-# every pack/dist (incl. install-app) first runs scripts/bump-version.js: patch +1 in package.json + package-lock.json (--dry-run to preview); start/test never bump
+# only dist (and so release) runs scripts/bump-version.js: patch +1 in package.json + package-lock.json (--dry-run to preview).
+# pack / install-app keep the committed version and leave package.json + package-lock.json as they were (sync-sdk's pin is
+# put back), so a local install on one PC never conflicts with the next git pull; release commits the bump and the pin.
 ```
 
 Install (macOS): drag the .app from the DMG (or `cp -R "dist/mac-arm64/Claude Code Manager.app" /Applications/`).

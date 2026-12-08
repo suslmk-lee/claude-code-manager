@@ -59,6 +59,10 @@ function winQuit() {
   sleep(500)   // let Windows release file handles before dist / the install dir is replaced
 }
 
+// sync-sdk re-pins package.json / package-lock.json; put them back afterwards so a local install leaves no change for the
+// next git pull to conflict with (the build uses node_modules either way; release commits the pin)
+const tracked = dry ? [] : ['package.json', 'package-lock.json'].map((f) => [path.join(root, f), fs.readFileSync(path.join(root, f), 'utf8')])
+process.on('exit', () => { for (const [f, s] of tracked) if (fs.readFileSync(f, 'utf8') !== s) fs.writeFileSync(f, s) })
 must(sh('node scripts/sync-sdk.js'), 'sync-sdk')   // SDK patch number follows the installed Claude Code
 if (process.platform === 'win32') winQuit()
 must(sh('npm run pack'), 'pack')
