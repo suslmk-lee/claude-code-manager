@@ -133,7 +133,7 @@ function syncBrowserPane(s) {
   const open = !!(b && b.open && S.view === 'sessions');
   pane.classList.toggle('hidden', !open);
   // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
-  $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!S.group?.includes(s.sessionId));
+  $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!gOf(s.sessionId));
   if (!open) return;
   ensureTab(b);
   const sp = b.split, views = $('#br-views');

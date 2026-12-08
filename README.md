@@ -45,7 +45,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   when dirty (live `git` in the cwd), context size / window (input + cache tokens of the last response),
   5h / 7d account usage with time to reset (from Claude Code's cached utilization, statusline cache as
   fallback), permission mode, the linked PR/MR (`pr-link` records), and the last prompt with its time.
-- **Right-click** a row or tab for 열기 / 붙기·떼기 / 이름 변경 / 핀 / 중지 / 재시작 / 삭제. Rename writes
+- **Right-click** a row or tab for 열기 / 붙기·떼기 / 이름 변경 / 핀 / 중지 / 재시작 / 삭제 (a head with state · name · folder, icon rows with a dim note on the right, 나란히 보기 · 협업 as titled sections, deletes in red at the bottom). Rename writes
   `jobs/<id>/state.json` (name + respawn `--name`) and the session's `custom-title.json`; a live session also
   gets `/rename` typed into its attached terminal. Delete is `claude rm` for background sessions, or removes
   the transcript file for sessions that only exist as a transcript.
@@ -117,10 +117,15 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   place), in-conversation filter, subagent chatter skipped. The session flyout's search box filters rows as
   you type; Enter runs a full-text search over every transcript (grep narrows files, then parsed turns give
   role-aware snippets) and a hit opens that session at that turn.
-- **나란히 보기** — 2 to 4 sessions' terminals at once (terminal sub-tab). Right-click a tab or session row → 오른쪽에 나란히 보기
-  starts a group with the selected one; 나란히 보기에 추가 appends up to four. The group is fixed and ordered; its tabs sit together
-  as one outlined block in pane order (drag inside it to reorder the panes, drag another tab onto it to add that one;
-  its × ends 나란히 보기 and leaves the tabs). A 원격 PC's pane keeps its place while that PC reconnects after a restart.
+- **나란히 보기** — 2 to 4 sessions' terminals at once (terminal sub-tab), in as many groups (묶음) as you like; a tab is in
+  one group at most. Right-click a tab or session row → 나란히 보기 · 새 묶음 만들기 (지금 탭과) starts a group with the selected one;
+  묶음에 추가 › picks a group (colour dot · n / 4) and appends up to four. A group is fixed and ordered; its tabs sit together
+  as one outlined block in pane order (drag inside it to reorder the panes, drag another tab onto it — or onto a folded one — to add
+  that one; its × ends the group and leaves the tabs). The group on screen (else the last one seen) is unfolded; the others fold to
+  one chip (name · 창 수 · 「입력」 if one waits) — click it to see that group. With several groups each shows its name
+  (묶음 N until renamed). Right-click a group's icon: 이 묶음 보기 · 이름 바꾸기 · 색 (the block, its panes' bands and border) ·
+  묶음 풀기 (tabs stay) · 묶음 닫기 (closes its tabs). Layout and sizes are shared by all groups.
+  A 원격 PC's pane keeps its place while that PC reconnects after a restart.
   Selecting a grouped tab (or clicking into a terminal) only moves the active pane — header, shell and browser follow it.
   Any other tab shows alone and the group returns when one of its tabs is selected. Layouts: 2 = side by side; 3 and 4 = 타일
   (3: one tall + two stacked, 4: 2×2) ↔ 세로 (all in columns, for wide screens) by the layout button (⌘⌥\).

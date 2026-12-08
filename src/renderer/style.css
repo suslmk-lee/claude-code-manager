@@ -190,7 +190,7 @@ body.resizing { cursor:ns-resize; user-select:none; }
 .pane.term.split { display:grid; gap:6px; grid-auto-rows:minmax(0, 1fr); position:relative; overflow:hidden; } /* tracks come from S.sizes (inline) */
 .pane.term.split.lay-tile.n3 > .split-col:first-child { grid-row:span 2; } /* one tall pane + two stacked */
 .split-col { position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:6px; padding:0 4px 4px; overflow:hidden; }
-.split-col.on { border-color:var(--acc); } /* the active pane: header, shell and browser follow it */
+.split-col.on { border-color:var(--gc, var(--acc)); } /* the active pane: header, shell and browser follow it */
 .split-tools { position:absolute; top:5px; right:6px; display:flex; gap:4px; }
 .split-layout { padding:0 6px; font-size:11px; }
 .split-layout { margin-left:auto; line-height:22px; }
@@ -198,7 +198,7 @@ body.resizing { cursor:ns-resize; user-select:none; }
 .term-bar { display:flex; gap:8px; align-items:center; padding:4px 6px; color:var(--dim); font-size:11px; }
 /* 나란히 보기 창의 머리줄 :: ① · 세션 이름 · 원격 PC. 띠는 테마의 강조색, 원격 PC 의 창은 노란색. 혼자 볼 때는 주소 줄이 이름을 보여 준다 */
 .term-bar .pane-id { display:none; }
-.split-col { --band:var(--acc); } .split-col.away { --band:var(--warn); } .split-col.team { --band:var(--team); } /* a pane's colour (원격 PC · 협업 모드, whose head adds role and model): its head, and its folded head beside the browser */
+.split-col { --band:var(--gc, var(--acc)); } .split-col.away { --band:var(--warn); } .split-col.team { --band:var(--team); } /* a pane's colour (원격 PC · 협업 모드, whose head adds role and model): its head, and its folded head beside the browser */
 .split-col > .term-bar { margin:0 -4px; padding:4px 92px 4px 10px; background:color-mix(in srgb, var(--band) 9%, transparent); box-shadow:inset 0 2px 0 color-mix(in srgb, var(--band) 75%, transparent); }
 .pane-id .role { flex:none; padding:0 6px; border-radius:5px; font-size:10.5px; font-weight:700; color:var(--fg); background:color-mix(in srgb, var(--team) 30%, transparent); }
 .pane-id .role.lead { background:var(--team); color:#fff; }
@@ -677,14 +677,37 @@ pre.md { white-space:pre-wrap; font:12px/1.5 ui-monospace, Menlo, Consolas, "Cas
 .msg.ok { color:var(--ok); }
 
 /* right-click menu */
-.ctx { position:fixed; z-index:60; min-width:200px; padding:4px; background:var(--raised); border:1px solid var(--line2); border-radius:8px; box-shadow:0 12px 32px rgba(0,0,0,.55); font-size:12.5px; }
+.ctx { position:fixed; z-index:60; min-width:250px; max-width:380px; padding:6px; border-radius:12px; color:var(--fg); font-size:13px; background:color-mix(in srgb, var(--raised) 82%, transparent); backdrop-filter:blur(24px) saturate(160%);
+  border:1px solid color-mix(in srgb, var(--fg) 11%, transparent); box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 22px 50px rgba(0,0,0,.55), 0 3px 10px rgba(0,0,0,.35); }
 .ctx.hidden { display:none; }
-.ctx .item { padding:6px 12px; border-radius:5px; cursor:pointer; white-space:nowrap; }
-.ctx .item:hover { background:var(--acc); color:var(--on-acc); }
-.ctx .item.danger { color:var(--bad); }
-.ctx .item.danger:hover { background:var(--bad); color:var(--on-acc); }
-.ctx .sep { height:1px; margin:4px 6px; background:var(--line); }
-.ctx .head { padding:4px 12px 6px; color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:320px; }
+.ctx .item { position:relative; display:flex; align-items:center; gap:10px; height:31px; padding:0 10px; border-radius:7px; cursor:pointer; white-space:nowrap; }
+.ctx .item svg { width:15px; height:15px; flex:none; stroke:var(--dim); fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.ctx .item:hover { background:color-mix(in srgb, var(--acc) 17%, transparent); }
+.ctx .item:hover > svg { stroke:var(--acc); }
+.ctx .item .k { margin-left:auto; padding-left:16px; color:var(--dim); font-size:11px; }
+.ctx .item.danger { color:var(--bad); } .ctx .item.danger svg { stroke:var(--bad); }
+.ctx .item.danger:hover { background:color-mix(in srgb, var(--bad) 16%, transparent); }
+.ctx .sep { height:1px; margin:5px 8px; background:color-mix(in srgb, var(--fg) 9%, transparent); }
+.ctx .sec { padding:8px 10px 4px; color:var(--dim); font-size:10.5px; font-weight:650; letter-spacing:.06em; }
+.ctx .head { padding:6px 10px 6px; color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px; }
+/* the head: state · name · a tag (꺼짐 · 실행 중 · 창 N개), the folder below it */
+.ctx .hd { display:flex; align-items:center; gap:8px; padding:8px 10px 4px; }
+.ctx .hd .glyph { margin:0; }
+.ctx .hd > svg { width:15px; height:15px; flex:none; stroke:var(--acc); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.ctx .hd b { font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ctx .hd .tag { margin-left:auto; padding:2px 7px; border-radius:9px; color:var(--dim); font-size:10.5px; white-space:nowrap; background:color-mix(in srgb, var(--fg) 7%, transparent); }
+.ctx .path { padding:0 10px 6px 26px; color:var(--dim); font:11px ui-monospace, Menlo, Consolas, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* a side menu (묶음에 추가 ›): opens on hover, to the left near the window's right edge */
+.ctx .sub { display:none; position:absolute; top:-7px; left:calc(100% + 2px); min-width:200px; padding:6px; border-radius:12px; background:var(--raised); border:1px solid color-mix(in srgb, var(--fg) 11%, transparent); box-shadow:0 22px 50px rgba(0,0,0,.55); }
+.ctx.flip .sub { left:auto; right:calc(100% + 2px); }
+.ctx .has-sub:hover > .sub { display:block; }
+.ctx .has-sub::after { content:''; position:absolute; top:0; bottom:0; left:100%; width:8px; } /* the gap to the side menu keeps the hover */
+.ctx.flip .has-sub::after { left:auto; right:100%; }
+.ctx .chev { font-size:15px; }
+.ctx .gdot { width:9px; height:9px; margin:0 3px; border-radius:50%; flex:none; }
+.ctx .sw { display:flex; gap:9px; padding:4px 10px 8px 35px; }
+.ctx .sw i { width:15px; height:15px; border-radius:50%; cursor:pointer; }
+.ctx .sw i:hover { transform:scale(1.15); } .ctx .sw i.on { outline:2px solid var(--fg); outline-offset:2px; }
 #tip { display:none; position:fixed; z-index:50; max-width:560px; padding:8px 10px; background:var(--raised); color:var(--fg); border:1px solid var(--line2); border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.5); font-size:12px; line-height:1.45; white-space:pre-wrap; word-break:break-word; pointer-events:none; }
 #tip::first-line { color:var(--dim); font-family:ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace; font-size:11px; }
 dialog { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:10px; width:520px; }
@@ -1066,7 +1089,9 @@ html.keys-held #tabs .tab:has(.kn) .glyph { display:none; }
 /* 나란히 보기로 함께 보는 탭: 테두리 하나로 묶은 한 덩어리 · 지금 창은 칸이 채워짐 · 탭마다의 × 대신 끝에 하나 (나란히 보기만 푼다) */
 #tabs .tgroup { display:flex; align-items:center; flex:none; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; -webkit-app-region:no-drag; }
 #tabs .tgroup.team { --acc:var(--team); } /* 협업 모드: the same block in the team's colour, labelled 협업 */
-#tabs .tgroup.team .gicon { align-items:center; gap:4px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+#tabs .tgroup .gicon { align-items:center; gap:5px; font-size:11.5px; font-weight:700; white-space:nowrap; } /* a name shows when there are several groups (or it was given one) */
+#tabs .tgroup .gicon .gcnt { padding:0 6px; border-radius:8px; font-size:10.5px; background:color-mix(in srgb, var(--acc) 22%, transparent); font-variant-numeric:tabular-nums; }
+#tabs .tgroup.fold { padding:0 6px; } #tabs .tgroup.fold .gicon { height:100%; padding:0 2px; } #tabs .tgroup.fold:hover { background:color-mix(in srgb, var(--acc) 12%, transparent); } /* a folded group: name · 창 수 */
 /* 새 세션: 실행 방식 tabs in the title · 협업 모드's team as its four panes (#new-team) */
 #dlg-new h3 { display:flex; align-items:center; gap:10px; }
 #dlg-new .seg.modes { margin-left:auto; font-size:12px; font-weight:500; } #dlg-new .seg.modes button { padding:3px 11px; }

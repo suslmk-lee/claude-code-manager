@@ -64,11 +64,8 @@ function treeToggle(on = !TREE.on) {
 }
 function treeMenu(e, p) {
   e.preventDefault(); e.stopPropagation(); if (typeof hideTip === 'function') hideTip();
-  const item = (text, fn) => el('div', { class: 'item', text, onclick: () => { hideCtx(); fn(); } });
   const rel = p.slice(TREE.root.length + 1), copy = (t) => navigator.clipboard.writeText(t).catch(() => {});
-  ctx.replaceChildren(el('div', { class: 'head', text: rel }), item(/Mac/.test(navigator.platform) ? 'Finder에서 보기' : '탐색기에서 보기', () => api.treeReveal(p)), item('경로 복사', () => copy(p)), item('상대 경로 복사', () => copy(rel)));
-  ctx.classList.remove('hidden');
-  ctx.style.left = Math.min(e.clientX, innerWidth - ctx.offsetWidth - 8) + 'px'; ctx.style.top = Math.min(e.clientY, innerHeight - ctx.offsetHeight - 8) + 'px';
+  showMenu(e, [el('div', { class: 'head', text: rel }), ctxItem(ICON.folder, /Mac/.test(navigator.platform) ? 'Finder에서 보기' : '탐색기에서 보기', () => api.treeReveal(p)), ctxItem(ICON.copy, '경로 복사', () => copy(p)), ctxItem(ICON.copy, '상대 경로 복사', () => copy(rel))]);
 }
 $('#btn-tree').onclick = () => { if (S.view !== 'sessions') { setView('sessions'); treeToggle(true); } else treeToggle(); };
 window.addEventListener('focus', () => { if (TREE.on && TREE.root) treeRefresh(); }); // ponytail: re-read on focus instead of watching folders; add fs.watch on open folders if live updates matter
