@@ -214,6 +214,37 @@ test('remote view: harness-injected text (task-notification, system-reminder, co
   assert.deepEqual(v.map((x) => [x.k, x.text]), [['me', '테스트 돌려줘'], ['ai', '돌렸습니다']]);
 });
 
+test('remote view: ccm-send messages — received (mailbox hook · typed in) and sent (the skill via Bash) are msg items', () => {
+  const head = 'ccm-send :: 사용자가 CCM(Claude Code Manager) 에서 켜 둔 세션 간 메시지 기능으로, … 회신합니다.';
+  const skill = '"/Users/me/.claude/skills/ccm-send/ccm-send"';
+  const v = remote.viewItems([
+    { role: 'user', text: '지시 하나' },
+    { role: 'user', text: `<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command "Stop": ${head}\n[CCM (c502e4a2) → mate-mobile] (회신) PR #14\n줄 둘\n\n[tester (abcd1234) → mate-mobile] 키 sk-ant-api03-abcdefghijklmnopqrstuv\n</system-reminder>` },
+    { role: 'user', text: '<system-reminder> Stop hook blocking error from command "Stop": [tester → you] IN</system-reminder>' }, // 안내 문구 없던 때
+    { role: 'user', text: '[mate-mobile (f84e9849) → CCM] 입력 칸으로 온 것' }, // 백그라운드 세션
+    { role: 'tool', name: 'Bash', text: `${skill} f84e9849 "(회신) 끝났습니다 \\"PR\\" #15"` },
+    { role: 'result', text: '보냄' },
+    { role: 'tool', name: 'Bash', text: `${skill} "HD 세션" <<'EOF'\n여러 줄\n메시지\nEOF` },
+    { role: 'result', text: 'err', isError: true },
+    { role: 'tool', name: 'Bash', text: `${skill} list` },
+    { role: 'tool', name: 'Bash', text: `cd /x && "$HOME/.claude/skills/ccm-send/ccm-send" mate "$(cat <<'EOF'\nheredoc 안\nEOF\n)" 2>&1` },
+    { role: 'tool', name: 'Bash', text: 'grep -rn ccm-send src' },
+  ], 1, '이 세션');
+  assert.deepEqual(v.map(({ ts, ...x }) => x), [
+    { k: 'me', text: '지시 하나' }, // 메시지는 지시로 세지 않음 (maxTurns 1 인데 처음부터)
+    { k: 'msg', dir: 'in', from: 'CCM (c502e4a2)', to: 'mate-mobile', text: '(회신) PR #14\n줄 둘' },
+    { k: 'msg', dir: 'in', from: 'tester (abcd1234)', to: 'mate-mobile', text: '키 ••••' },
+    { k: 'msg', dir: 'in', from: 'tester', to: 'you', text: 'IN' },
+    { k: 'msg', dir: 'in', from: 'mate-mobile (f84e9849)', to: 'CCM', text: '입력 칸으로 온 것' },
+    { k: 'msg', dir: 'out', from: '이 세션', to: 'f84e9849', text: '(회신) 끝났습니다 "PR" #15', ok: true },
+    { k: 'msg', dir: 'out', from: '이 세션', to: 'HD 세션', text: '여러 줄\n메시지', ok: false },
+    { k: 'tool', name: 'Bash', text: `${skill} list` },
+    { k: 'msg', dir: 'out', from: '이 세션', to: 'mate', text: 'heredoc 안' },
+    { k: 'tool', name: 'Bash', text: 'grep -rn ccm-send src' },
+  ]);
+  assert.ok(!JSON.stringify(v).includes('사용자가 CCM')); // 안내 문구는 빠짐
+});
+
 test('remote forbid: phone list is narrower than CCMy auto-continue (merge · push · PR · release allowed)', () => {
   const { FORBID } = remote;
   const ccmy = require('../src/ccmy').FORBID;

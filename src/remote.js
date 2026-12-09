@@ -115,13 +115,64 @@ const mask = (t) => String(t || '').replace(SECRET, '••••').replace(/((?
 const SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
 const human = (t) => String(t || '').replace(SYS, '').trim();
 const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
-function viewItems(turns, maxTurns = 10) {
+// 세션 간 메시지 (ccm-send) :: 받은 것은 user 글의 "[보낸 (id) → 받는] 본문" 줄 — 우편함으로 오면 Stop 훅 알림 (system-reminder) 안,
+// 안내 문구 (ccmsend.js INBOX_HEAD) 뒤. 본문은 다음 머리줄 · 태그 끝까지. rest :: 메시지를 뺀 나머지 (human() 이 거름)
+const MSG_HEAD = /(?:^|\n|": )\[([^[\]\n]{1,120}?) → ([^[\]\n]{1,120}?)\] /g;
+function inMsgs(text) {
+  const s = String(text || ''), hits = [...s.matchAll(MSG_HEAD)], msgs = [];
+  let rest = '', at = 0;
+  hits.forEach((m, i) => {
+    const body = m.index + m[0].length, close = s.indexOf('</system-reminder>', body), next = hits[i + 1]?.index ?? s.length;
+    const end = close >= 0 && close < next ? close : next;
+    msgs.push({ from: m[1].trim(), to: m[2].trim(), text: s.slice(body, end).trim() });
+    rest += s.slice(at, m.index + m[0].indexOf('[')); at = end;
+  });
+  return { msgs, rest: rest + s.slice(at) };
+}
+// 보낸 것 :: Bash 로 부른 ccm-send 스킬 — "…/ccm-send" <세션> <메시지…> · <<'EOF' 본문 EOF · "$(cat <<'EOF' … EOF)". list 는 null
+function outMsg(cmd) {
+  const s = String(cmd || ''), m = /skills\/ccm-send(?:-dev)?\/ccm-send(?:-dev)?["']?[ \t]+/.exec(s);
+  if (!m) return null;
+  let i = m.index + m[0].length;
+  const word = () => { // 셸 낱말 하나 (따옴표 · 백슬래시 풀기). 줄 끝 · ; & | < > ) 에서 멈춤
+    while (s[i] === ' ' || s[i] === '\t') i++;
+    if (i >= s.length || /[\n;&|<>)]/.test(s[i])) return null;
+    let w = '';
+    while (i < s.length && !/[\s;&|<>)]/.test(s[i])) {
+      if (s[i] === "'") { const e = s.indexOf("'", i + 1) < 0 ? s.length : s.indexOf("'", i + 1); w += s.slice(i + 1, e); i = e + 1; }
+      else if (s[i] === '"') { i++; while (i < s.length && s[i] !== '"') { if (s[i] === '\\' && /["\\$`]/.test(s[i + 1] || '')) i++; w += s[i++]; } i++; }
+      else if (s[i] === '\\') { w += s[i + 1] || ''; i += 2; }
+      else w += s[i++];
+    }
+    return w;
+  };
+  const to = word();
+  if (!to || to === 'list') return null;
+  while (s[i] === ' ' || s[i] === '\t') i++;
+  const doc = (t) => { const h = /^<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)(?:\n\t*\2(?:\n|$)|$)/.exec(t); return h ? h[3] : null; };
+  let text = doc(s.slice(i));
+  if (text == null) {
+    const parts = [];
+    for (let w; (w = word()) != null;) { if (s[i] === '>' || s[i] === '<') break; parts.push(w); } // 2>&1 의 2 는 메시지가 아님
+    text = parts.join(' ');
+    const sub = /^\$\(cat (<<[\s\S]*)\)$/.exec(text.trim()); // "$(cat <<'EOF' … EOF)"
+    if (sub) text = doc(sub[1]) ?? text;
+  }
+  return text.trim() ? { to, text: text.trim() } : null;
+}
+// name :: 이 세션 이름 (보낸 메시지의 from)
+function viewItems(turns, maxTurns = 10, name = '') {
   const items = [];
   for (const t of turns) {
-    if (t.role === 'user') { const tx = human(t.text); if (tx) items.push({ k: 'me', text: cut(mask(tx), 4000), ts: t.ts }); }
-    else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 4000), ts: t.ts });
-    else if (t.role === 'tool') items.push({ k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
-    else if (t.role === 'result') { const open = items.find((x) => x.k === 'tool' && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만
+    if (t.role === 'user') {
+      const { msgs, rest } = inMsgs(t.text);
+      for (const x of msgs) items.push({ k: 'msg', dir: 'in', from: x.from, to: x.to, text: cut(mask(x.text), 4000), ts: t.ts });
+      const tx = human(rest); if (tx) items.push({ k: 'me', text: cut(mask(tx), 4000), ts: t.ts });
+    } else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 4000), ts: t.ts });
+    else if (t.role === 'tool') {
+      const o = t.name === 'Bash' && outMsg(t.text);
+      items.push(o ? { k: 'msg', dir: 'out', from: name, to: o.to, text: cut(mask(o.text), 4000), ts: t.ts } : { k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
+    } else if (t.role === 'result') { const open = items.find((x) => (x.k === 'tool' || (x.k === 'msg' && x.dir === 'out')) && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만 (보낸 메시지도: 보내졌는지)
   }
   let n = 0, start = 0; // 끝에서 10번째 내 지시부터
   for (let i = items.length - 1; i >= 0; i--) if (items[i].k === 'me' && ++n === maxTurns) { start = i; break; }
@@ -212,7 +263,7 @@ async function tick() {
     for (const short of res?.views || []) { // 폰이 보고 있는 세션의 대화
       const s = sessions.find((x) => x.id === short);
       const tr = s?.sessionId && await deps.transcript?.(s.sessionId).catch(() => null);
-      if (tr) await post('/ccm/view', { session: short, items: viewItems(tr.turns || []) }).catch(() => {});
+      if (tr) await post('/ccm/view', { session: short, items: viewItems(tr.turns || [], 10, s.name || '') }).catch(() => {});
     }
   } catch { /* 창이 아직 없음 등 :: 다음 틱 */ } finally { busy = false; }
 }
