@@ -1090,7 +1090,10 @@ html.keys-held #tabs .tab:has(.kn) .glyph { display:none; }
 #tabs .tgroup { display:flex; align-items:center; flex:none; height:30px; margin:0 4px 2px; padding:0 2px 0 4px; -webkit-app-region:no-drag; }
 #tabs .tgroup.team { --acc:var(--team); } /* 협업 모드: the same block in the team's colour, labelled 협업 */
 #tabs .tgroup .gicon { align-items:center; gap:5px; font-size:11.5px; font-weight:700; white-space:nowrap; } /* a name shows when there are several groups (or it was given one) */
-#tabs .tgroup .gicon .gcnt { padding:0 6px; border-radius:8px; font-size:10.5px; background:color-mix(in srgb, var(--acc) 22%, transparent); font-variant-numeric:tabular-nums; }
+#tabs .tgroup .gicon .gdots { display:inline-flex; align-items:center; gap:5px; margin:0 2px 0 1px; } #tabs .tgroup .gicon .gdots .glyph { margin:0; }
+/* a folded group with a question (yellow) or a finished job (green) in it: its frame lights the way a tab's name does */
+html[data-surface] #tabs .tgroup.fold.ask { background:color-mix(in srgb, var(--warn) 13%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 75%, transparent); }
+html[data-surface] #tabs .tgroup.fold.done { background:color-mix(in srgb, var(--ok) 11%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--ok) 65%, transparent); }
 #tabs .tgroup.fold { padding:0 6px; } #tabs .tgroup.fold .gicon { height:100%; padding:0 2px; } #tabs .tgroup.fold:hover { background:color-mix(in srgb, var(--acc) 12%, transparent); } /* a folded group: name · 창 수 */
 /* 새 세션: 실행 방식 tabs in the title · 협업 모드's team as its four panes (#new-team) */
 #dlg-new h3 { display:flex; align-items:center; gap:10px; }

@@ -289,14 +289,15 @@ function renderTabs() {
   const box = (g, tabs, mem) => {
     const gt = groupTeam(g), fold = g !== open, see = () => openSession(g.ids.includes(S.sel) ? S.sel : mem[0].sessionId); // 협업 모드: the team's colour, its × ends the team
     const label = gt ? '협업' : S.groups.length > 1 || g.name ? gName(g) : null, wait = mem.some((x) => S.unseen.has(x.sessionId)), done = mem.some((x) => fresh(x));
-    return el('div', { class: 'tgroup' + (gt ? ' team' : '') + (fold ? ' fold' : '') + (S.view === 'sessions' && g.ids.includes(S.sel) ? ' on' : ''), style: g.color && !gt ? `--acc:${g.color}` : null,
+    return el('div', { class: 'tgroup' + (gt ? ' team' : '') + (fold ? ' fold' + (wait ? ' ask' : done ? ' done' : '') : '') + (S.view === 'sessions' && g.ids.includes(S.sel) ? ' on' : ''), style: g.color && !gt ? `--acc:${g.color}` : null,
       // another tab dragged onto it joins as the last pane (up to four); a full group takes no drop on its own frame
       ondragover: (e) => { if (!S.dragTab) return; e.stopPropagation(); if (!takes(g)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; e.currentTarget.classList.add('drop-in'); },
       ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-in'); },
       ondrop: (e) => { if (!takes(g)) return; e.preventDefault(); e.stopPropagation(); const id = S.dragTab; S.dragTab = null; addSplit(id, g); } },
-      el('span', { class: 'gicon', 'data-tip': fold ? `${gName(g)} · 창 ${mem.length}개 · 누르면 이 묶음을 봅니다` : gt ? `협업 · ${gt.name} · 누르면 팀 기록 (누가 누구에게 무엇을)` : '나란히 보기 · 누르면 이 묶음을 봅니다 · 오른쪽 클릭: 이름 · 색 · 풀기 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다',
+      el('span', { class: 'gicon', 'data-tip': fold ? `${gName(g)} · 누르면 이 묶음을 봅니다\n${mem.map((x) => `· ${x.name}${S.unseen.has(x.sessionId) ? ' — 입력 대기' : fresh(x) ? ' — 완료' : ''}`).join('\n')}` : gt ? `협업 · ${gt.name} · 누르면 팀 기록 (누가 누구에게 무엇을)` : '나란히 보기 · 누르면 이 묶음을 봅니다 · 오른쪽 클릭: 이름 · 색 · 풀기 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다',
         onclick: () => (fold || !gt ? see() : api.teamLog(gt.id)), oncontextmenu: gt ? null : (e) => groupCtx(e, g, see) },
-      svgIcon(gt ? ICON.team : ICON.grid), label ? el('b', { text: label }) : null, fold ? el('span', { class: 'gcnt', text: String(mem.length) }) : null,
+      // folded: each window's status dot (the one its tab has) in place of a count, so a question or a finished job shows from here
+      svgIcon(gt ? ICON.team : ICON.grid), label ? el('b', { text: label }) : null, fold ? el('span', { class: 'gdots' }, ...mem.map((x) => el('span', { class: `glyph ${activity(x)}${fresh(x)} ${x.live || x.local ? 'live' : 'off'}` }))) : null,
       fold && (wait || done) ? el('span', { class: 'pill' + (wait ? '' : ' ok'), text: wait ? '입력' : '완료' }) : null),
       ...(fold ? [] : [...tabs,
         el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '묶음 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null, g); } }),

@@ -124,7 +124,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   묶음에 추가 › picks a group (colour dot · n / 4) and appends up to four. A group is fixed and ordered; its tabs sit together
   as one outlined block in pane order (drag inside it to reorder the panes, drag another tab onto it — or onto a folded one — to add
   that one; its × ends the group and leaves the tabs). The group on screen (else the last one seen) is unfolded; the others fold to
-  one chip (name · 창 수 · 「입력」 if one waits) — click it to see that group. With several groups each shows its name
+  one chip (name · each window's status dot · 「입력」 / 「완료」; the chip's frame turns yellow while one waits for an answer,
+  green when one finished unseen; its tooltip says which) — click it to see that group. With several groups each shows its name
   (묶음 N until renamed). Right-click a group's icon: 이 묶음 보기 · 이름 바꾸기 · 색 (the block, its panes' bands and border) ·
   묶음 풀기 (tabs stay) · 묶음 닫기 (closes its tabs). Each group remembers its own layout and sizes.
   A 원격 PC's pane keeps its place while that PC reconnects after a restart.
