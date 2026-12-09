@@ -11,8 +11,12 @@ const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: root, stdio: '
 if (!argv.includes('--no-dist') && (run('node', ['scripts/sync-sdk.js']).status || run('node', ['scripts/dist.js']).status)) process.exit(1)
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
 const tag = `v${version}`
-const files = fs.readdirSync(path.join(root, 'dist')).filter((f) => f.includes(version) && /\.(dmg|exe)$/i.test(f)).map((f) => path.join('dist', f))
-if (!files.length) { console.error(`release: no installer for ${version} in dist/`); process.exit(1) }
+const installers = fs.readdirSync(path.join(root, 'dist')).filter((f) => f.includes(version) && /\.(dmg|exe)$/i.test(f)).map((f) => path.join('dist', f))
+if (!installers.length) { console.error(`release: no installer for ${version} in dist/`); process.exit(1) }
+// each installer with its <name>.sha256 (shasum format): the app checks the download against it before installing (update.js)
+const sum = (f) => require('crypto').createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex')
+for (const f of installers) fs.writeFileSync(path.join(root, `${f}.sha256`), `${sum(f)}  ${path.basename(f)}\n`)
+const files = installers.flatMap((f) => [f, `${f}.sha256`])
 if (!argv.includes('--no-commit')) { // the tag should point at the commit that carries this version
   run('git', ['add', 'package.json', 'package-lock.json'])
   if (spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: root }).status) run('git', ['commit', '-q', '-m', `Version: repo at ${tag} (released)`])
@@ -20,7 +24,10 @@ if (!argv.includes('--no-commit')) { // the tag should point at the commit that 
 }
 const exists = spawnSync('gh', ['release', 'view', tag], { cwd: root, stdio: 'ignore' }).status === 0
 const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim() // without --target a new tag lands on the default branch (main), not on what was built
+// a new release's body: 바뀐 점 from the commit subjects (scripts/release-notes.js), the app's update dialog shows it
+const notesFile = path.join(root, 'dist', 'release-notes.md')
+if (!exists) { spawnSync('git', ['fetch', '-q', '--tags'], { cwd: root }); fs.writeFileSync(notesFile, require('./release-notes').releaseNotes({ version, ref: sha, cwd: root })) }
 const r = exists ? run('gh', ['release', 'upload', tag, ...files, '--clobber'])
-  : run('gh', ['release', 'create', tag, ...files, '--title', tag, '--generate-notes', '--target', sha])
+  : run('gh', ['release', 'create', tag, ...files, '--title', tag, '--notes-file', notesFile, '--target', sha])
 if (!r.status) console.log(`${exists ? 'added to' : 'published'} release ${tag}: ${files.join(', ')}`)
 process.exit(r.status == null ? 1 : r.status)

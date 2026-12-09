@@ -1,8 +1,9 @@
 'use strict';
 // App updates without a server: the public repo's GitHub Release feed. `latest` asks releases/latest (no token; 60 calls/h is
 // plenty for a check at start and every few hours), compares the tag with the running version and picks this machine's
-// installer among the assets. `fetchAsset` streams it into ~/Downloads. macOS: `installMac` swaps the app in place and reopens it; elsewhere the file is opened (an exe runs).
-const https = require('https'), fs = require('fs'), path = require('path'), os = require('os');
+// installer among the assets. `fetchAsset` streams it into a folder and checks it against the release's <name>.sha256.
+// macOS: `installMac` swaps the app in place and reopens it; elsewhere the file is opened (an exe runs).
+const https = require('https'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const REPO = 'suslmk-lee/claude-code-manager';
 const UA = 'claude-code-manager';
@@ -24,13 +25,20 @@ function getJson(url) {
     }).on('error', reject).on('timeout', function () { this.destroy(new Error('timeout')); });
   });
 }
+// the release body has a "## vX.Y.Z · 날짜" section for each recent version (scripts/release-notes.js): the ones newer than this
+// app, so a skipped version's changes show too. A body without such sections (older releases) as it is
+function notesSince(body, current) {
+  const parts = String(body || '').split(/^(?=## v\d)/m);
+  if (parts.length < 2) return parts[0].trim();
+  return parts.filter((p) => { const m = /^## (v[\d.]+)/.exec(p); return m && newer(current, m[1]); }).join('').trim();
+}
 let memo = { at: 0, v: null };
 async function latest(current, { force = false, fetch = getJson } = {}) {
   if (!force && memo.v && Date.now() - memo.at < 3600000) return memo.v;
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`);
-  const asset = pickAsset(r.assets);
-  const v = { tag: r.tag_name || '', version: String(r.tag_name || '').replace(/^v/, ''), newer: newer(current, r.tag_name), name: r.name || r.tag_name || '', notes: r.body || '', url: r.html_url || `https://github.com/${REPO}/releases`,
-    publishedAt: r.published_at || null, asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size || 0 } : null, checkedAt: Date.now() };
+  const asset = pickAsset(r.assets), sum = asset && (r.assets || []).find((a) => a && a.name === `${asset.name}.sha256`);
+  const v = { tag: r.tag_name || '', version: String(r.tag_name || '').replace(/^v/, ''), newer: newer(current, r.tag_name), name: r.name || r.tag_name || '', notes: notesSince(r.body, current), url: r.html_url || `https://github.com/${REPO}/releases`,
+    publishedAt: r.published_at || null, asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size || 0, sha256: sum ? sum.browser_download_url : null } : null, checkedAt: Date.now() };
   memo = { at: Date.now(), v };
   return v;
 }
@@ -49,10 +57,18 @@ function download(url, dest, progress, hops = 0) {
     }).on('error', reject).on('timeout', function () { this.destroy(new Error('timeout')); });
   });
 }
+const sha256 = (file) => new Promise((resolve, reject) => { const h = crypto.createHash('sha256'); fs.createReadStream(file).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject); });
+// progress({ phase: 'download', got, total } · { phase: 'verify' }). A release with <name>.sha256 (from 0.1.128) must match it
 async function fetchAsset(info, dir, progress) {
   if (!info || !info.asset) throw new Error('이 플랫폼용 설치 파일이 릴리스에 없습니다');
   const dest = path.join(dir || path.join(os.homedir(), 'Downloads'), info.asset.name);
-  await download(info.asset.url, dest, progress);
+  await download(info.asset.url, dest, (got, total) => progress?.({ phase: 'download', got, total }));
+  if (info.asset.sha256) {
+    progress?.({ phase: 'verify' });
+    const want = String(await fs.promises.readFile(await download(info.asset.sha256, `${dest}.sha256`), 'utf8')).trim().split(/\s+/)[0].toLowerCase();
+    fs.promises.rm(`${dest}.sha256`, { force: true }).catch(() => {});
+    if (want !== await sha256(dest)) { await fs.promises.rm(dest, { force: true }); throw new Error('내려받은 파일이 릴리스의 체크섬과 다릅니다. 다시 시도해 주세요'); }
+  }
   return dest;
 }
 // ---- install without the user closing the app (macOS) ----
@@ -76,9 +92,16 @@ async function installMac(dmg, target, { pid = process.pid, relaunch = true } = 
     await fs.promises.rm(staged, { recursive: true, force: true });
     await run('ditto', [path.join(mnt, name), staged]);
   } finally { await run('hdiutil', ['detach', mnt, '-force']).catch(() => {}); fs.promises.rm(mnt, { recursive: true, force: true }).catch(() => {}); }
-  // ponytail: waits up to 30 s for the app to exit, then swaps anyway (a hung quit would otherwise leave the update staged forever)
-  const sh = 'n=0; while kill -0 "$2" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; rm -rf "$1.old"; mv "$1" "$1.old" && { mv "$1.update" "$1" && rm -rf "$1.old" || mv "$1.old" "$1"; }; [ "$3" = 1 ] && open "$1"';
+  // the same app, intact: this app's bundle id, and a signature that checks out (ad-hoc too) whenever this app's does
+  const fail = async (msg) => { await fs.promises.rm(staged, { recursive: true, force: true }); throw new Error(msg); };
+  const id = (app) => run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')]).then((s) => s.trim(), () => null);
+  const want = await id(target), got = await id(staged);
+  if (want && got !== want) await fail(`설치 이미지의 앱이 이 앱이 아닙니다 (번들 ID ${got || '없음'})`);
+  const signed = (app) => run('codesign', ['--verify', '--deep', '--strict', app]).then(() => null, (e) => e.message);
+  if (want && !(await signed(target))) { const bad = await signed(staged); if (bad) await fail(`새 버전의 서명이 맞지 않습니다 (${bad})`); }
+  // waits up to 60 s for the app to exit; still running → gives up and removes the staged copy (never swaps a running app)
+  const sh = 'n=0; while kill -0 "$2" 2>/dev/null; do n=$((n+1)); [ $n -gt 300 ] && { rm -rf "$1.update"; exit 1; }; sleep 0.2; done; rm -rf "$1.old"; mv "$1" "$1.old" && { mv "$1.update" "$1" && rm -rf "$1.old" || mv "$1.old" "$1"; }; [ "$3" = 1 ] && open "$1"';
   spawn('/bin/sh', ['-c', sh, 'sh', target, String(pid), relaunch ? '1' : '0'], { detached: true, stdio: 'ignore' }).unref();
   return target;
 }
-module.exports = { REPO, newer, pickAsset, latest, fetchAsset, download, macTarget, installMac };
+module.exports = { REPO, newer, notesSince, pickAsset, latest, fetchAsset, download, macTarget, installMac };

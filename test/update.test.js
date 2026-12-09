@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { newer, pickAsset, latest } = require('../src/update');
+const { newer, notesSince, pickAsset, latest, fetchAsset } = require('../src/update');
 
 test('newer compares x.y.z tags against the running version', () => {
   assert.equal(newer('0.1.7', 'v0.1.8'), true);
@@ -29,4 +29,33 @@ test('latest reads the release feed once an hour and flags a newer tag', async (
   if (process.platform === 'darwin' && process.arch === 'arm64') assert.equal(a.asset.name, 'Claude Code Manager-0.1.9-arm64.dmg');
   await latest('0.1.7', { fetch }); assert.equal(calls, 1); // memoised
   await latest('0.1.7', { force: true, fetch }); assert.equal(calls, 2);
+});
+
+test('latest keeps the notes of the versions above this one and finds the installer checksum', async () => {
+  const body = '## v0.1.9 · 2026-12-09\n\n### 새 기능\n- 셋\n\n## v0.1.8 · 2026-12-08\n\n- 둘\n\n## v0.1.7 · 2026-12-07\n\n- 하나\n';
+  assert.equal(notesSince(body, '0.1.7'), '## v0.1.9 · 2026-12-09\n\n### 새 기능\n- 셋\n\n## v0.1.8 · 2026-12-08\n\n- 둘');
+  assert.equal(notesSince('**Full Changelog**: x', '0.1.7'), '**Full Changelog**: x'); // older releases: as they are
+  const dmg = `Claude Code Manager-0.1.9${process.arch === 'arm64' ? '-arm64' : ''}.dmg`;
+  const fetch = async () => ({ tag_name: 'v0.1.9', body, assets: [{ name: dmg, browser_download_url: 'd' }, { name: `${dmg}.sha256`, browser_download_url: 's' }] });
+  const a = await latest('0.1.8', { force: true, fetch });
+  assert.equal(a.notes, '## v0.1.9 · 2026-12-09\n\n### 새 기능\n- 셋');
+  if (process.platform === 'darwin') assert.equal(a.asset.sha256, 's');
+});
+
+test('fetchAsset checks the download against the release checksum and drops a bad one', async () => {
+  const http = require('http'), https = require('https'), fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+  const file = Buffer.from('installer bytes'), good = crypto.createHash('sha256').update(file).digest('hex');
+  let sum = good;
+  const srv = http.createServer((q, r) => r.end(q.url === '/f' ? file : `${sum}  x.dmg\n`)).listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}`, get = https.get, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-sum-'));
+  https.get = http.get; // the release host speaks https; a local http server stands in
+  try {
+    const info = { asset: { name: 'x.dmg', url: `${base}/f`, sha256: `${base}/s` } }, phases = [];
+    const out = await fetchAsset(info, dir, (p) => phases.push(p.phase));
+    assert.equal(fs.readFileSync(out, 'utf8'), 'installer bytes');
+    assert.deepEqual([...new Set(phases)], ['download', 'verify']);
+    sum = 'f'.repeat(64);
+    await assert.rejects(fetchAsset(info, dir), /체크섬/);
+    assert.ok(!fs.existsSync(out), 'a file that does not match is removed');
+  } finally { https.get = get; srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -147,8 +147,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **단축키 안내** — 설정 › 단축키 (also 탭 menu) lists every shortcut; the list and the menu come from one table (`SHORTCUTS` in main.js).
 - **작업 완료 알림** — a session that worked 10 s or longer and then stops fires a notification (not for the session on screen);
   설정 › 알림 turns it off. Needs-input notifications are separate and always on.
-- **App update** — the header shows 「업데이트 vX」 when a newer GitHub release exists. macOS: one click downloads the dmg,
-  the app closes itself, swaps its bundle in place and reopens (`src/update.js` `installMac`). Elsewhere the installer is opened.
+- **App update** — the header's version chip (click: check now; tooltip: 최신 · when it last asked · ⚠ why a check failed;
+  `npm start` shows 「개발 빌드」 and never checks) and, when a newer GitHub release exists (checked 10 s after start, then
+  every 3 h), a 「업데이트 vX」 button. Both open a dialog with 바뀐 점 first — the release body's sections for every version
+  above this one — then 「지금 업데이트」 runs 내려받기 → 체크섬 확인 (the release's `<installer>.sha256`) → 앱 꺼내기 · 확인
+  (same bundle ID, a signature that verifies) → 다시 열기 inside it. macOS downloads to a temp folder and swaps the bundle in
+  place once the app quits (`src/update.js` `installMac`; if it hasn't quit in 60 s the swap is dropped). Elsewhere the
+  installer goes to ~/Downloads and is opened. `npm run release` writes the body from commit subjects
+  (`scripts/release-notes.js`: 새 기능 · 고친 점 · 그 밖의 변경, the last 5 versions) and uploads a `.sha256` per installer.
 - **CCMy** — a floating agent in the corner (`src/ccmy.js`, Agent SDK, haiku, not saved as a session). 대화: ask about
   sessions or tell it what a session should do; its only tools are list sessions, read a session's recent turns, open a
   session, and type into a running background session — the last one only after a 보내기 click on the confirm card. A

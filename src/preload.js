@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('api', {
   checkUpdate: (force) => ipcRenderer.invoke('update:check', !!force),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: (file) => ipcRenderer.invoke('update:install', file),
+  updateAuto: ipcRenderer.sendSync('update:auto'), // installs itself (macOS app in a writable folder); otherwise the file is opened
   openReleasePage: (url) => ipcRenderer.send('update:open', url),
   onUpdate: (cb) => ipcRenderer.on('update:available', (_e, info) => cb(info)),
   onUpdateProgress: (cb) => ipcRenderer.on('update:progress', (_e, p) => cb(p)),

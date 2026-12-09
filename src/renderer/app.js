@@ -1612,39 +1612,110 @@ function keysPage() {
   return el('div', { class: 'keys-body' }, ...groups.flatMap((g) => [el('h4', { text: g }), el('div', { class: 'keys-grid' }, ...rows.filter((r) => r.group === g).flatMap((r) => [el('span', { text: r.label }), el('kbd', { text: accLabel(r.acc) })]))]),
     el('p', { class: 'hint', text: '터미널에 포커스가 있어도 동작합니다. 같은 목록이 상단 메뉴 「탭」에도 있습니다.' }));
 }
-// ---------- app update: a GitHub Release newer than this build puts a button in the header; a click downloads this machine's
-// installer into ~/Downloads and opens it (the user drags the app over the installed one). 설정 › 정보 · 업데이트 (or the 설정 footer) asks now. ----------
-let UPD = null;
+// ---------- app update: the header's version chip (누르면 확인 · 마지막 확인 · ⚠ 실패 이유 · 개발 빌드) and, when a GitHub Release is
+// newer, an 「업데이트 vX」 button. Both open one dialog: 바뀐 점 first (the versions since this one), then 「지금 업데이트」 runs
+// 내려받기 → 체크섬 확인 → 앱 꺼내기 · 확인 → 다시 열기 inside it (macOS installs itself; elsewhere the installer is opened). ----------
+let UPD = null, UPD_BUSY = false, UPD_AT = 0, lastCheck = null;
+const UPD_STEPS = api.updateAuto ? ['내려받기', '체크섬 확인', '앱 꺼내기 · 확인', '다시 열기'] : ['내려받기', '체크섬 확인', '설치 파일 열기'];
+const verChip = $('#ver-chip');
+function paintChip() {
+  if (api.dev) { verChip.textContent = '개발 빌드'; verChip.dataset.tip = `v${api.appVersion} · npm start 로 띄운 개발 실행이라 업데이트를 확인하지 않습니다`; return; }
+  const c = lastCheck;
+  verChip.classList.toggle('warn', !!c?.error);
+  verChip.textContent = `${c?.error ? '⚠ ' : ''}v${api.appVersion}`;
+  verChip.dataset.tip = !c ? '누르면 새 버전이 있는지 확인합니다'
+    : `${c.error ? `업데이트 확인 실패 · ${c.error}` : UPD?.newer ? `새 버전 v${UPD.version} 있음` : c.none ? '게시된 릴리스 없음' : '최신 버전'} · ${fmtAgo(c.at)} 확인\n누르면 다시 확인합니다`;
+}
+verChip.addEventListener('pointerenter', paintChip); // "N분 전" as of now
+verChip.onclick = async () => {
+  if (api.dev || UPD_BUSY) return;
+  verChip.textContent = '확인 중…';
+  const r = await api.checkUpdate(true);
+  showUpdate(r);
+  if (r?.newer) { openUpdate(); return; }
+  verChip.textContent = r?.error ? '⚠ 확인 실패' : r?.none ? '릴리스 없음' : '최신 버전';
+  setTimeout(paintChip, 2500);
+};
+// every check result (the 3-hourly one from main, 설정's 업데이트 확인, the chip): a failed check keeps what the last good one said
 function showUpdate(info) {
-  UPD = info; const b = $('#btn-update');
-  if (!info || !info.newer) { b.hidden = true; return; }
-  b.hidden = false; b.textContent = `업데이트 v${info.version}`;
-  b.dataset.tip = `${info.name || info.tag}${info.publishedAt ? ` · ${fmtLocalDate(info.publishedAt)}` : ''}\n${info.asset ? `누르면 ${info.asset.name}을(를) 내려받아 엽니다` : '이 플랫폼용 파일이 없어 릴리스 페이지를 엽니다'}${info.notes ? `\n\n${info.notes.slice(0, 400)}` : ''}`;
+  if (!info) return;
+  lastCheck = { at: info.checkedAt || Date.now(), error: info.error || null, none: !!info.none };
+  if (!info.error) UPD = info;
+  const b = $('#btn-update');
+  if (!UPD_BUSY) { b.hidden = !UPD?.newer; if (UPD?.newer) { b.textContent = `업데이트 v${UPD.version}`; b.dataset.tip = '누르면 바뀐 점을 보여 줍니다'; } }
+  paintChip();
 }
 api.onUpdate(showUpdate);
-api.onUpdateProgress(({ got, total }) => { $('#btn-update').textContent = total ? `내려받는 중 ${Math.round(got / total * 100)}%` : `내려받는 중 ${fmtBytes(got)}`; });
-async function downloadUpdateFlow() {
-  const b = $('#btn-update');
-  if (!UPD?.asset) { api.openReleasePage(UPD?.url); return; }
-  b.hidden = false; b.disabled = true; const r = await api.downloadUpdate(); b.disabled = false; b.textContent = `업데이트 v${UPD.version}`;
-  if (r?.error) { askConfirm(`내려받기 실패: ${r.error}`, { title: '업데이트', ok: '확인', notice: true }); return; }
-  if (r.auto) { // macOS: the app closes itself, swaps the bundle and reopens
-    if (!await askConfirm(`앱을 닫고 v${UPD.version}을 설치한 뒤 다시 엽니다. 10초쯤 걸립니다.\n\n열어 둔 탭은 그대로 돌아오고, 백그라운드 세션은 계속 실행됩니다. 셸 패널과 챗 세션은 닫힙니다.`, { title: `v${UPD.version} 설치`, ok: '설치하고 다시 시작', danger: false })) return;
-    b.disabled = true; b.textContent = '설치하는 중…';
-    const i = await api.installUpdate(r.file);
-    if (i?.error) { b.disabled = false; b.textContent = `업데이트 v${UPD.version}`; askConfirm(`설치 실패: ${i.error}\n\n${r.file} 을 직접 열어 설치해 주세요.`, { title: '업데이트', ok: '확인', notice: true }); }
+// the release body (scripts/release-notes.js): "## vX · YYYY-MM-DD", "### 새 기능 | 고친 점 | …", "- 한 줄"; anything else as a line
+function updNotes(md) {
+  const out = []; let ul = null, m;
+  for (const line of String(md || '').split('\n')) {
+    if ((m = /^## (v[\d.]+)(?: · \d{4}-(\d\d)-(\d\d))?/.exec(line))) { ul = null; out.push(el('h4', {}, m[1], m[2] ? el('span', { text: `${+m[2]}/${+m[3]}` }) : null)); }
+    else if ((m = /^### (.+)/.exec(line))) { ul = null; out.push(el('h5', { class: /고친/.test(m[1]) ? 'fix' : '', text: m[1] })); }
+    else if ((m = /^\s*[-*] (.+)/.exec(line))) { if (!ul) out.push(ul = el('ul')); ul.append(el('li', { text: m[1] })); }
+    else if (line.trim()) { ul = null; out.push(el('p', { text: line.replace(/\*\*/g, '') })); }
+  }
+  return out.length ? out : [el('p', { class: 'dim', text: '바뀐 점이 적혀 있지 않습니다' })];
+}
+function updStep(i, label, n = '', pct = 100) {
+  UPD_AT = i;
+  $('#upd-phase').textContent = label; $('#upd-n').textContent = n; $('#upd-bar').style.width = `${pct}%`;
+  $('#upd-steps').replaceChildren(...UPD_STEPS.map((s, k) => el('span', { class: k < i ? 'done' : k === i ? 'now' : '', text: `${k < i ? '✓' : '①②③④'[k]} ${s}` })));
+}
+function updIdle() {
+  const auto = api.updateAuto && UPD.asset;
+  $('#upd-prog').hidden = true; $('#upd-x').hidden = false;
+  $('#upd-later').hidden = false; $('#upd-later').textContent = '나중에';
+  const go = $('#upd-go'); go.hidden = false; go.disabled = false; go.textContent = !UPD.asset ? '릴리스 페이지 열기' : auto ? '지금 업데이트' : '내려받아 열기';
+  $('#upd-foot').textContent = !UPD.asset ? '이 플랫폼용 설치 파일이 릴리스에 없습니다.' : auto ? '앱이 잠시 닫혔다가 새 버전으로 다시 열립니다. 실패하면 원래 버전이 그대로 남습니다.' : '설치 파일을 ~/Downloads 에 받아 엽니다.';
+}
+function openUpdate() {
+  if (!UPD?.newer) return;
+  const d = $('#dlg-update');
+  $('#upd-title').textContent = `새 버전 v${UPD.version}`;
+  $('#upd-meta').textContent = [`지금 v${api.appVersion}`, UPD.publishedAt && `${fmtLocalDate(UPD.publishedAt)} 배포`, UPD.asset?.size && fmtBytes(UPD.asset.size)].filter(Boolean).join(' · ');
+  $('#upd-notes').replaceChildren(...updNotes(UPD.notes));
+  $('#upd-keep').hidden = !(api.updateAuto && UPD.asset);
+  if (!UPD_BUSY) updIdle();
+  if (!d.open) { d.showModal(); $('#upd-go').focus(); }
+}
+$('#dlg-update').addEventListener('cancel', (e) => { if (UPD_BUSY) e.preventDefault(); }); // Esc can't leave a half-done update
+$('#upd-x').onclick = $('#upd-later').onclick = () => $('#dlg-update').close();
+api.onUpdateProgress((p) => {
+  if (p.phase === 'download') updStep(0, '내려받는 중', p.total ? `${Math.round(p.got / p.total * 100)}% · ${fmtBytes(p.got)} / ${fmtBytes(p.total)}` : fmtBytes(p.got), p.total ? p.got / p.total * 100 : 100);
+  else if (p.phase === 'verify') updStep(1, '체크섬 확인 중');
+});
+async function runUpdate() {
+  if (!UPD.asset) { api.openReleasePage(UPD.url); $('#dlg-update').close(); return; }
+  const b = $('#btn-update'), go = $('#upd-go');
+  const idle = () => { UPD_BUSY = false; b.disabled = false; b.textContent = `업데이트 v${UPD.version}`; $('#upd-x').hidden = false; $('#upd-later').hidden = false; $('#upd-later').textContent = '닫기'; };
+  const fail = (msg) => { idle(); $('#upd-steps').children[UPD_AT]?.classList.replace('now', 'bad'); $('#upd-prog').classList.add('bad'); $('#upd-phase').textContent = '멈춤'; $('#upd-err').textContent = msg; $('#upd-err').hidden = false; go.disabled = false; go.textContent = '다시 시도'; $('#upd-foot').textContent = '원래 버전이 그대로 남아 있습니다.'; };
+  UPD_BUSY = true; b.disabled = true; b.textContent = '업데이트 중…';
+  $('#upd-prog').hidden = false; $('#upd-prog').classList.remove('bad'); $('#upd-err').hidden = true; $('#upd-x').hidden = true; $('#upd-later').hidden = true;
+  go.disabled = true; go.textContent = '업데이트 중…'; $('#upd-foot').textContent = '실패하면 원래 버전이 그대로 남습니다.';
+  updStep(0, '내려받는 중', '', 0);
+  const r = await api.downloadUpdate();
+  if (r?.error) return fail(`${UPD_AT ? '확인' : '내려받기'} 실패 · ${r.error}${r.file ? `\n${r.file}` : ''}`);
+  if (!r.auto) { // opened by hand: a dmg in Finder (drag the app over the installed one) · an exe runs
+    updStep(UPD_STEPS.length, '설치 파일을 열었습니다'); idle(); go.hidden = true;
+    $('#upd-foot').textContent = `${r.file}\n열린 설치 이미지의 앱을 /Applications 에 끌어 넣어 덮어쓴 뒤 이 앱을 다시 실행하면 v${UPD.version} 입니다.`;
     return;
   }
-  askConfirm(`${r.file}\n\n열린 설치 이미지의 앱을 /Applications에 끌어 넣어 덮어쓴 뒤 이 앱을 다시 실행하면 v${UPD.version}입니다. 열어 둔 탭과 세션은 그대로입니다.`, { title: `v${UPD.version} 내려받음`, ok: '확인', danger: false, notice: true });
+  updStep(2, '새 버전을 꺼내 확인하는 중');
+  const i = await api.installUpdate(r.file);
+  if (i?.error) return fail(`설치 실패 · ${i.error}`);
+  updStep(3, '다시 여는 중…');
 }
-$('#btn-update').onclick = downloadUpdateFlow;
+$('#upd-go').onclick = () => { if (!UPD_BUSY) runUpdate(); };
+$('#btn-update').onclick = openUpdate;
+paintChip();
 // the 업데이트 확인 buttons (설정) and the version label in the 세션 flyout bar are the check buttons: a click asks GitHub now and writes the verdict
-// beside the version — 최신, 릴리스 없음, or "vX 있음" with a 내려받기 button (the header button appears too)
+// beside the version — 최신, 릴리스 없음, or "vX 있음" with a 바뀐 점 보기 button (the header button appears too)
 function renderCheckResult(statusEl, r) {
-  if (!r || r.error) { statusEl.replaceChildren(`· 확인 실패${r?.error ? ` (${r.error})` : ''}`); return; }
   showUpdate(r);
+  if (!r || r.error) { statusEl.replaceChildren(`· 확인 실패${r?.error ? ` (${r.error})` : ''}`); return; }
   if (!r.newer) { statusEl.replaceChildren(r.none ? '· 게시된 릴리스 없음' : `· 최신 (릴리스 ${r.tag})`); return; }
-  statusEl.replaceChildren(`· v${r.version} 있음 `, el('button', { class: 'chk', text: '내려받기', 'data-tip': r.asset ? `${r.asset.name}을(를) ~/Downloads에 받아 엽니다` : '릴리스 페이지를 엽니다', onclick: downloadUpdateFlow }));
+  statusEl.replaceChildren(`· v${r.version} 있음 `, el('button', { class: 'chk', text: '바뀐 점 보기', onclick: openUpdate }));
 }
 async function checkUpdateInline(statusEl) { statusEl.replaceChildren('· 확인 중…'); renderCheckResult(statusEl, await api.checkUpdate(true)); }
 

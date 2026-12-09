@@ -19,6 +19,7 @@
       <div class="flyout profile-pop" id="profile-pop"></div>
     </div>
     <button id="btn-update" class="primary" hidden></button>
+    <button id="ver-chip"></button>
   </header>
   <div id="toolbar">
     <div class="menu" id="sessions-menu">
@@ -153,6 +154,20 @@
       <p class="hint" id="confirm-body"></p>
       <div class="row right"><button value="cancel" id="confirm-cancel">취소</button><button value="ok" id="confirm-ok" class="danger">확인</button></div>
     </form>
+  </dialog>
+  <dialog id="dlg-update" class="glass">
+    <h3 class="upd-title"><span id="upd-title"></span><button class="icon upd-x" id="upd-x" aria-label="닫기">✕</button></h3>
+    <div class="upd-meta" id="upd-meta"></div>
+    <div class="upd-notes" id="upd-notes"></div>
+    <div class="upd-keep" id="upd-keep">열어 둔 <b>탭은 그대로</b> 돌아오고 <b>백그라운드 세션은 계속</b> 실행됩니다. 셸 패널과 챗 세션은 닫힙니다.</div>
+    <div class="upd-prog" id="upd-prog" hidden>
+      <div class="upd-row"><span id="upd-phase"></span><span class="n" id="upd-n"></span></div>
+      <div class="upd-bar"><i id="upd-bar"></i></div>
+      <div class="upd-steps" id="upd-steps"></div>
+      <div class="upd-err" id="upd-err" hidden></div>
+    </div>
+    <div class="row right upd-acts"><button id="upd-later">나중에</button><button class="primary" id="upd-go"></button></div>
+    <div class="upd-foot" id="upd-foot"></div>
   </dialog>
   <div id="ctx" class="ctx hidden"></div>
 

@@ -140,23 +140,30 @@ const update = require('./update');
 const noRelease = { tag: '', version: '', newer: false, none: true, url: `https://github.com/${update.REPO}/releases` };
 const checkUpdate = (force) => update.latest(app.getVersion(), { force }).catch((e) => (/http 404/.test(e.message) ? noRelease : { error: e.message }));
 ipcMain.handle('update:check', (_e, force) => checkUpdate(!!force));
+const canSwap = () => app.isPackaged && !!update.macTarget(); // macOS in a writable folder: installs itself; elsewhere the file is opened
+ipcMain.on('update:auto', (e) => { e.returnValue = canSwap(); });
+let updDir = null; // the self-install download: a temp folder, gone after the install
 ipcMain.handle('update:download', async () => {
   try {
     const info = await update.latest(app.getVersion());
-    const file = await update.fetchAsset(info, app.getPath('downloads'), (got, total) => { if (win && !win.isDestroyed()) win.webContents.send('update:progress', { got, total }); });
-    if (app.isPackaged && update.macTarget()) return { file, auto: true }; // the window asks, then update:install swaps the app and restarts it
+    if (canSwap()) updDir = fs.mkdtempSync(path.join(app.getPath('temp'), 'ccm-update-'));
+    const file = await update.fetchAsset(info, canSwap() ? updDir : app.getPath('downloads'), (p) => { if (win && !win.isDestroyed()) win.webContents.send('update:progress', p); });
+    if (canSwap()) return { file, auto: true }; // the window goes on with update:install, which swaps the app and restarts it
     const err = await shell.openPath(file); // by hand: a dmg mounts and opens in Finder; an exe runs the installer
     return err ? { file, error: err } : { file };
-  } catch (e) { return { error: e.message }; }
+  } catch (e) { if (updDir) fs.rmSync(updDir, { recursive: true, force: true }); return { error: e.message }; }
 });
 ipcMain.handle('update:install', async (_e, file) => {
-  try { await update.installMac(String(file), update.macTarget()); setTimeout(() => app.quit(), 200); return { ok: true }; } // the reply goes out before the quit
+  try { await update.installMac(String(file), update.macTarget()); setTimeout(() => app.quit(), 600); return { ok: true }; } // the reply (다시 여는 중) shows before the quit
   catch (e) { return { error: e.message }; }
+  finally { if (updDir) fs.rmSync(updDir, { recursive: true, force: true }); updDir = null; } // the app is copied out of the dmg by now
 });
 ipcMain.on('update:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(String(url))) shell.openExternal(url); });
+// every result goes to the window (the header version chip shows 최신 · when it last asked · why a check failed); a dev run doesn't ask
 function scheduleUpdateChecks() {
-  const tell = async () => { const r = await checkUpdate(false); if (r && r.newer && win && !win.isDestroyed()) win.webContents.send('update:available', r); };
-  setTimeout(tell, 20000); setInterval(tell, 6 * 3600000);
+  if (!app.isPackaged) return;
+  const tell = async () => { const r = await checkUpdate(false); if (r && win && !win.isDestroyed()) win.webContents.send('update:available', r); };
+  setTimeout(tell, 10000); setInterval(tell, 3 * 3600000);
 }
 // browser pane screenshots: captured here (the sandboxed renderer has no Buffer for toPNG) and saved under
 // userData/shots so Claude can Read them by path; a small data URL comes back for the chip thumbnail
