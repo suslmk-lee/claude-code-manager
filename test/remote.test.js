@@ -182,7 +182,7 @@ test('remote: Codex 세션 :: 탭이면 탭에, CCM 밖이면 우편함에, 켜�
   remote.setEnabled(false);
 });
 
-test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 1500 chars per turn', () => {
+test('remote view: secrets masked, tool output dropped (ok only), last 10 turns, 4000 chars per turn', () => {
   const { viewItems, mask } = remote;
   for (const s of ['sk-ant-api03-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwxyz12', 'qmo_abcdefghijklmnop', 'AKIAABCDEFGHIJKLMNOP', 'glpat-abcdefghijklmnopqr']) {
     assert.equal(mask(`key ${s} end`), 'key •••• end', s);
@@ -194,14 +194,14 @@ test('remote view: secrets masked, tool output dropped (ok only), last 10 turns,
   const turns = [];
   for (let i = 0; i < 12; i++) turns.push({ role: 'user', text: `지시 ${i}` }, { role: 'assistant', text: `답 ${i}` });
   turns.push({ role: 'tool', name: 'Bash', text: 'go test ./...\nsecond line' }, { role: 'result', text: 'FAIL: 비밀 출력 sk-ant-xxxxxxxxxxxxxxxxxxxx', isError: true });
-  turns.push({ role: 'assistant', text: 'x'.repeat(2000) });
+  turns.push({ role: 'assistant', text: 'x'.repeat(5000) });
   const v = viewItems(turns);
   assert.equal(v[0].text, '지시 2'); // 끝에서 10번째 지시부터
   assert.equal(v.filter((x) => x.k === 'me').length, 10);
   const tool = v.find((x) => x.k === 'tool');
   assert.deepEqual({ name: tool.name, text: tool.text, ok: tool.ok }, { name: 'Bash', text: 'go test ./...', ok: false });
   assert.ok(!JSON.stringify(v).includes('비밀 출력')); // 도구 출력은 올리지 않음
-  assert.equal(v.at(-1).text.length, 1501); // 1500자 + …
+  assert.equal(v.at(-1).text.length, 4001); // 4000자 + …
 });
 
 test('remote view: harness-injected text (task-notification, system-reminder, command records) is not shown as my instruction', () => {
