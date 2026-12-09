@@ -107,7 +107,7 @@ function menuOf(turns) {
 // 키를 넣을 수 있는 세션 :: 백그라운드 (attach) · CCM 터미널 탭. 대화 탭은 CCM 화면이 권한을 물어 키로 못 답함
 const keyable = (s) => !!(s.sessionId && (s.canSend || s.tab === 'tab'));
 
-// 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 1,500자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
+// 세션 상세 (폰, 11/29) :: 폰이 보고 있는 세션만 (sync 응답 views), 최근 10턴 · 한 턴 4,000자, 도구는 이름 · 대상 · 성공 여부만 (출력 제외), 비밀값 가림
 // 서버는 요청 후 10분이 지나면 지운다 (quantum-mate api/ccm_view.go)
 const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,}|qm[a-z]_[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$))/g;
 const mask = (t) => String(t || '').replace(SECRET, '••••').replace(/((?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*)["']?[^\s"',]{6,}/gi, '$1••••');
@@ -118,8 +118,8 @@ const cut = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
 function viewItems(turns, maxTurns = 10) {
   const items = [];
   for (const t of turns) {
-    if (t.role === 'user') { const tx = human(t.text); if (tx) items.push({ k: 'me', text: cut(mask(tx), 1500), ts: t.ts }); }
-    else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 1500), ts: t.ts });
+    if (t.role === 'user') { const tx = human(t.text); if (tx) items.push({ k: 'me', text: cut(mask(tx), 4000), ts: t.ts }); }
+    else if (t.role === 'assistant') items.push({ k: 'ai', text: cut(mask(t.text), 4000), ts: t.ts });
     else if (t.role === 'tool') items.push({ k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
     else if (t.role === 'result') { const open = items.find((x) => x.k === 'tool' && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만
   }
