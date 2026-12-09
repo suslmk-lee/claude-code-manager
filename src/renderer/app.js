@@ -573,13 +573,16 @@ function linksLabel(job) {
 const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의 세션 (src/machines.js): 폴더 · git 은 그 PC 에 있다
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
+// Mate 팀앱 「Claude 작업」 탭이 실행한 세션 (data.js mate): 이어 쓸 수는 있지만 여기서 쓴 내용은 Mate 화면에 안 나옴
+const MATE_NOTE = 'Mate 팀앱 「Claude 작업」 탭이 실행한 세션입니다. 여기서 이어 쓴 내용은 Mate 화면에 보이지 않으니, 같은 세션에 Mate 와 동시에 지시하지 마세요.';
+const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate', 'data-tip': MATE_NOTE }) : null;
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s) {
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
-    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
       s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
@@ -652,7 +655,7 @@ function buildHead(s) {
   if (s.job) actions.unshift(el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }));
   if (!s.local || s.chatNew) actions.unshift(el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }));
   return el('div', { class: 'detail-head', id: 'detail-head' },
-    el('h2', {}, s.name, profileBadge(s)),
+    el('h2', {}, s.name, mateBadge(s), profileBadge(s)),
     el('span', { class: 'path', text: `${shortPath(s.cwd)}  ·  ${s.sessionId}` }),
     el('span', { class: 'badge' + (s.live ? ' live' : ''), text: (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? `live · 챗 (SDK) · ${s.status || ''}` : s.live ? `live · ${s.kind} · ${s.status || ''} ${s.state || ''}` : (s.kind || 'transcript') }),
     s.version ? el('span', { class: 'badge' + (S.cliVersion && s.version !== S.cliVersion ? ' warn' : ''), text: `v${s.version}`, 'data-tip': S.cliVersion && s.version !== S.cliVersion ? `설치된 Claude Code는 v${S.cliVersion} · 세션 ▾ 에서 재시작` : '이 세션이 실행 중인 Claude Code 버전' }) : null,
@@ -949,7 +952,7 @@ async function attach(s) {
   t.direct = args[0] !== 'attach' && !String(s.profile || '').startsWith('@'); t.codex = isCodex(s); // a 원격 PC's --resume is turned into an attach by main
   t.btn.disabled = false;
   t.setLabel();
-  t.status.textContent = '';
+  t.status.textContent = s.mate ? `⚠ ${MATE_NOTE}` : ''; // 이어 쓰는 그 순간에 보이게
   if (s.sessionId === S.sel) t.term.focus(); // the other side of a pair attaches without taking focus
 }
 // ---------- plain shell in the session's working folder (its own pty; nothing goes into the conversation) ----------

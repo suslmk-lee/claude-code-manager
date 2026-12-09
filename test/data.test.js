@@ -40,6 +40,17 @@ test('listSessions merges transcript + history', async () => {
   assert.equal(s[0].lastActivity, 1791339444164); // last conversation event (prompt vs. last message), never the file mtime
 });
 
+test('listSessions marks a Mate session: titled "Mate · …" and run by claude -p (entrypoint sdk-cli)', async () => {
+  const mk = (id, title, entrypoint) => { const f = path.join(projB, `${id}.jsonl`); fs.writeFileSync(f, line({ type: 'custom-title', customTitle: title, sessionId: id }) + line({ type: 'user', entrypoint, timestamp: '2026-12-09T00:00:00.000Z', sessionId: id, message: { content: 'hi' } })); return f; };
+  const ids = ['22222222-aaaa-bbbb-cccc-000000000001', '22222222-aaaa-bbbb-cccc-000000000002', '22222222-aaaa-bbbb-cccc-000000000003'];
+  const files = [mk(ids[0], 'Mate · 앱 개선', 'sdk-cli'), mk(ids[1], 'Mate · 손으로 지은 이름', 'cli'), mk(ids[2], '보통 세션', 'sdk-cli')];
+  try {
+    const by = Object.fromEntries((await data.listSessions()).map((s) => [s.sessionId, s]));
+    assert.deepEqual(ids.map((id) => by[id].mate), [true, false, false]);
+    assert.equal(by[ids[0]].name, 'Mate · 앱 개선');
+  } finally { files.forEach((f) => fs.rmSync(f)); }
+});
+
 test('fileStats sums usage and is incremental', async () => {
   const st = await data.fileStats(transcript);
   assert.equal(st.userMessages, 1);          // meta + tool_result excluded
