@@ -558,7 +558,8 @@ function ingestTurn(line, turns) {
     const m = d.message || {}, c = Array.isArray(m.content) ? m.content : [];
     const text = blockText(c).trim();
     if (text) turns.push({ ...base, role: 'assistant', model: m.model, text: clip(text, 8000) });
-    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), 400) });
+    // a ccm-send call keeps its whole message (폰 세션 상세 shows it as a sent message, remote.js outMsg)
+    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400) });
   } else if (d.type === 'system' && d.subtype === 'turn_duration') { // the TUI's "✱ Crunched for 24s · done 10:32" line
     turns.push({ ...base, role: 'meta', kind: 'duration', ms: d.durationMs || 0, text: '' });
   } else if (d.type === 'system' && d.subtype === 'away_summary' && d.content) { // "※ recap: …", re-emitted on every return; keep one
