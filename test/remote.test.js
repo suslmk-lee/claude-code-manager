@@ -23,7 +23,7 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   const sent = [];
   const sessions = [
     { id: 'aaaa1111', name: 'A', cwd: '/Users/me/work/repo-a', state: 'idle', canSend: true, profile: undefined, branch: 'feat/x', since: 1700000000000 },
-    { id: 'bbbb2222', name: 'B', cwd: '/x/b', state: 'idle', canSend: false },
+    { id: 'bbbb2222', name: 'B', cwd: '/x/b', state: 'idle', canSend: false, mate: true },
   ];
   remote.setEnabled(true, { snapshot: async () => sessions, send: async (r) => { sent.push(r); }, mac: async () => ({ host: 'mbp', usage: { fiveHour: { pct: 42 } } }) });
   await new Promise((r) => setImmediate(r));
@@ -35,6 +35,7 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
   assert.equal(first.body.sessions[0].branch, 'feat/x');
   assert.equal(first.body.sessions[0].since, 1700000000000);
   assert.equal(first.body.sessions[0].cwd, undefined); // 전체 경로는 올리지 않는다
+  assert.deepEqual(first.body.sessions.map((s) => s.mate), [false, true]); // Mate 팀앱이 실행한 세션 :: 폰이 따로 표시
   assert.deepEqual(first.body.mac, { host: 'mbp', usage: { fiveHour: { pct: 42 } } });
   assert.deepEqual(sent, [{ short: 'aaaa1111', cwd: '/Users/me/work/repo-a', text: '테스트 돌려줘', profile: undefined }]);
 
