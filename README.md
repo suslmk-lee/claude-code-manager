@@ -55,8 +55,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   30/90 days or all), per-project and per-model tables, top tools, and an API-rate estimate from an
   editable price table (USD per MTok, stored in localStorage; subscription usage is not billed this way).
   Per-session scans keep per-model and per-day buckets, so the whole page is a sum of cached scans.
-- **Antigravity CLI (`agy`) conversations** (`src/agy.js`, view only) — listed beside Claude and Codex sessions with an
-  `agy` badge: 대화 · 통계 tabs, no terminal / chat / ccm-send / CCMy yet. The list, titles and run state come from agy's own
+- **Antigravity CLI (`agy`) conversations** (`src/agy.js`) — listed beside Claude and Codex sessions with an `agy` badge:
+  터미널 · 대화 · 통계 tabs, no chat / ccm-send / CCMy yet. 새 세션 › **agy** (shown when `agy` is installed: `~/.local/bin`,
+  Homebrew, `CCM_AGY_BIN`) runs `agy [-i <first prompt>]` in a terminal tab in the folder; once that agy holds a conversation's
+  presence lock the tab becomes that conversation (`cli:ptyOf`, like Codex tabs). 이어가기 = `agy --conversation <id>`;
+  while agy runs it in another terminal the tab shows the live log instead. The list, titles and run state come from agy's own
   index `~/.gemini/antigravity-cli/conversation_summaries.db` (built-in `node:sqlite`, `mode=ro`, or `immutable=1` when agy
   is off and the `-shm` is gone); turns and tokens from `brain/<id>/.system_generated/logs/transcript_full.jsonl`. The index
   has the folder only for `agy -p`; a TUI conversation's folder comes from the run log `log/cli-*.log` (its workspace line and

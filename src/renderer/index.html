@@ -71,7 +71,7 @@
     <form method="dialog">
       <button value="ok" style="display:none" aria-hidden="true" tabindex="-1"></button> <!-- default submit: Enter confirms -->
       <h3>새 세션 <input type="hidden" id="new-mode" value="bg">
-        <span class="seg modes" id="new-modes"><button type="button" data-m="bg" data-tip="백그라운드 세션 · 터미널 탭에서 진행 (claude --bg)">백그라운드</button><button type="button" data-m="chat" data-tip="챗 · 앱 안에서 대화 (SDK)">챗</button><button type="button" data-m="team" data-tip="협업 모드 (실험) · 팀장 세션이 팀원을 옆 창에 만들고 지시" hidden>협업</button><button type="button" data-m="codex" data-tip="Codex CLI · 터미널 탭에서 codex 실행" hidden>Codex</button></span></h3>
+        <span class="seg modes" id="new-modes"><button type="button" data-m="bg" data-tip="백그라운드 세션 · 터미널 탭에서 진행 (claude --bg)">백그라운드</button><button type="button" data-m="chat" data-tip="챗 · 앱 안에서 대화 (SDK)">챗</button><button type="button" data-m="team" data-tip="협업 모드 (실험) · 팀장 세션이 팀원을 옆 창에 만들고 지시" hidden>협업</button><button type="button" data-m="codex" data-tip="Codex CLI · 터미널 탭에서 codex 실행" hidden>Codex</button><button type="button" data-m="agy" data-tip="Antigravity CLI · 터미널 탭에서 agy 실행" hidden>agy</button></span></h3>
       <label>작업 폴더 <div class="row"><input id="new-cwd" readonly autofocus placeholder="폴더를 선택하세요"><button type="button" id="new-pick">선택…</button></div></label>
       <label hidden>프로파일 <select id="new-profile"></select></label>
       <div id="new-team" hidden> <!-- 협업 모드: the team as its four panes; only the lead is set here -->
