@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   codexBin: () => ipcRenderer.invoke('codex:bin'),
   codexModels: () => ipcRenderer.invoke('codex:models'),
   agyBin: () => ipcRenderer.invoke('agy:bin'),
+  agyUsage: () => ipcRenderer.invoke('agy:usage'),
   cliPtyOf: (pid, kind) => ipcRenderer.invoke('cli:ptyOf', pid, kind),
   scanWorkspace: (root) => ipcRenderer.invoke('workspace:scan', root),
   transcript: (sessionId, opts) => ipcRenderer.invoke('transcript:read', { sessionId, opts }),

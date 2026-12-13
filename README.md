@@ -55,8 +55,17 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   30/90 days or all), per-project and per-model tables, top tools, and an API-rate estimate from an
   editable price table (USD per MTok, stored in localStorage; subscription usage is not billed this way).
   Per-session scans keep per-model and per-day buckets, so the whole page is a sum of cached scans.
+- **Codex CLI sessions** (`src/codex.js`) — 새 세션 › **Codex** runs `codex --no-daemon` in a terminal tab. 권한: **YOLO** (default,
+  `--dangerously-bypass-approvals-and-sandbox`: no approvals, no sandbox, so ccm-send reaches CCM without asking) or Codex's own
+  `~/.codex/config.toml`; the choice is remembered. Only the first run gets it: 이어가기 (`codex resume`) uses the config.
 - **Antigravity CLI (`agy`) conversations** (`src/agy.js`) — listed beside Claude and Codex sessions with an `agy` badge:
-  터미널 · 대화 · 통계 tabs, no chat / ccm-send / CCMy yet. 새 세션 › **agy** (shown when `agy` is installed: `~/.local/bin`,
+  터미널 · 대화 · 통계 tabs, no chat / CCMy. The usage strip shows `agy usage --json` (remaining share per model group, every minute).
+  ccm-send both ways: CCM puts the skill in `~/.gemini/config/skills/<name>` (an agy command knows its sender by
+  `ANTIGRAVITY_ROOT_CONVERSATION_ID`; it must run outside agy's sandbox, `BypassSandbox`, to reach the socket) and one hook group
+  `<name>` in `~/.gemini/config/hooks.json` (shared with the Antigravity app and other tools: only that group is added or removed).
+  An agy in a CCM tab gets messages typed into its terminal; any other agy gets them from its inbox through the hook —
+  PreInvocation (as the user's next step, mid-turn too), Stop (`decision: continue`), SessionStart. PreInvocation runs before every
+  model call, so the hook script exits in sh when no inbox has mail. An idle agy outside CCM reads it at its next input. 새 세션 › **agy** (shown when `agy` is installed: `~/.local/bin`,
   Homebrew, `CCM_AGY_BIN`) runs `agy [-i <first prompt>]` in a terminal tab in the folder; once that agy holds a conversation's
   presence lock the tab becomes that conversation (`cli:ptyOf`, like Codex tabs). 이어가기 = `agy --conversation <id>`;
   while agy runs it in another terminal the tab shows the live log instead. The list, titles and run state come from agy's own

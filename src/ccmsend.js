@@ -121,6 +121,7 @@ function install({ profiles, userData, sock, name }) {
   const run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`;
   writeSkill(profiles, name, run);
   writeCodexSkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
+  writeAgySkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
 }
 // on a 원격 PC (host.js): this file sits in ~/.ccm-host next to it
 const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(process.execPath)} ${sq(__filename)} pc`);
@@ -152,15 +153,18 @@ function setCodexHook(name, cmd) {
 // the hook itself (`ccm-send.js --codex-hook <name>`, hook JSON on stdin): this session's waiting messages, once, as Codex reads them
 function codexHook(input) {
   let q = {}; try { q = JSON.parse(input); } catch { return ''; }
-  const sid = String(q.session_id || ''), ev = q.hook_event_name || '';
-  if (!/^[0-9a-f-]{36}$/.test(sid)) return '';
-  const d = path.join(INBOX, sid), msgs = [];
+  const ev = q.hook_event_name || '', text = drain(q.session_id);
+  if (!text) return '';
+  return JSON.stringify(ev === 'Stop' ? { decision: 'block', reason: text } : { hookSpecificOutput: { hookEventName: ev, additionalContext: text } });
+}
+// a session's waiting messages, taken out of its inbox ('' when none): what a Codex · agy hook hands its CLI
+function drain(sid) {
+  if (!/^[0-9a-f-]{36}$/.test(String(sid))) return '';
+  const d = path.join(INBOX, String(sid)), msgs = [];
   for (const n of (fs.existsSync(d) ? fs.readdirSync(d) : []).filter((n) => n.endsWith('.txt')).sort()) {
     try { msgs.push(fs.readFileSync(path.join(d, n), 'utf8')); fs.rmSync(path.join(d, n)); } catch { /* another hook took it */ }
   }
-  if (!msgs.length) return '';
-  const text = `${INBOX_HEAD}\n${msgs.join('\n')}`;
-  return JSON.stringify(ev === 'Stop' ? { decision: 'block', reason: text } : { hookSpecificOutput: { hookEventName: ev, additionalContext: text } });
+  return msgs.length ? `${INBOX_HEAD}\n${msgs.join('\n')}` : '';
 }
 function writeCodexSkill(name, run, hookCmd) {
   if (!fs.existsSync(path.dirname(CODEX_SKILLS()))) return; // Codex 를 안 쓰는 PC
@@ -172,11 +176,58 @@ function writeCodexSkill(name, run, hookCmd) {
     fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin).replace(/Claude Code 세션/g, 'Claude Code · Codex 세션') + CODEX_NOTE);
   } catch { /* ~/.codex 에 못 쓰면 Codex 에서만 못 보냄 */ }
 }
+// Antigravity CLI (agy) :: 스킬은 ~/.gemini/config/skills, 훅은 ~/.gemini/config/hooks.json (Antigravity 앱 · 다른 도구와 같이 씀: 우리 이름의 묶음만 넣고 뺀다).
+// agy 가 실행하는 명령에는 ANTIGRAVITY_CONVERSATION_ID. 소켓은 샌드박스 밖에서만 닿아 (BypassSandbox) 그렇게 돌리라고 적는다
+const AGY_CONFIG = () => path.join(path.dirname(process.env.AGY_HOME || path.join(os.homedir(), '.gemini', 'antigravity-cli')), 'config');
+const AGY_NOTE = '\n## agy (Antigravity CLI) 에서\n샌드박스 안에서는 CCM 의 소켓에 닿지 못해 실패합니다. 이 명령은 처음부터 BypassSandbox 를 켜고 실행합니다 (run_command 의 BypassSandbox: true · 사용자가 승인).\n';
+// CCM 밖에서 도는 agy 의 우편함 :: 모델을 부르기 전 (PreInvocation · 일하는 중에도 다음 단계에서) · 차례가 끝날 때 (Stop :: continue + reason) · 대화를 열 때.
+// PreInvocation 은 모델 호출마다 불려 우편함이 비어 있으면 sh 에서 끝낸다 (CCM 의 node 를 띄우지 않음)
+const AGY_EVENTS = ['PreInvocation', 'Stop', 'SessionStart'];
+const AGY_HOOK_SH = (node) => `#!/bin/sh
+# ccm-send 우편함 (CCM 이 넣은 agy 훅): 우편함에 글이 있을 때만 CCM 의 node 로 이 대화 것을 꺼낸다
+for f in "$HOME"/.ccm-host/inbox/*/*.txt; do
+  [ -e "$f" ] && ${node} --agy-hook
+  break
+done
+cat >/dev/null
+echo '{}'
+`;
+function setAgyHook(name, sh) {
+  const f = path.join(AGY_CONFIG(), 'hooks.json'), ours = (g) => JSON.stringify(g || {}).includes('ccm-agy-hook');
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT' || !sh) return; } // 못 읽는 파일은 두고 간다
+  if (!s || typeof s !== 'object' || Array.isArray(s) || (s[name] && !ours(s[name]))) return; // 같은 이름의 남의 묶음
+  const before = JSON.stringify(s);
+  if (sh) s[name] = Object.fromEntries(AGY_EVENTS.map((ev) => [ev, [{ type: 'command', command: `exec /bin/sh ${sq(sh)}`, timeout: 10 }]]));
+  else delete s[name];
+  if (JSON.stringify(s) === before) return;
+  fs.writeFileSync(f + '.ccm-tmp', JSON.stringify(s, null, 2) + '\n');
+  fs.renameSync(f + '.ccm-tmp', f);
+}
+// the hook itself (`ccm-send.js --agy-hook`, hook JSON on stdin): a message that came while working goes in as the user's next step
+function agyHook(input) {
+  let q = {}; try { q = JSON.parse(input); } catch { return '{}'; }
+  const text = drain(q.conversationId);
+  if (!text) return '{}';
+  return JSON.stringify(q.hookEventName === 'Stop' ? { decision: 'continue', reason: text } : { injectSteps: [{ userMessage: text }] });
+}
+function writeAgySkill(name, run, node) {
+  if (!fs.existsSync(path.dirname(AGY_CONFIG()))) return; // agy 를 안 쓰는 PC
+  try {
+    const d = path.join(AGY_CONFIG(), 'skills', name), bin = path.join(d, 'ccm-send'), sh = path.join(d, 'ccm-agy-hook');
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`); fs.chmodSync(bin, 0o755);
+    fs.writeFileSync(sh, AGY_HOOK_SH(node));
+    fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, bin).replace(/Claude Code 세션/g, 'Claude Code · agy 세션') + AGY_NOTE);
+    setAgyHook(name, sh);
+  } catch { /* ~/.gemini/config 에 못 쓰면 agy 에서만 못 보내고 CCM 탭의 agy 만 받음 */ }
+}
 // a skill a host wrote (its wrapper runs a file in ~/.ccm-host) serves the CCM of the PC connected to this one: this PC's CCM
 // turning its own features off leaves it (and its hook) alone — the host writes it only when it starts
 const hostOwned = (dir, bin) => { try { return fs.readFileSync(path.join(dir, bin), 'utf8').includes(path.join(os.homedir(), '.ccm-host') + path.sep); } catch { return false; } };
 function uninstall({ profiles, name }) {
   try { const d = path.join(CODEX_SKILLS(), name); if (!hostOwned(d, 'ccm-send')) { fs.rmSync(d, { recursive: true, force: true }); setCodexHook(name, null); } } catch { /* gone */ }
+  try { setAgyHook(name, null); fs.rmSync(path.join(AGY_CONFIG(), 'skills', name), { recursive: true, force: true }); } catch { /* gone */ }
   for (const p of profiles) try {
     const d = path.join(p.dir, 'skills', name);
     if (hostOwned(d, 'ccm-send')) continue;
@@ -187,15 +238,15 @@ function uninstall({ profiles, name }) {
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
 function resolve(all, me, { to, text, list, cwd }) {
-  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : ' (터미널)'} — ${s.cwd || ''}`;
+  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : s.kind === 'agy' ? ' (agy)' : ' (터미널)'} — ${s.cwd || ''}`;
   const open = all.filter((s) => s.live && s.sessionId !== me);
   if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || !body) return { error: '받을 세션과 메시지가 필요합니다.' };
   const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}`;
-  if (cwd) { // ccm-send new: a session to start in that folder, on the sender's PC and profile (a Codex sender: the default one)
+  if (cwd) { // ccm-send new: a session to start in that folder, on the sender's PC and profile (a Codex · agy sender: the default one)
     if (all.some((s) => s.live && s.name === want && s.machine === mine?.machine)) return { error: `"${want}" 이름의 세션이 이미 실행 중입니다. 다른 이름으로 만드세요.` };
-    return { create: { cwd, name: want, profile: mine?.provider === 'codex' ? undefined : mine?.profile }, text: head(want) };
+    return { create: { cwd, name: want, profile: mine?.provider === 'codex' || mine?.provider === 'agy' ? undefined : mine?.profile }, text: head(want) };
   }
   const named = all.filter((s) => s.sessionId !== me && (s.short === want || s.name === want || (s.machine && `${s.name}@${s.machine}` === want)));
   const hits = named.filter((s) => open.includes(s));
@@ -210,11 +261,13 @@ const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편�
 
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
+  if (sock === '--agy-hook') { process.stdout.write(agyHook(fs.readFileSync(0, 'utf8')) + '\n'); return; }
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
   if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김', 0);
-  const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
-  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex 세션에서만 쓸 수 있습니다.', 1);
+  const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
+    || process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID || process.env.ANTIGRAVITY_CONVERSATION_ID; // agy :: 하위 에이전트면 목록에 있는 맨 위 대화로
+  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex · agy 세션에서만 쓸 수 있습니다.', 1);
   const list = to === 'list' && !rest.length, fresh = to === 'new';
   const [folder, name] = fresh ? rest.splice(0, 2) : [];
   if (fresh && !name) done('ccm-send new <폴더> <세션 이름> <첫 지시>  —  지시가 없으면 표준입력', 1);
@@ -233,6 +286,7 @@ function main() {
       if (r && !r.error) done(r.text || '', 0);
       first ||= r;
     }
+    if (!first && process.env.ANTIGRAVITY_AGENT && !pc) done('CCM 에 닿지 않습니다. agy 의 샌드박스 안에서 실행했다면 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요. 아니면 CCM 앱이 켜져 있고 설정 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.', 1);
     if (!first && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
     done(first?.error || (pc ? 'CCM 에 닿지 않습니다. 이 PC 에 연결된 CCM 이 없습니다 (다른 PC 의 CCM 에서 이 PC 가 「됨」이어야 합니다).'
       : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.'), 1);
@@ -251,4 +305,4 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook };
+module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook };

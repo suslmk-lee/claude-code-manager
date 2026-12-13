@@ -8,6 +8,17 @@ const HOME = process.env.AGY_HOME || path.join(os.homedir(), '.gemini', 'antigra
 const BRAIN = path.join(HOME, 'brain'), PRESENCE = path.join(HOME, 'presence'), INDEX = 'conversation_summaries.db';
 // agy 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 설치 자리를 직접 본다 (설치 스크립트는 ~/.local/bin)
 const bin = () => [process.env.CCM_AGY_BIN, path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy'].find((f) => f && fs.existsSync(f)) || null;
+// 계정 한도 :: `agy usage --json` 의 묶음 (같은 한도를 나눠 쓰는 모델들) 별 남은 비율 → 사용률. 앱이 한도 띠에 1분마다 부른다
+function usage() {
+  const exe = bin();
+  if (!exe) return Promise.resolve(null);
+  return new Promise((res) => require('child_process').execFile(exe, ['usage', '--json'], { timeout: 20000 }, (_e, out) => {
+    try {
+      const groups = JSON.parse(out).command.data.groups;
+      res({ at: new Date().toISOString(), windows: groups.flatMap((g) => g.buckets.map((b) => ({ name: g.name, window: b.window, pct: Math.round((1 - b.remaining_fraction) * 100), resetsAt: b.reset_time || null }))) });
+    } catch { res(null); }
+  }));
+}
 const isAgy = (file) => !!file && path.resolve(file).startsWith(BRAIN + path.sep);
 const liveIds = lockWatch(PRESENCE); // 실행 중인 agy 는 대화마다 presence/<id>.lock 을 열어 둔다
 
@@ -133,4 +144,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
 // 목록을 다시 읽을 때 :: 색인 (SQLite WAL) 에 덧쓰는 것은 실행 중에는 파일 알림이 오지 않는다. agy 가 상태가 바뀔 때마다
 // 통째로 바꿔 넣는 jetbox_summaries_proto.pb (작업 시작 · 끝) 와 색인 자체로
 const changed = (n) => /^(conversation_summaries\.db|jetbox_summaries_proto\.pb)/.test(n || '');
-module.exports = { HOME, PRESENCE, INDEX, bin, changed, isAgy, listSessions, find, ingestTurn, ingest };
+module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, listSessions, find, ingestTurn, ingest };

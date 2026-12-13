@@ -248,6 +248,48 @@ test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.cod
   assert.deepEqual(hooks(), { SessionStart: [rex] }); // ours gone, Rex's stays
 });
 
+test('ccm-send: agy gets the skill (sandbox note) and its own hook group where ~/.gemini exists; the hook hands waiting mail over, an agy conversation sends as itself', { skip: process.platform === 'win32' }, async () => {
+  const ccmsend = require('../src/ccmsend'), conf = path.join(process.env.HOME, '.gemini', 'config'), file = path.join(conf, 'hooks.json');
+  fs.mkdirSync(conf, { recursive: true });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccma-')), orca = { PreInvocation: [{ type: 'command', command: 'orca pre', timeout: 5 }] }, hooks = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ 'orca-status': orca }));
+  ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' }); // again: same group
+  assert.deepEqual(hooks()['orca-status'], orca);
+  assert.deepEqual(Object.keys(hooks()['ccm-send']).sort(), ['PreInvocation', 'SessionStart', 'Stop']);
+  const d = path.join(conf, 'skills', 'ccm-send'), sh = path.join(d, 'ccm-agy-hook');
+  assert.match(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'), /BypassSandbox/);
+  // the hook as agy runs it: nothing waiting → {} from sh alone; waiting → Stop goes on with it, a model call gets it as the user's step, once
+  const sid = '604342d4-7ca0-4b6d-ba7f-97408405c222', run = (ev) => JSON.parse(spawnSync('/bin/sh', [sh], { input: JSON.stringify({ conversationId: sid, hookEventName: ev }) }).stdout.toString());
+  assert.deepEqual(run('Stop'), {});
+  ccmsend.post(sid, '[A (aaaa) → B] 안녕');
+  const stop = run('Stop');
+  assert.equal(stop.decision, 'continue'); assert.match(stop.reason, /ccm-send ::[\s\S]*\[A \(aaaa\) → B\] 안녕/);
+  assert.deepEqual(run('Stop'), {});
+  ccmsend.post(sid, '둘째');
+  assert.match(run('PreInvocation').injectSteps[0].userMessage, /둘째/);
+  const other = '11111111-2222-3333-4444-555555555555';
+  ccmsend.post(other, '남의 것'); assert.deepEqual(run('PreInvocation'), {}); // another conversation's mail stays in its inbox
+  assert.equal(fs.readdirSync(path.join(process.env.HOME, '.ccm-host', 'inbox', other)).filter((n) => n.endsWith('.txt')).length, 1);
+  // a sub-agent's command sends as the conversation CCM lists (the root one)
+  const app = await fakeApp(() => ({ text: '보냄' }));
+  try {
+    const env = { ...process.env, ANTIGRAVITY_CONVERSATION_ID: other, ANTIGRAVITY_ROOT_CONVERSATION_ID: sid }; delete env.CLAUDE_CODE_SESSION_ID; delete env.CODEX_THREAD_ID;
+    await new Promise((r) => spawn(process.execPath, [path.join(__dirname, '../src/ccmsend.js'), app.sock, 'CCM', '안녕'], { env }).on('close', r));
+    assert.equal(app.got[0].me, sid);
+  } finally { app.close(); }
+  const all = [{ sessionId: sid, short: '604342d4', name: 'calc', provider: 'agy', profile: 'agy', kind: 'agy', live: true, cwd: '/w' }, { sessionId: 'c-1', short: 'cccc1111', name: 'CCM', kind: 'background', live: true, cwd: '/w' }];
+  assert.match(ccmsend.resolve(all, 'c-1', { list: true }).text, /604342d4 {2}calc \(agy\)/);
+  assert.equal(ccmsend.resolve(all, sid, { to: 'api', text: 'x', cwd: '/w' }).create.profile, undefined); // an agy sender's new session: the default profile
+  ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
+  assert.ok(!fs.existsSync(d));
+  assert.deepEqual(hooks(), { 'orca-status': orca }); // ours gone, Orca's stays
+  fs.writeFileSync(file, JSON.stringify({ 'ccm-send': orca })); // a group of that name that is not ours: left alone
+  ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
+  ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
+  assert.deepEqual(hooks(), { 'ccm-send': orca });
+});
+
 test('ccm-show: an Office document opens as its Quick Look preview (all pages, named after it); other files as they are', { skip: process.platform !== 'darwin' }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmb-doc-')), txt = path.join(root, 'memo.txt'), doc = path.join(root, '회의록.docx');
   fs.writeFileSync(txt, '분기 실적 메모\n다음 분기 계획\n');

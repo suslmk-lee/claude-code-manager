@@ -603,26 +603,33 @@ async function getUsage() { if (Date.now() - usageCache.at > 60000) { usageCache
 // ---- account usage strip (sub-tab row): 5h / 7d / per-model (Fable) windows as mini gauges, refreshed every minute ----
 function renderUsageStrip(box, u) {
   if (!u) { box.replaceChildren(el('span', { class: 'msg', text: '사용량 캐시 없음' })); return; }
-  const items = u.codex ? u.scoped.map((s) => [`Codex ${s.group}`, s, `Codex ${s.group} 한도`]) // Codex 세션을 볼 때 :: Codex 계정 한도만
+  const items = u.cli ? u.scoped.map((s) => [s.label, s, s.desc]) // Codex 세션을 볼 때 :: Codex 계정 한도만
     : [['5h', u.fiveHour, '5시간 창'], ['7d', u.sevenDay, '7일 창'], ...(u.scoped || []).map((s) => [`${s.name} ${s.group === 'weekly' ? '7d' : s.group}`, s, `${s.name} 모델 ${s.group === 'weekly' ? '주간' : s.group} 한도`])];
   box.replaceChildren(...[...items.filter(([, w]) => w && typeof w.pct === 'number').map(([label, w, desc]) => {
     const cls = w.pct >= 90 ? 'bad' : w.pct >= 70 ? 'warn' : '';
-    return el('span', { class: 'ug', 'data-tip': `${desc} 사용률 ${w.pct}%${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}${u.fetchedAt ? (u.codex ? `\nCodex 기록 ${fmtAgo(Date.parse(u.fetchedAt))} 기준 · Codex 가 응답할 때마다 갱신` : `\n사용량 캐시 ${fmtAgo(u.fetchedAt)} 갱신 · Claude Code가 세션 중에 갱신`) : ''}` },
+    return el('span', { class: 'ug', 'data-tip': `${desc} 사용률 ${w.pct}%${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}${u.fetchedAt ? (u.cli ? `\n${u.cli === 'agy' ? 'agy usage' : 'Codex 기록'} ${fmtAgo(Date.parse(u.fetchedAt))} 기준 · ${u.cli === 'agy' ? '1분마다' : 'Codex 가 응답할 때마다'} 갱신` : `\n사용량 캐시 ${fmtAgo(u.fetchedAt)} 갱신 · Claude Code가 세션 중에 갱신`) : ''}` },
       el('span', { class: 'ug-l', text: label }), el('span', { class: 'ub' }, el('i', { class: cls, style: `width:${Math.min(100, w.pct)}%` })),
       el('b', { class: cls, text: `${w.pct}%` }), w.resetsAt ? el('span', { class: 'ug-r', text: fmtUntil(w.resetsAt) || '곧' }) : null);
   }), u.fallback ? el('span', { class: 'ug ug-note', text: u.scoped?.length ? '⚠ 오래된 값' : '⚠ 모델별 한도 못 읽음',
     'data-tip': `${u.fallback}\n${u.scoped?.length ? '' : '지금 값은 상태줄 캐시에서 온 것이라 모델별 한도(Fable 등)가 없습니다.\n'}${u.fetchedAt ? `마지막 갱신 ${fmtAgo(u.fetchedAt)}\n` : ''}세션에서 /usage 를 한 번 열면 갱신됩니다. 계속되면 /login 을 다시 해 주세요.` }) : null].filter(Boolean));
 }
-function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isAgy(cur())) return box; if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
+function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isAgy(cur())) agyUsage().then((u) => renderUsageStrip(box, u)); else if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
 // Codex 계정 한도 :: Codex 기록의 token_count.rate_limits (Codex /status 와 같은 값), 가장 최근에 기록된 세션 것. 창 길이로 5h · 7d 를 붙인다
 function codexUsage() {
   const l = S.sessions.filter((s) => isCodex(s) && s.codexLimits).map((s) => s.codexLimits).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   if (!l) return null;
   const win = (w) => w && typeof w.used_percent === 'number' ? { pct: Math.round(w.used_percent), resetsAt: w.resets_at ? new Date(w.resets_at * 1000).toISOString() : null, min: w.window_minutes } : null;
   const ws = [win(l.primary), win(l.secondary)].filter(Boolean), label = (m) => (m === 300 ? '5h' : m === 10080 ? '7d' : m >= 1440 ? `${Math.round(m / 1440)}d` : `${Math.round(m / 60)}h`);
-  return { codex: true, fetchedAt: l.at, scoped: ws.map((w) => ({ ...w, name: 'Codex', group: label(w.min) })) };
+  return { cli: 'Codex', fetchedAt: l.at, scoped: ws.map((w) => ({ ...w, label: `Codex ${label(w.min)}`, desc: `Codex ${label(w.min)} 한도` })) };
 }
-setInterval(() => { const box = $('.usage-strip'); if (!box || foreign(cur())) return; usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
+// agy 계정 한도 :: agy usage (src/agy.js usage) 를 1분 캐시. 묶음 이름 (Gemini Models) · 창 (weekly → 7d)
+let agyUsageCache = { at: 0, v: null };
+async function agyUsage() {
+  if (Date.now() - agyUsageCache.at > 60000) agyUsageCache = { at: Date.now(), v: await api.agyUsage().catch(() => null) };
+  const l = agyUsageCache.v, win = (w) => ({ weekly: '7d', daily: '1d' }[w] || w);
+  return l && { cli: 'agy', fetchedAt: l.at, scoped: l.windows.map((w) => ({ ...w, label: `${w.name.replace(/ Models?$/, '')} ${win(w.window)}`, desc: `agy ${w.name} ${win(w.window)} 한도` })) };
+}
+setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
 function statusLine(s) {
   const sep = () => el('span', { class: 'sl-sep', text: '|' });
   const line = el('div', { class: 'statusline' });
@@ -1228,7 +1235,7 @@ dlgMem.onclose = async () => {
 
 // ---------- new session ----------
 const dlg = $('#dlg-new');
-const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model' };
+const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model', codexYolo: '#new-codex-yolo' };
 // 실행 방식: tabs in the title (백그라운드 · 챗 · 협업). 협업 모드 (실험 기능 'team') draws the team as its four panes — the lead is
 // set here (persona · model · Effort), the members are the lead's to make — and moves the name down next to the first directive
 const PERSONAS = {
@@ -1246,6 +1253,7 @@ function teamFields() {
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
   for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || m === 'agy' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만 · agy :: 이름 · 첫 프롬프트만
   $('#new-model').closest('label').hidden = m === 'agy'; // agy 모델은 그 TUI 의 /model 로
+  for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex';
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
   const cx = m === 'codex', inp = $('#new-model'), codexIds = CODEX_MODELS.map((o) => o.value);
   $('#new-profile').closest('label').hidden = cx || m === 'agy' || S.profiles.length < 2;
@@ -1328,12 +1336,12 @@ dlg.onclose = async () => {
   if (dlg.returnValue !== 'ok') return;
   const cwd = $('#new-cwd').value, name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
   if (!cwd) return alert('작업 폴더를 선택하세요');
-  const { mode, persona, memberModel, ...opts } = readOpts();
-  try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel })); } catch { /* fine */ }
+  const { mode, persona, memberModel, codexYolo, ...opts } = readOpts();
+  try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js cliPty)
+    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js cliPty)
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   if (mode === 'agy') { // 이 탭에서 agy 를 띄운다 :: 첫 입력으로 대화가 생기면 목록의 agy 대화로 합쳐짐 (adoptCliTabs)

@@ -77,6 +77,7 @@ ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
+ipcMain.handle('agy:usage', () => agy.usage());
 ipcMain.handle('cli:ptyOf', (_e, pid, kind) => cliPty(Number(pid), kind)); // 새 Codex · agy 탭 합치기 (renderer adoptCliTabs)
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
@@ -401,7 +402,7 @@ team.init(app.getPath('userData'), {
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
 async function sendFromSession(me, { to, text, list, cwd }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' || !s.machine) && s.provider !== 'agy'), me, { to, text, list, cwd }); // agy :: 아직 받을 길이 없다 (보기만)
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine), me, { to, text, list, cwd }); // 원격 PC 의 Codex · agy 는 받을 길이 없다 (그 PC 에 훅이 없음)
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output}` };
@@ -409,9 +410,9 @@ async function sendFromSession(me, { to, text, list, cwd }) {
   }
   if (!r.target) return r;
   const t = r.target;
-  if (t.provider === 'codex') { // Codex :: 우편함 · attach 가 없다. CCM 탭에서 띄운 codex 면 그 터미널에 입력
-    const id = await cliPty(t.pid, 'codex');
-    if (!id) { ccmsend.post(t.sessionId, r.text); return { text: `${r.sent} · CCM 밖의 Codex 라 우편함에 넣음 — 일하는 중이면 그 차례가 끝날 때, 쉬고 있으면 다음 입력 때 읽습니다` }; } // Codex 훅 (ccmsend.js codexHook)
+  if (t.provider === 'codex' || t.provider === 'agy') { // Codex · agy :: attach 가 없다. CCM 탭에서 띄운 것이면 그 터미널에 입력, 아니면 우편함 (ccmsend.js codexHook · agyHook)
+    const id = await cliPty(t.pid, t.provider);
+    if (!id) { ccmsend.post(t.sessionId, r.text); return { text: `${r.sent} · CCM 밖의 ${t.provider === 'agy' ? 'agy 라 우편함에 넣음 — 일하는 중이면 다음 단계에서' : 'Codex 라 우편함에 넣음 — 일하는 중이면 그 차례가 끝날 때'}, 쉬고 있으면 다음 입력 때 읽습니다` }; }
     const p = ptys.get(id); p.write('\x1b[200~' + r.text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: r.sent };
   }
