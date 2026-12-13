@@ -130,6 +130,7 @@ async function loadSessions() {
   syncTeam();
   renderSessionList();
   renderTabs(); paintFolds();
+  for (const a of document.getAnimations()) if (a.animationName === 'ripple') a.startTime = 0; // the rebuilt dots ripple on one shared clock: restarting each refresh (~1s, the ripple is 2s) made them blink
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
@@ -1520,7 +1521,7 @@ async function deleteFlow(s, { purge = false } = {}) {
 // ---------- tooltip: one element drawn by us instead of the native (light) title bubble ----------
 const tip = el('div', { id: 'tip' });
 document.body.append(tip);
-let tipTimer, tipFor = null;
+let tipTimer, tipFor = null, tipX = 0; // tipFor: the element the tip is for, shown or still waiting out the delay
 function hideTip() { clearTimeout(tipTimer); tip.style.display = 'none'; tipFor = null; }
 function showTip(target, x) {
   tip.textContent = target.dataset.tip;
@@ -1533,8 +1534,11 @@ function showTip(target, x) {
 document.addEventListener('mouseover', (e) => {
   const t = e.target.closest('[data-tip]');
   if (t === tipFor) return;
+  // tabs and list rows are rebuilt on every list refresh (about once a second while a session works), so a still pointer finds a new
+  // element under it: when the old one is gone, carry the tip over (new text) instead of hiding it and waiting again — that blinked
+  if (t && t.dataset.tip && tipFor && !tipFor.isConnected) { tipFor = t; if (tip.style.display === 'block') showTip(t, tipX); return; }
   hideTip();
-  if (t && t.dataset.tip) tipTimer = setTimeout(() => showTip(t, e.clientX), 350);
+  if (t && t.dataset.tip) { tipFor = t; tipX = e.clientX; tipTimer = setTimeout(() => tipFor && showTip(tipFor, tipX), 350); }
 });
 document.addEventListener('mouseout', (e) => {
   const t = e.target.closest('[data-tip]');
