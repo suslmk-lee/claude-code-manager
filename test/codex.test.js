@@ -76,3 +76,18 @@ test('codex: a growing session is read from where it left off (prompts, last rep
   assert.equal(s.lastReply, '끝났습니다'); assert.equal(s.prompts, 2);
   assert.equal(s.live, false); assert.equal(s.status, null); // 잠금이 없으면 꺼짐
 });
+
+test('account: email · plan from the login file id_token, never the tokens', () => {
+  const f = path.join(home, 'auth.json'), b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  assert.equal(codex.account(), null); // not logged in
+  const jwt = [b64({ alg: 'RS256' }), b64({ email: 'me@example.com', 'https://api.openai.com/auth': { chatgpt_plan_type: 'plus' } }), 'sig'].join('.');
+  fs.writeFileSync(f, JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: jwt, access_token: 'SECRET-A', refresh_token: 'SECRET-R' } }));
+  const a = codex.account();
+  assert.deepEqual(a, { email: 'me@example.com', plan: 'plus' });
+  assert.ok(!JSON.stringify(a).includes('SECRET'));
+  fs.writeFileSync(f, JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'SECRET-K' }));
+  assert.deepEqual(codex.account(), { apiKey: true });
+  fs.writeFileSync(f, '{ broken');
+  assert.equal(codex.account(), null);
+  fs.rmSync(f);
+});

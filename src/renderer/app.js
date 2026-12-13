@@ -635,10 +635,10 @@ function codexUsage() {
   return { cli: 'Codex', fetchedAt: l.at, scoped: ws.map((w) => ({ ...w, label: `Codex ${label(w.min)}`, desc: `Codex ${label(w.min)} 한도` })) };
 }
 // agy 계정 한도 :: agy usage (src/agy.js usage) 를 1분 캐시. 묶음 이름 (Gemini Models) · 창 (weekly → 7d)
-let agyUsageCache = { at: 0, v: null };
+let agyUsageCache = { at: 0, p: null };
 async function agyUsage() {
-  if (Date.now() - agyUsageCache.at > 60000) agyUsageCache = { at: Date.now(), v: await api.agyUsage().catch(() => null) };
-  const l = agyUsageCache.v, win = (w) => ({ weekly: '7d', daily: '1d' }[w] || w);
+  if (Date.now() - agyUsageCache.at > 60000) agyUsageCache = { at: Date.now(), p: api.agyUsage().catch(() => null) }; // the promise: the strip and the account popover share one run
+  const l = await agyUsageCache.p, win = (w) => ({ weekly: '7d', daily: '1d' }[w] || w);
   return l && { cli: 'agy', fetchedAt: l.at, scoped: l.windows.map((w) => ({ ...w, label: `${w.name.replace(/ Models?$/, '')} ${win(w.window)}`, desc: `agy ${w.name} ${win(w.window)} 한도` })) };
 }
 setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
@@ -1563,13 +1563,24 @@ async function renderProfile() {
   btn.querySelector('.profile-text').textContent = [a.name, a.org].filter(Boolean).join(' · ');
 }
 async function renderProfilePop() {
-  const a = S.account, u = await getUsage();
+  const a = S.account, [u, ci] = await Promise.all([getUsage(), api.cliInfo().catch(() => ({}))]);
   if (!a || !a.loggedIn) { ppop.replaceChildren(el('h4', { text: '로그인되어 있지 않습니다' }), el('p', { class: 'msg', text: '터미널에서 claude 를 실행해 로그인하면 여기에 계정이 표시됩니다.' })); return; }
   const lvl = (p) => (p >= 90 ? 'bad' : p >= 70 ? 'warn' : 'ok'), plan = planLabel(a);
   // one line per window: its name · a bar of 20 cells · % · when it starts over
-  const line = (name, w, tip) => (typeof w?.pct === 'number' ? el('div', { class: 'pp-line', 'data-tip': tip },
+  const line = (name, w, tip, pre = '') => (typeof w?.pct === 'number' ? el('div', { class: 'pp-line', 'data-tip': tip },
     el('span', { text: name }), el('span', { class: `pp-seg ${lvl(w.pct)}` }, Array.from({ length: 20 }, (_, i) => el('i', { class: i < Math.round(w.pct / 5) ? 'f' : '' }))),
-    el('b', { class: lvl(w.pct), text: `${w.pct}%` }), w.resetsAt ? el('small', { text: `${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` }) : null) : null);
+    el('b', { class: lvl(w.pct), text: `${w.pct}%` }), w.resetsAt ? el('small', { text: `${pre}${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` }) : null) : null);
+  // 설치된 CLI 의 칸 (없으면 통째로 빠짐): 탭과 같은 C · A 표시 · 계정 · 요금제 · 버전, 그 아래 한도
+  const cli = (kind, name, who, tag, ver, lines, note) => [el('hr'),
+    el('div', { class: 'pp-cli' }, el('span', { class: `pbadge ${kind}`, text: kind === 'codex' ? 'C' : 'A' }), el('b', { text: name }), el('span', { class: 'who', text: who }),
+      tag ? el('span', { class: 'tag', text: tag }) : null, ver ? el('span', { class: 'ver', text: `v${ver}` }) : null),
+    ...lines.filter(Boolean), el('div', { class: 'pp-note', text: note })];
+  const cu = ci.codex && codexUsage(), au = ci.agy && await agyUsage(), win = (m) => (m === 300 ? '5시간' : m === 10080 ? '7일' : m >= 1440 ? `${Math.round(m / 1440)}일` : `${Math.round(m / 60)}시간`);
+  const ca = ci.codex?.account, clis = [
+    ...(ci.codex ? cli('codex', 'Codex', ca?.email || (ca?.apiKey ? 'API 키' : '로그인 필요 · 터미널에서 codex login'), ca?.plan, ci.codex.version,
+      (cu?.scoped || []).map((w) => line(win(w.min), w, w.desc)), cu ? `최근 Codex 세션 기준 · ${fmtAgo(Date.parse(cu.fetchedAt))}` : 'Codex 세션을 한 번 쓰면 한도가 보입니다') : []),
+    ...(ci.agy ? cli('agy', 'agy', 'Antigravity CLI', null, ci.agy.version,
+      (au?.scoped || []).map((w) => line(w.name.replace(/ Models?$/, ''), w, w.desc, `${{ weekly: '7일', daily: '1일' }[w.window] || w.window} 창 · `)), au ? `agy usage · ${fmtAgo(Date.parse(au.fetchedAt))}` : '한도를 읽지 못했습니다 · agy 에 로그인되어 있나요?') : [])];
   ppop.replaceChildren(
     el('div', { class: 'pp-head' }, el('span', { class: 'avatar', style: `background:${avatarColor(a.email || a.name || '')}`, text: (a.name || a.email || '?').trim()[0].toUpperCase() }),
       el('div', {}, el('h4', { text: a.name || a.email }), el('div', { class: 'msg', text: a.email || '' })),
@@ -1578,11 +1589,12 @@ async function renderProfilePop() {
     el('div', { class: 'pp-sub', text: '사용량' }),
     ...(u ? [line('5시간', u.fiveHour, '5시간 창'), line('7일', u.sevenDay, '7일 창'), ...(u.scoped || []).map((x) => line(x.name, x, `${x.name} 모델 ${x.group === 'weekly' ? '주간' : x.group} 한도`))].filter(Boolean) // replaceChildren would print a null
       : [el('div', { class: 'msg', text: '사용량 캐시 없음 · 세션에서 /usage 를 한 번 열면 생깁니다' })]),
+    ...clis,
     el('hr'),
     el('div', { class: 'pp-chips' }, el('span', { text: `${a.org || '-'}${a.role ? ` · ${a.role.replace('membership_', '')}` : ''}` }), el('span', { text: a.authMethod || 'claude.ai' }), el('span', { text: `Claude Code v${S.cliVersion || '?'}` })),
     el('div', { class: 'pp-foot' }, el('i', { class: 'dot' + (u?.fallback ? ' warn' : ''), 'data-tip': u?.fallback || null }),
       el('span', { text: u ? `${u.fetchedAt ? fmtAgo(u.fetchedAt) + ' 갱신' : '갱신 시각 모름'} · ${u.source === 'app' ? '앱이 직접 조회' : u.source === 'statusline' ? 'Claude Code 상태줄 캐시' : 'Claude Code가 세션 중에 갱신'}` : '사용량 캐시 없음' }),
-      el('button', { 'data-tip': '다시 읽기', 'aria-label': '다시 읽기', onclick: () => { usageCache.at = 0; renderProfile().then(renderProfilePop); } }, svgIcon(ICON.reload))));
+      el('button', { 'data-tip': '다시 읽기', 'aria-label': '다시 읽기', onclick: () => { usageCache.at = 0; agyUsageCache.at = 0; renderProfile().then(renderProfilePop); } }, svgIcon(ICON.reload))));
 }
 $('#btn-profile').onclick = () => { pmenu.classList.toggle('open'); if (pmenu.classList.contains('open')) renderProfilePop(); }; // click pins it open
 pmenu.onmouseenter = () => renderProfilePop(); // the flyout opens on hover (CSS): refresh its contents then, no click needed

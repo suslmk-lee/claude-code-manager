@@ -78,6 +78,19 @@ ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
 ipcMain.handle('agy:usage', () => agy.usage());
+// 계정 창 :: 설치된 CLI (Codex · agy) 만 · 버전은 10분 캐시 (실행 파일을 띄워야 알 수 있음)
+const cliVer = new Map();
+function cliVersion(exe) {
+  const c = cliVer.get(exe);
+  if (c && Date.now() - c.at < 600000) return c.p;
+  const p = new Promise((res) => require('child_process').execFile(exe, ['--version'], { timeout: 10000 }, (e, out) => res(e ? null : (String(out).match(/\d+\.\d+[\w.-]*/) || [null])[0])));
+  cliVer.set(exe, { at: Date.now(), p });
+  return p;
+}
+ipcMain.handle('cli:info', async () => {
+  const cb = codex.bin(), ab = agy.bin();
+  return { codex: cb ? { version: await cliVersion(cb), account: codex.account() } : null, agy: ab ? { version: await cliVersion(ab) } : null };
+});
 ipcMain.handle('claude:flags', (_e, opts) => data.sessionFlags(opts)); // 새 세션 › SAMANDA :: 탭에서 직접 띄우는 claude 의 --model · --effort … (--bg 와 같은 검사)
 ipcMain.handle('cli:ptyOf', (_e, pid, kind) => cliPty(Number(pid), kind)); // 새 Codex · agy 탭 합치기 (renderer adoptCliTabs)
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);

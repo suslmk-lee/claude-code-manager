@@ -187,4 +187,14 @@ function ingest(line, s, addUsage, bucket, localDay) {
   if (day) addUsage(s.days[day] ||= bucket(), u, 0);
 }
 
-module.exports = { HOME, SESSIONS, LOCKS, bin, models, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+// 계정 창 :: 로그인 파일 (auth.json) 의 id_token 에서 이메일 · 요금제만 꺼낸다. 토큰은 내보내지 않음
+function account() {
+  try {
+    const a = JSON.parse(fs.readFileSync(path.join(HOME, 'auth.json'), 'utf8')), t = a.tokens?.id_token;
+    if (!t) return a.OPENAI_API_KEY ? { apiKey: true } : null;
+    const c = JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString('utf8'));
+    return { email: c.email || null, plan: c['https://api.openai.com/auth']?.chatgpt_plan_type || null };
+  } catch { return null; } // not logged in (no file) or a file this version doesn't know
+}
+
+module.exports = { HOME, SESSIONS, LOCKS, bin, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };

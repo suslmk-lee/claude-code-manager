@@ -53,6 +53,11 @@ html.mac header :is(button, input, select, .menu, .tab, .tab-arrow) { -webkit-ap
 .pp-line small { grid-column:2 / 4; font-size:10.5px; color:var(--dim); }
 .pp-seg { display:flex; gap:2px; height:8px; } .pp-seg i { flex:1; border-radius:2px; background:var(--line); }
 .pp-seg.ok i.f { background:var(--ok); } .pp-seg.warn i.f { background:var(--warn); } .pp-seg.bad i.f { background:var(--bad); }
+.pp-cli { display:flex; align-items:center; gap:8px; } .pp-cli .pbadge { margin:0; } .pp-cli b { font-size:13px; } /* 계정 창의 Codex · agy 칸 머리 */
+.pp-cli .who { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
+.pp-cli .tag { margin-left:auto; flex:none; padding:2px 7px; border-radius:999px; background:var(--sel); font-size:10px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; }
+.pp-cli .ver { flex:none; color:var(--dim); font-size:10.5px; } .pp-cli .who + .ver { margin-left:auto; }
+.pp-note { margin-top:7px; font-size:10.5px; color:var(--dim); }
 .pp-chips { display:flex; flex-wrap:wrap; gap:6px; } .pp-chips span { padding:3px 8px; border-radius:6px; background:var(--sel); font-size:11px; }
 .pp-foot { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:11px; color:var(--dim); }
 .pp-foot .dot { width:6px; height:6px; flex:none; border-radius:50%; background:var(--ok); box-shadow:0 0 6px var(--ok); } .pp-foot .dot.warn { background:var(--warn); box-shadow:0 0 6px var(--warn); }

@@ -42,7 +42,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   last detail or pending question, PR/artifact links (`children` in `jobs/<id>/state.json`), age.
 - **Account chip** (header, right): initials avatar + "이름 · 조직" from the profile Claude Code stores after
   login (`~/.claude.json` oauthAccount) and `claude auth status`; the popover shows email, org/role, plan,
-  auth method, CLI version and the 5h/7d usage bars. Shows "로그인 필요" when logged out.
+  auth method, CLI version and the 5h/7d usage bars. Shows "로그인 필요" when logged out. Below them, one block per
+  CLI that is installed on this PC (none → no block): **Codex** (email · plan read from the `auth.json` id_token —
+  the tokens stay put —, version, 5h/7d from the latest Codex session) and **agy** (version, `agy usage` limits).
 - **Status line** under the session header, like the TUI's: model (last assistant record), git branch with `*`
   when dirty (live `git` in the cwd), context size / window (input + cache tokens of the last response),
   5h / 7d account usage with time to reset (from Claude Code's cached utilization, statusline cache as
