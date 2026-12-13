@@ -336,6 +336,17 @@ async function sdkLive(p = profile()) {
   }
   return out;
 }
+// Live sessions whose turn is over while background work they started still runs (a Monitor, a background command): the
+// registry says status "shell", but `claude agents` still reports them busy, so the tab kept its 작업 중 ripple after the work ended
+async function shellWaits(p = profile()) {
+  const out = new Set();
+  const dir = pdir(p, 'sessions');
+  for (const f of (await fsp.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.json'))) {
+    const d = await readJson(path.join(dir, f), null);
+    if (d?.sessionId && d.status === 'shell') out.add(d.sessionId);
+  }
+  return out;
+}
 let cliVersionCache = { at: 0, v: null };
 async function cliVersion() {
   if (Date.now() - cliVersionCache.at < 60000) return cliVersionCache.v; // the binary can update while we run
@@ -353,7 +364,7 @@ async function listSessions() {
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
-  const [agents, history, pins, versions, sdk] = await Promise.all([listAgents(p), readHistory(p), readPins(p), liveVersions(p), sdkLive(p)]);
+  const [agents, history, pins, versions, sdk, shell] = await Promise.all([listAgents(p), readHistory(p), readPins(p), liveVersions(p), sdkLive(p), shellWaits(p)]);
   const byId = new Map();
   const projects = pdir(p, 'projects');
   let dirs = [];
@@ -380,7 +391,7 @@ async function listProfileSessions(p) {
     if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state
-    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: a.status, state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
+    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: shell.has(a.sessionId) ? 'idle' : a.status, state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
     byId.set(a.sessionId, s);
   }
   const out = [];
@@ -971,5 +982,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

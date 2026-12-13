@@ -229,6 +229,11 @@ test('liveVersions reads the sessions registry; cliVersion tolerates a missing C
   fs.writeFileSync(path.join(tmp, 'sessions', '124.json'), JSON.stringify({ pid: 124, sessionId: 'sdk-helper', entrypoint: 'sdk-ts', kind: 'interactive' }));
   assert.deepEqual([...await data.sdkLive()], ['sdk-helper']);
   fs.rmSync(path.join(tmp, 'sessions', '124.json'));
+  // a turn that ended with background work still running: the registry says "shell" (claude agents still says busy)
+  assert.deepEqual([...await data.shellWaits()], []);
+  fs.writeFileSync(path.join(tmp, 'sessions', '125.json'), JSON.stringify({ pid: 125, sessionId: 'waits-on-monitor', kind: 'bg', status: 'shell' }));
+  assert.deepEqual([...await data.shellWaits()], ['waits-on-monitor']);
+  fs.rmSync(path.join(tmp, 'sessions', '125.json'));
   assert.equal(await data.cliVersion(), null); // CLAUDE_BIN=/bin/false
   assert.equal((await data.respawnAll()).ok, false);
 });
