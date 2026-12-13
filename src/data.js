@@ -955,7 +955,7 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PERMISSION_MODES = ['auto', 'acceptEdits', 'plan', 'manual', 'dontAsk', 'bypassPermissions'];
 // Flags shared by `claude --bg` and the interactive fallback. Values are passed as argv (no shell), so the
 // only thing to refuse is something that would parse as another flag.
-function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools } = {}) {
+function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools, addDirs } = {}) {
   const clean = (v) => { v = String(v || '').trim(); if (v.startsWith('-')) throw new Error(`bad value: ${v}`); return v; };
   const args = [];
   if (clean(name)) args.push('--name', clean(name));
@@ -967,6 +967,7 @@ function sessionFlags({ name, model, effort, permissionMode, agent, appendSystem
   if (clean(appendSystemPrompt)) args.push('--append-system-prompt', clean(appendSystemPrompt));
   if (clean(mcpConfig)) args.push('--mcp-config', clean(mcpConfig));
   if (clean(allowedTools)) args.push('--allowedTools', clean(allowedTools));
+  for (const d of addDirs || []) { if (!path.isAbsolute(clean(d))) throw new Error(`bad dir: ${d}`); args.push('--add-dir', clean(d)); } // 업무 건 「문서 + 소스」: 문서 폴더에서 열고 소스도 읽게
   return args;
 }
 

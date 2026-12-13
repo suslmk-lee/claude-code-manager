@@ -11,8 +11,9 @@ let CODES = { // sha256(code, trimmed and upper-cased) → feature
   'd5e721e6886bfb893421ed103061bc603a6e2b5748b1bdd8c84247104c5a568e': 'remote', // 원격 PC (src/machines.js · src/host.js)
   '63780921b4e3a8264976e6289c4c77c96f54bc593d0b0ff7b62574ef8988869f': 'team', // 협업 모드 (src/team.js · src/teammcp.js)
   'c830841e7e303432a827303d19f30ccc1955cf6f317f325e09229a252fa226f4': 'browser', // 브라우저 조작 (src/browserctl.js · src/ccmbrowser.js)
+  '4efb3c05e0c3811d96421538399c85c352ae86480b27a09d1b4dd93ac8f2ab56': 'workmap', // 업무 건 (src/workmap.js · renderer/workmap.js)
 };
-const NAMES = { lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)', browser: '브라우저 조작 :: 세션의 Claude가 옆 브라우저 패널을 직접 열고 읽고 누름 (ccm-browser 명령 · 스킬)' };
+const NAMES = { workmap: '업무 건 :: 워크스페이스에서 WORKMAP.md 의 업무 건 (문서 폴더 · 소스) 과 그 세션', lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)', browser: '브라우저 조작 :: 세션의 Claude가 옆 브라우저 패널을 직접 열고 읽고 누름 (ccm-browser 명령 · 스킬)' };
 let file = null, on = new Set();
 const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
 const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };

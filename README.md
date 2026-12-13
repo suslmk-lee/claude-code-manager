@@ -226,7 +226,17 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
-  협업 모드 (`team`), 브라우저 조작 (`browser`).
+  협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`).
+- **업무 건** (실험 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
+  its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group),
+  joined with the sessions that started in those folders (deepest folder wins, as in the folder view). The file stays the
+  one source of truth (the workmap skill and Claude sessions edit it too): `src/workmap.js` reads it and runs the same seven
+  checks as the skill's check.py — 문서 매핑 없음 · 문서 폴더 없음 · 문서 폴더 안 저장소 · 원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음 ·
+  clone 없음 (origins read from `.git/config`, normalised to host/path with any credentials dropped). A card opens a panel
+  with its sessions, repos, folders and problems, and starts a session in the 문서 folder with the sources added
+  (`--add-dir`, 백그라운드 · SAMANDA; an added folder Claude Code does not trust yet is offered to be left out), in the
+  documents only, or in the sources. No WORKMAP.md: a card explains it and creates one in the same format (the four
+  category tables, 소스만 있는 것, 예외), writing in any `biz/<구분>/<건>` folders already there; it never overwrites.
 - **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
   directs them, each with its own persona and model. Every team session is a `claude --bg` with `--append-system-prompt`
   (team, role, persona, rules), `--model` and the `ccm` MCP server (`--mcp-config`, tools allowed by `--allowedTools mcp__ccm`):

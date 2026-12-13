@@ -1302,8 +1302,9 @@ for (const id of ['#new-persona', '#new-model', '#new-member-model']) $(id).addE
 $('#dlg-new .ic-lead').replaceWith(svgIcon(ICON.crown)); $('#dlg-new .ic-team').replaceWith(svgIcon(ICON.team));
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
-function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여기서 새 세션")
+function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the workspace view's "여기서 새 세션"); addDirs: more folders it may read (--add-dir, 업무 건)
   $('#new-cwd').value = isAbs(cwd) ? cwd : isAbs(cur()?.cwd) ? cur().cwd : '';
+  newAddDirs(addDirs.filter(isAbs));
   const ps = $('#new-profile');
   ps.replaceChildren(...S.profiles.map((p) => el('option', { value: p.id === 'default' ? '' : p.id, text: p.id === 'default' ? 'Claude (기본 · ~/.claude)' : `${p.name}${p.model ? ` · ${p.model}` : ''} (${shortPath(p.dir)})` })));
   ps.closest('label').hidden = S.profiles.length < 2; // one profile: nothing to choose
@@ -1322,6 +1323,11 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   dlg.showModal();
 };
 $('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) $('#new-cwd').value = d; };
+// 함께 여는 폴더 (--add-dir): a line under 작업 폴더, each with × — 백그라운드 세션만 (다른 실행 방식은 이 폴더 없이 시작)
+function newAddDirs(list) {
+  dlg.__addDirs = list; const box = $('#new-adddirs'); box.hidden = !list.length;
+  box.replaceChildren(...(list.length ? [el('span', { 'data-tip': '백그라운드 · SAMANDA 로 시작할 때 이 폴더도 읽을 수 있게 엽니다 (claude --add-dir)', text: '함께 여는 폴더 (--add-dir) ' }), ...list.map((d) => el('span', { class: 'pbadge', 'data-tip': d }, shortPath(d), el('button', { type: 'button', class: 'x', text: '×', onclick: () => newAddDirs(list.filter((x) => x !== d)) })))] : []));
+}
 // the model field is per profile: switching profiles clears it, the placeholder names what an empty field means, and the
 // list offers that profile's models — the default profile's aliases (the datalist in index.html) or the other profile's
 // settings.json model — plus the models its sessions have actually used (from the stats, fetched once per profile).
@@ -1355,6 +1361,7 @@ dlg.onclose = async () => {
   const cwd = $('#new-cwd').value, name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
   if (!cwd) return alert('작업 폴더를 선택하세요');
   const { mode, persona, memberModel, codexYolo, ...opts } = readOpts();
+  const addDirs = dlg.__addDirs || []; // 함께 여는 폴더 (업무 건): 백그라운드 · SAMANDA 의 claude 에 --add-dir
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
@@ -1364,7 +1371,7 @@ dlg.onclose = async () => {
   }
   if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
     const id = crypto.randomUUID();
-    let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent }); } catch (e) { return alert(e.message); }
+    let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent, addDirs }); } catch (e) { return alert(e.message); }
     const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name: name || `${baseName(cwd)} (SAMANDA)`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
@@ -1376,7 +1383,14 @@ dlg.onclose = async () => {
   const ph = { sessionId: 'starting-' + Date.now(), local: true, starting: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default' };
   S.local.push(ph); S.tab = 'terminal'; openSession(ph.sessionId);
   const dropPlaceholder = (replaceWith) => { const i = S.tabs.indexOf(ph.sessionId); S.local = S.local.filter((x) => x !== ph); if (replaceWith && i !== -1 && !S.tabs.includes(replaceWith)) S.tabs[i] = replaceWith; else S.tabs = S.tabs.filter((x) => x !== ph.sessionId); if (S.sel === ph.sessionId) S.sel = replaceWith || S.tabs[0] || null; }; // the session may already be a tab (opened from the list meanwhile)
-  const r = await (mode === 'team' ? api.teamStart({ cwd, name, task: prompt, persona, memberModel, ...opts }) : api.newSession({ cwd, name, prompt, ...opts })).catch((e) => ({ ok: false, output: e.message }));
+  const r = await (mode === 'team' ? api.teamStart({ cwd, name, task: prompt, persona, memberModel, ...opts }) : api.newSession({ cwd, name, prompt, ...opts, addDirs })).catch((e) => ({ ok: false, output: e.message }));
+  const notTrusted = !r.ok && /Added folder not trusted: (.+?)\. Leave out/.exec(r.output || ''); // claude --bg 는 신뢰하지 않은 --add-dir 폴더면 시작을 거부
+  if (notTrusted) {
+    dropPlaceholder(); renderSessionList(); renderTabs(); renderDetail();
+    const go = await askConfirm(`함께 여는 폴더를 Claude Code 가 아직 신뢰하지 않습니다.\n${notTrusted[1]}\n\n이 폴더 없이 시작할까요? 그 폴더에서 claude 를 한 번 열어 신뢰하면 다음부터 함께 열 수 있습니다.`, { title: '새 세션', ok: '빼고 시작', danger: false });
+    if (go) { dlg.__addDirs = addDirs.filter((d) => d !== notTrusted[1]); dlg.onclose(); } // the form still holds what was typed: start again without it
+    return;
+  }
   if (r.ok) {
     await loadSessions();
     const s = S.sessions.find((x) => x.short === r.id);
@@ -1389,7 +1403,7 @@ dlg.onclose = async () => {
   if (String(opts.profile).startsWith('@')) return alert('원격 PC 가 아직 이 폴더를 신뢰하지 않습니다. 그 PC 에서 이 폴더로 claude 를 한 번 열어 신뢰해 주세요.'); // ssh 안의 대화형 claude 는 그 Mac 의 키체인 로그인을 못 읽는다
   // Untrusted folder: open claude interactively in our terminal so the trust prompt can be answered.
   const flags = Object.entries({ name, ...opts }).flatMap(([k, v]) => { const f = { name: '--name', model: '--model', effort: '--effort', permissionMode: '--permission-mode', agent: '--agent' }[k]; return v && f ? [f, v] : []; });
-  const local = { sessionId: 'local-' + Date.now(), local: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default', args: [...flags, ...(prompt ? [prompt] : [])] };
+  const local = { sessionId: 'local-' + Date.now(), local: true, name: name || baseName(cwd), cwd, profile: opts.profile || 'default', args: [...flags, ...addDirs.flatMap((d) => ['--add-dir', d]), ...(prompt ? [...(addDirs.length ? ['--'] : []), prompt] : [])] }; // --add-dir takes several values: -- ends them
   S.local.push(local);
   S.tab = 'terminal';
   openSession(local.sessionId);

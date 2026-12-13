@@ -17,6 +17,7 @@ const under = (p, dir) => p === dir || p.startsWith(dir + api.sep);
 const sessionHome = (s) => { const d = s.launchDir || sessionDir(s) || ''; const m = WORKTREE_RE.exec(d); return m ? m[1] : d; };
 
 async function loadWorkspace() {
+  if (typeof wmMode === 'function' && wmMode() === 'items') return loadWorkmap(); // 업무 건 (실험 기능 'workmap', workmap.js)
   const pane = $('#workspace-detail');
   // a cached view paints at once (sessions are live anyway); the rescan then updates it in place only if the disk changed —
   // otherwise the open would show the old view, then visibly redraw it with the entrance replayed
@@ -48,6 +49,7 @@ function renderWorkspace({ still = false } = {}) { // still: refresh in place (a
   const tokByCwd = new Map(Object.values(stats?.byProject || {}).map((p) => [p.cwd, p.tokens?.output || 0]));
   const ctx = { bySessions, memByCwd, tokByCwd };
   const bar = el('div', { class: 'ws-bar' },
+    typeof wmOn === 'function' && wmOn() ? el('span', { class: 'seg' }, el('button', { type: 'button', text: '업무 건', onclick: () => wmSetMode('items') }), el('button', { type: 'button', class: 'active', text: '폴더' })) : null,
     el('span', { class: 'msg', text: '루트 폴더' }),
     ...wsRoots().map((r) => el('span', { class: 'ws-root' }, el('span', { text: shortPath(r) }), wsRoots().length > 1 ? el('button', { class: 'x', text: '×', 'data-tip': '이 루트 제외', onclick: () => { WS.roots = WS.roots.filter((x) => x !== r); saveRoots(); WS.data = null; loadWorkspace(); } }) : null)),
     el('button', { text: '루트 추가…', onclick: async () => { const d = await api.pickDir(); if (d && !WS.roots.includes(d)) { WS.roots.push(d); saveRoots(); WS.data = null; loadWorkspace(); } } }),

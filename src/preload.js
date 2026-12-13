@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('api', {
   claudeFlags: (opts) => ipcRenderer.invoke('claude:flags', opts),
   cliPtyOf: (pid, kind) => ipcRenderer.invoke('cli:ptyOf', pid, kind),
   scanWorkspace: (root) => ipcRenderer.invoke('workspace:scan', root),
+  workmapRead: (root) => ipcRenderer.invoke('workmap:read', root),
+  workmapCreate: (root) => ipcRenderer.invoke('workmap:create', root),
   transcript: (sessionId, opts) => ipcRenderer.invoke('transcript:read', { sessionId, opts }),
   searchTranscripts: (q) => ipcRenderer.invoke('transcript:search', q),
   listProjects: () => ipcRenderer.invoke('projects:list'),
