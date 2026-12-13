@@ -68,9 +68,16 @@ document.addEventListener('keydown', (e) => {
 });
 $('#btn-stats').onclick = () => setView(S.view === 'stats' ? 'sessions' : 'stats');
 const menu = $('#sessions-menu');
-$('#btn-sessions').onclick = () => { menu.classList.remove('closed'); menu.classList.toggle('open'); };
-menu.onmouseleave = () => { if (ctx.classList.contains('hidden')) menu.classList.remove('closed', 'open'); }; // keep the list up while its context menu is open
-const closeFlyout = () => { menu.classList.remove('open'); menu.classList.add('closed'); }; // stays shut until the mouse leaves
+// 세션 목록: 버튼을 누르면 화면 가운데 창 (마우스를 올려서는 안 열림). 바깥 (어두운 배경 = .menu::before) 클릭 · Esc 로 닫힘
+$('#btn-sessions').onclick = () => menu.classList.toggle('open');
+const closeFlyout = () => menu.classList.remove('open');
+// capture, ahead of the right-click menu's own handlers: a click or Esc that only dismisses that menu leaves the list open
+document.addEventListener('mousedown', (e) => { if (e.target === menu && ctx.classList.contains('hidden')) closeFlyout(); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !menu.classList.contains('open') || !ctx.classList.contains('hidden') || document.querySelector('dialog[open], #term-look, .dd')) return;
+  if (e.target.id === 'sess-search' && e.target.value) return; // the first Esc clears the filter (transcript.js)
+  e.preventDefault(); closeFlyout(); // defaultPrevented: the full-screen views' Esc stays put
+}, true);
 
 // ---------- sessions ----------
 // 새 Codex · agy 탭 (local-…) :: 시작할 땐 대화 id 를 모른다. 그 탭의 터미널 아래에서 대화를 쓰는 codex · agy (잠금을 연 pid) 가 보이면 탭을 그 세션으로
@@ -1384,7 +1391,7 @@ dlg.onclose = async () => {
 
 // ---------- right-click menu on a session row or tab ----------
 const ctx = $('#ctx');
-function hideCtx() { ctx.classList.add('hidden'); if (!menu.matches(':hover')) menu.classList.remove('closed', 'open'); }
+function hideCtx() { ctx.classList.add('hidden'); }
 // a row: icon (an ICON path or a node) · text · a dim note on the right; cls 'danger' = red
 const ctxItem = (icon, text, fn, note, cls = '') => el('div', { class: 'item ' + cls, onclick: () => { hideCtx(); fn(); } }, icon instanceof Node ? icon : svgIcon(icon), el('span', { text }), note ? el('span', { class: 'k', text: note }) : null);
 const ctxSep = () => el('div', { class: 'sep' }), ctxSec = (text) => el('div', { class: 'sec', text });
@@ -1399,7 +1406,6 @@ function showMenu(e, items) { // a separator is never doubled or last
 }
 function showCtx(e, s) {
   e.preventDefault(); e.stopPropagation(); hideTip();
-  if (menu.contains(e.target)) { menu.classList.remove('closed'); menu.classList.add('open'); } // hover alone would drop the list once the pointer moves onto the menu
   const t = S.terms.get(s.sessionId), id = s.sessionId;
   const bg = s.kind === 'background';
   const head = [el('div', { class: 'hd' }, el('span', { class: `glyph ${activity(s)}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }), el('b', { text: s.name }), el('span', { class: 'tag', text: s.local ? '새 세션' : !s.live ? '꺼짐' : bg ? '백그라운드' : '실행 중' })),
@@ -1584,7 +1590,7 @@ function runAction(action, arg) {
   else if (action === 'prev') stepTab(-1);
   else if (action === 'close') { if (S.sel && S.view === 'sessions') closeTab(S.sel); }
   else if (action === 'new') $('#btn-new').click();
-  else if (action === 'search') { menu.classList.remove('closed'); menu.classList.add('open'); $('#sess-search').focus(); $('#sess-search').select(); }
+  else if (action === 'search') { menu.classList.add('open'); $('#sess-search').focus(); $('#sess-search').select(); }
   else if (action === 'sub') { if (S.view !== 'sessions') setView('sessions'); if (cur()) { S.tab = arg; renderDetail(); } }
   else if (action === 'split') toggleSplit();
   else if (action === 'splitFocus') focusSplit(arg);

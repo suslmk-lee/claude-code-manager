@@ -1,5 +1,5 @@
 'use strict';
-/* global $, el, S, fmtN, shortPath, api, openSession, renderDetail, closeFlyout, menu, renderSessionList, marked */
+/* global $, el, S, fmtN, shortPath, api, openSession, renderDetail, closeFlyout, renderSessionList, marked */
 // Markdown for user / assistant text. Raw HTML in the source is shown escaped; links open externally (main.js).
 const mdRenderer = new marked.Renderer();
 const escHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -117,7 +117,6 @@ function openTranscriptAt(sessionId, i) {
 // ---- flyout: filter rows as you type, Enter runs the full-text search ----
 const sessSearch = $('#sess-search'), results = $('#search-results');
 sessSearch.oninput = (e) => { S.sessFilter = e.target.value; renderSessionList(); };
-sessSearch.onfocus = () => { menu.classList.remove('closed'); menu.classList.add('open'); }; // typing pins the list open like a click did
 sessSearch.onkeydown = async (e) => {
   if (e.key === 'Escape') { sessSearch.value = ''; S.sessFilter = ''; results.replaceChildren(); renderSessionList(); return; }
   if (e.key !== 'Enter') return;

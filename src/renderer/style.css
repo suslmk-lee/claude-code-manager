@@ -22,7 +22,11 @@ html.mac header :is(button, input, select, .menu, .tab, .tab-arrow) { -webkit-ap
 .menu { position:relative; }
 .flyout { display:none; position:absolute; top:100%; left:0; z-index:20; width:min(1000px, 92vw); max-height:78vh; overflow:auto; padding:4px 0 8px; background:var(--panel); border:1px solid var(--line); border-radius:0 8px 8px 8px; box-shadow:0 12px 32px rgba(0,0,0,.55); }
 .menu:hover .flyout, .menu.open .flyout { display:block; }
-.menu.closed .flyout { display:none !important; }
+/* 세션 목록은 누르면 화면 가운데 창 (app.js): 마우스를 올려서는 안 열리고, 어두운 배경 (::before) 을 누르면 닫힘. 위쪽을 고정해 거르는 동안 검색 칸이 움직이지 않음 */
+#sessions-menu .flyout { display:none; position:fixed; top:11vh; left:0; right:0; margin:0 auto; border-radius:12px; box-shadow:0 24px 60px rgba(0,0,0,.6); }
+#sessions-menu.open .flyout { display:block; }
+#sessions-menu.open::before { content:''; position:fixed; inset:0; z-index:19; background:rgba(0,0,0,.4); }
+#toolbar:has(#sessions-menu.open) { z-index:31; } /* over the tab bar (header 30), under tooltips (50) and the right-click menu (60) */
 
 /* needs-input badges */
 .pill { display:inline-block; min-width:1.4em; padding:0 5px; border-radius:8px; background:var(--warn); color:#1a1a1a; font-size:10.5px; font-weight:700; line-height:1.5; text-align:center; }

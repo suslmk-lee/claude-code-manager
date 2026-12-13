@@ -36,7 +36,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 
 ## What it shows
 
-- **세션 ▾** (hover or click) — a flyout listing every session (running background agents, your
+- **세션 ▾** (click; the dimmed backdrop or Esc closes it) — a centered panel listing every session (running background agents, your
   interactive terminals, old transcripts) grouped like `claude agents`: 핀 (`jobs/pins.json`, toggle
   from the header) → 입력 대기 (`needs`/blocked) → 작업 중 → 완료 → 트랜스크립트만. Each row: name,
   last detail or pending question, PR/artifact links (`children` in `jobs/<id>/state.json`), age.
