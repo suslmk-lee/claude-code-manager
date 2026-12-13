@@ -31,22 +31,25 @@ const outText = (o) => typeof o === 'string' ? o : Array.isArray(o) ? o.map((c) 
 // codex 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 흔한 설치 자리를 직접 본다
 const bin = () => [process.env.CCM_CODEX_BIN, path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')].find((f) => f && fs.existsSync(f)) || null;
 
-// 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다. 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시)
+// 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다 (agy 는 presence/<id>.lock, src/agy.js).
+// 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시) → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
 const LOCKS = path.join(HOME, 'thread-writer-locks');
-// → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
-let liveAt = 0, liveKey = '', liveMap = new Map(), liveRun = null; // liveRun :: 도는 중인 조회 (동시에 불려도 lsof 는 한 번, 모두 그 결과를 기다림)
-async function liveIds() {
-  const locks = (await fsp.readdir(LOCKS).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f)), key = locks.join();
-  if (Date.now() - liveAt < 2000 && key === liveKey) return liveMap; // 잠금이 새로 생기거나 사라졌으면 바로 다시 본다
-  if (liveRun?.key === key) return liveRun.p;
-  const p = (!locks.length || process.platform === 'win32' ? Promise.resolve(new Map()) : new Promise((res) => execFile('lsof', ['-w', '-Fpn', '+d', LOCKS], (_e, out) => { // exit 1 = 열린 것 일부만: 결과는 그대로
-    const m = new Map(); let pid = 0;
-    for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = Number(l.slice(1)); const id = l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]; if (id && !m.has(id)) m.set(id, pid); }
-    res(m);
-  }))).then((m) => { if (liveRun?.p === p) { liveMap = m; liveKey = key; liveAt = Date.now(); liveRun = null; } return m; });
-  liveRun = { key, p };
-  return p;
+function lockWatch(dir) {
+  let at = 0, key0 = '', map = new Map(), run = null; // run :: 도는 중인 조회 (동시에 불려도 lsof 는 한 번, 모두 그 결과를 기다림)
+  return async () => {
+    const locks = (await fsp.readdir(dir).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f)), key = locks.join();
+    if (Date.now() - at < 2000 && key === key0) return map; // 잠금이 새로 생기거나 사라졌으면 바로 다시 본다
+    if (run?.key === key) return run.p;
+    const p = (!locks.length || process.platform === 'win32' ? Promise.resolve(new Map()) : new Promise((res) => execFile('lsof', ['-w', '-Fpn', '+d', dir], (_e, out) => { // exit 1 = 열린 것 일부만: 결과는 그대로
+      const m = new Map(); let pid = 0;
+      for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = Number(l.slice(1)); const id = l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]; if (id && !m.has(id)) m.set(id, pid); }
+      res(m);
+    }))).then((m) => { if (run?.p === p) { map = m; key0 = key; at = Date.now(); run = null; } return m; });
+    run = { key, p };
+    return p;
+  };
 }
+const liveIds = lockWatch(LOCKS);
 
 // 새 세션 창의 모델 목록 :: Codex 가 받아 둔 목록 (~/.codex/models_cache.json) 중 선택지에 보이는 것 (visibility list)
 async function models() {
@@ -184,4 +187,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
   if (day) addUsage(s.days[day] ||= bucket(), u, 0);
 }
 
-module.exports = { HOME, SESSIONS, LOCKS, bin, models, isCodex, readText, listSessions, find, ingestTurn, ingest, userText };
+module.exports = { HOME, SESSIONS, LOCKS, bin, models, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };

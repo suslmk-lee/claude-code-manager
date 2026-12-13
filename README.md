@@ -55,6 +55,15 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   30/90 days or all), per-project and per-model tables, top tools, and an API-rate estimate from an
   editable price table (USD per MTok, stored in localStorage; subscription usage is not billed this way).
   Per-session scans keep per-model and per-day buckets, so the whole page is a sum of cached scans.
+- **Antigravity CLI (`agy`) conversations** (`src/agy.js`, view only) — listed beside Claude and Codex sessions with an
+  `agy` badge: 대화 · 통계 tabs, no terminal / chat / ccm-send / CCMy yet. The list, titles and run state come from agy's own
+  index `~/.gemini/antigravity-cli/conversation_summaries.db` (built-in `node:sqlite`, `mode=ro`, or `immutable=1` when agy
+  is off and the `-shm` is gone); turns and tokens from `brain/<id>/.system_generated/logs/transcript_full.jsonl`. The index
+  has the folder only for `agy -p`; a TUI conversation's folder comes from the run log `log/cli-*.log` (its workspace line and
+  the conversation ids it names), then `cache/last_conversations.json`. Running = a process holds `presence/<id>.lock` open
+  (lsof, like Codex's locks); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
+  events while agy runs, so the list reloads on `jetbox_summaries_proto.pb`, which agy swaps in at each start and finish.
+  `AGY_HOME` points it elsewhere (tests).
 - **대화 tab: tool rows hidden by default** — ⚙ tool calls (Bash, Write, …) and their 도구 결과 rows are hidden
   unless the 도구 호출 checkbox in the bar is on (remembered). A full-text search hit inside a tool row reveals them.
 - **워크스페이스 view (folder icon in the toolbar)** — the folders under one or more root dirs (default `~/workspace`, change/add with

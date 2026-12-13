@@ -102,7 +102,7 @@ async function watch(sessionId) {
       if (size < t.offset) t.offset = 0;
       if (size > t.offset) {
         const turns = [];
-        t.offset = await data.streamLines(t.file, t.offset, (line) => data.ingestTurn(line, turns));
+        t.offset = await data.streamLines(t.file, t.offset, data.turnReader(t.file, turns, t.ctx ||= {})); // Claude · Codex · agy
         if (turns.length && tail === t) emit({ ev: 'append', sessionId, turns });
       }
     } catch { /* file rotated */ } finally { t.busy = false; }

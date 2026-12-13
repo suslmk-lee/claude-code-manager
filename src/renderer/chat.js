@@ -3,7 +3,7 @@
 // 대화 탭의 챗 레이어: composer under the transcript, streaming assistant text, tool lines, permission / question cards.
 
 const CH = new Map(); // key (sessionId) → { key, s, busy, model, pending: Map<id, req>, stream: { text, el } | null, status, closed }
-const chatCapable = (s) => !isCodex(s) && (s.chatNew || !s.local) && (CH.has(s.sessionId) || !s.live) && isAbs(s.cwd);
+const chatCapable = (s) => !foreign(s) && (s.chatNew || !s.local) && (CH.has(s.sessionId) || !s.live) && isAbs(s.cwd);
 
 function chatState(s) {
   let st = CH.get(s.sessionId);
@@ -46,7 +46,7 @@ function attachImages(ta, box) {
 
 // ---- composer + live extras, appended by showTranscript ----
 function renderChatUI(s, pane, list) {
-  if (isCodex(s)) return; // Codex :: 입력은 터미널 탭에서
+  if (foreign(s)) return; // Codex :: 입력은 터미널 탭에서 · agy :: 보기만
   if (!chatCapable(s)) {
     if (s.live && s.kind === 'background') renderTerminalComposer(s, pane);
     else if (s.live) pane.append(el('div', { class: 'composer hint-bar' }, '다른 터미널에서 열린 세션이라 여기서는 읽기만 됩니다. 「여기서 이어서」 나 그 터미널에서 /background (또는 ←) 하면 여기서 입력할 수 있습니다. ',

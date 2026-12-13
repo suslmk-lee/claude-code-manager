@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 const pty = require('node-pty');
 const data = require('./data');
 const codex = require('./codex');
+const agy = require('./agy');
 const chat = require('./chat');
 const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
@@ -398,7 +399,7 @@ team.init(app.getPath('userData'), {
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
 async function sendFromSession(me, { to, text, list, cwd }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex' || !s.machine), me, { to, text, list, cwd });
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' || !s.machine) && s.provider !== 'agy'), me, { to, text, list, cwd }); // agy :: 아직 받을 길이 없다 (보기만)
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output}` };
@@ -484,7 +485,7 @@ ipcMain.handle('transcript:watch', async (_e, sessionId) => {
       if (size < t.offset) t.offset = 0;
       if (size > t.offset) {
         const turns = [];
-        t.offset = await data.streamLines(t.file, t.offset, codex.isCodex(t.file) ? (line) => codex.ingestTurn(line, turns, t.ctx ||= {}) : (line) => data.ingestTurn(line, turns));
+        t.offset = await data.streamLines(t.file, t.offset, data.turnReader(t.file, turns, t.ctx ||= {}));
         if (turns.length && tail === t) send('transcript:append', { sessionId, turns });
       }
     } catch { /* file rotated */ } finally { t.busy = false; }
@@ -649,6 +650,8 @@ app.whenReady().then(() => {
   watch(path.join(data.HOME, 'sessions'), {}, 'sessions:changed');
   watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
   watch(codex.SESSIONS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('.jsonl')); // Codex 의 작업 중 · 완료 (목록은 덧붙은 부분만 읽음)
+  watch(agy.PRESENCE, {}, 'sessions:changed'); // agy 대화가 열리고 닫힘
+  watch(agy.HOME, {}, 'sessions:changed', agy.changed); // agy 의 작업 중 · 완료 · 제목
   watch(path.join(data.HOME, 'jobs'), { recursive: true }, 'sessions:changed', (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
   watch(data.PROJECTS, { recursive: true }, 'memory:changed', (n) => n.includes('/memory/'));
   watch(data.PROJECTS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('custom-title.json'));

@@ -7,6 +7,7 @@ const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
 const codex = require('./codex');
+const agy = require('./agy'); // Antigravity CLI 대화 (보기만)
 
 const HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); // the default profile's config dir
 const PROJECTS = path.join(HOME, 'projects');
@@ -360,7 +361,7 @@ const respawnAll = async () => { // every profile's daemon
 };
 
 async function listSessions() {
-  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => [])]);
+  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => []), agy.listSessions().catch(() => [])]);
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
@@ -493,7 +494,7 @@ function streamLines(file, start, onLine) {
   });
 }
 async function scanFrom(file, s) {
-  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
+  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
   s.offset = await streamLines(file, s.offset, one);
   return s;
 }
@@ -586,7 +587,7 @@ async function loadTurns(file, sessionId) {
   const c = TR_CACHE.get(sessionId);
   if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.turns;
   const turns = [], ctx = {};
-  await streamLines(file, 0, codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : (line) => ingestTurn(line, turns));
+  await streamLines(file, 0, turnReader(file, turns, ctx));
   turns.forEach((t, i) => { t.i = i; });
   TR_CACHE.set(sessionId, { size: st.size, mtime: st.mtimeMs, turns });
   if (TR_CACHE.size > 8) TR_CACHE.delete(TR_CACHE.keys().next().value);
@@ -601,8 +602,10 @@ async function findTranscript(sessionId) {
       if (fs.existsSync(f)) return f;
     }
   }
-  return codex.find(sessionId);
+  return (await codex.find(sessionId)) || agy.find(sessionId);
 }
+// 대화 파일 한 줄 → 차례 (Claude · Codex · agy)
+const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : (line) => ingestTurn(line, turns);
 // 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
 const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }
@@ -981,6 +984,6 @@ async function newSession(opts) {
 
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
-  listSessions, listAgents, endSession, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
+  listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

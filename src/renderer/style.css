@@ -1235,4 +1235,5 @@ html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; he
 #addr-acts button.br-bg .br-act { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
 @media (prefers-reduced-motion: reduce) { #addr-acts button.br-bg .ring { animation:none; } }
 .pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */
+.pbadge.agy { background:color-mix(in srgb, #a142f4 22%, var(--panel)); color:#a142f4; } /* Antigravity CLI 대화 (Mate 의 파랑과 겹치지 않게 보라) */
 .pbadge.mate { background:color-mix(in srgb, #4aa3df 22%, var(--panel)); color:#4aa3df; cursor:help; } /* Mate 팀앱이 실행한 세션 */
