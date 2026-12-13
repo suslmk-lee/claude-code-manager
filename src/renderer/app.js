@@ -221,10 +221,11 @@ function trackNeedsInput() {
   renderSessBtn(now.size);
   if (typeof ccmyRender === 'function') { ccmyRender(); ccmyTick(); }
 }
-// the counts on the 세션 icon's corner: yellow = waiting for an answer, green = finished and not looked at yet
+// the counts on the 세션 icon's corner, one badge split in two: yellow = waiting for an answer, green = finished and not looked at yet
 function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
   const done = S.sessions.filter((s) => fresh(s)).length, b = $('#btn-sessions');
-  b.replaceChildren(b.querySelector('svg'), needs ? el('span', { class: 'pill', text: String(needs), 'data-tip': `입력을 기다리는 세션 ${needs}개` }) : '', done ? el('span', { class: 'pill ok', text: String(done), 'data-tip': `끝났고 아직 안 본 세션 ${done}개` }) : '');
+  b.dataset.tip = ['세션', needs && `입력 대기 ${needs}`, done && `끝났고 안 본 세션 ${done}`].filter(Boolean).join(' · ');
+  b.replaceChildren(b.querySelector('svg'), needs || done ? el('span', { class: 'cnt' }, needs ? el('i', { text: String(needs) }) : '', done ? el('i', { class: 'ok', text: String(done) }) : '') : '');
 }
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);

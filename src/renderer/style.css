@@ -30,7 +30,10 @@ html.mac header :is(button, input, select, .menu, .tab, .tab-arrow) { -webkit-ap
 
 /* needs-input badges */
 .pill { display:inline-block; min-width:1.4em; padding:0 5px; border-radius:8px; background:var(--warn); color:#1a1a1a; font-size:10.5px; font-weight:700; line-height:1.5; text-align:center; }
-#btn-sessions { position:relative; overflow:visible; } #btn-sessions .pill { position:absolute; top:-4px; right:-6px; pointer-events:none; } #btn-sessions .pill + .pill { top:auto; bottom:-4px; } /* 입력 대기 위 · 끝남 아래 (모서리) */
+#btn-sessions { position:relative; overflow:visible; }
+/* 세션 아이콘 모서리의 배지 하나: 노랑 칸 = 입력 대기, 초록 칸 = 끝났고 안 본 세션 (수는 버튼 툴팁에도) */
+#btn-sessions .cnt { position:absolute; top:-4px; right:-9px; display:flex; border-radius:7px; overflow:hidden; color:#1a1a1a; font-size:9.5px; font-weight:700; line-height:14px; font-variant-numeric:tabular-nums; box-shadow:0 0 0 2px var(--bar); pointer-events:none; }
+#btn-sessions .cnt i { min-width:14px; padding:0 4px; box-sizing:border-box; font-style:normal; text-align:center; background:var(--warn); } #btn-sessions .cnt i.ok { background:var(--ok); }
 
 /* account chip + popover */
 .profile { display:flex; align-items:center; gap:8px; padding:3px 8px 3px 4px; border-radius:18px; }
