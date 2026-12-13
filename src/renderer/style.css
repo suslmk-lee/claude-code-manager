@@ -354,7 +354,7 @@ svg.heat .l4, .heat-l4 { fill:var(--acc); background:var(--acc); }
 @keyframes marquee { 0%, 12% { text-indent:0; } 88%, 100% { text-indent:var(--shift, -40px); } }
 @keyframes ws-slide { from { opacity:0; transform:translateX(-10px); } }
 @keyframes ws-up { from { opacity:0; transform:translateY(14px); } }
-.sess { animation:ws-up .35s var(--ease-out) both; animation-delay:calc(min(var(--i, 0), 30) * 14ms); }
+.menu.enter .sess { animation:ws-up .35s var(--ease-out) both; animation-delay:calc(min(var(--i, 0), 30) * 14ms); }
 /* hovered: the inner span becomes inline-block (transformable; inline text cannot move) and slides with transform, which leaves layout — and the tab's width — alone.
    At rest it stays inline so text-overflow still draws the ellipsis (Chrome never ellipsizes an inline-block) */
 #tabs .tab:hover .label.marquee { text-overflow:clip; } #tabs .tab:hover .label.marquee .txt { display:inline-block; animation:marquee-x var(--dur, 3s) ease-in-out infinite alternate; }

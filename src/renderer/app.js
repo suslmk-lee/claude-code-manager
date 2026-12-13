@@ -69,8 +69,11 @@ document.addEventListener('keydown', (e) => {
 $('#btn-stats').onclick = () => setView(S.view === 'stats' ? 'sessions' : 'stats');
 const menu = $('#sessions-menu');
 // 세션 목록: 버튼을 누르면 화면 가운데 창 (마우스를 올려서는 안 열림). 바깥 (어두운 배경 = .menu::before) 클릭 · Esc 로 닫힘
-$('#btn-sessions').onclick = () => menu.classList.toggle('open');
+$('#btn-sessions').onclick = () => menu.classList.contains('open') ? closeFlyout() : openFlyout();
 const closeFlyout = () => menu.classList.remove('open');
+// the rows rise in once, as the list opens (.enter): it is rebuilt about once a second while a session works, and replaying that blinked
+let enterTimer;
+function openFlyout() { menu.classList.add('open', 'enter'); clearTimeout(enterTimer); enterTimer = setTimeout(() => menu.classList.remove('enter'), 900); }
 // capture, ahead of the right-click menu's own handlers: a click or Esc that only dismisses that menu leaves the list open
 document.addEventListener('mousedown', (e) => { if (e.target === menu && ctx.classList.contains('hidden')) closeFlyout(); }, true);
 document.addEventListener('keydown', (e) => {
@@ -1595,7 +1598,7 @@ function runAction(action, arg) {
   else if (action === 'prev') stepTab(-1);
   else if (action === 'close') { if (S.sel && S.view === 'sessions') closeTab(S.sel); }
   else if (action === 'new') $('#btn-new').click();
-  else if (action === 'search') { menu.classList.add('open'); $('#sess-search').focus(); $('#sess-search').select(); }
+  else if (action === 'search') { openFlyout(); $('#sess-search').focus(); $('#sess-search').select(); }
   else if (action === 'sub') { if (S.view !== 'sessions') setView('sessions'); if (cur()) { S.tab = arg; renderDetail(); } }
   else if (action === 'split') toggleSplit();
   else if (action === 'splitFocus') focusSplit(arg);
