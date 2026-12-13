@@ -449,6 +449,19 @@ td.num { text-align:right; }
 /* flyout search */
 .flyout-bar { padding:6px 12px 4px; display:flex; gap:10px; align-items:center; }
 .flyout-bar input { flex:1; }
+#btn-cleanup { flex:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } #btn-cleanup svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+/* 세션 정리 창 (app.js renderCleanup): 이유별 묶음 · 펼치면 한 줄씩 */
+#dlg-cleanup { width:min(640px, 92vw); } #cleanup-body { max-height:56vh; overflow:auto; margin:6px 0 4px; }
+.cl-grp { margin-top:8px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.cl-head { display:flex; align-items:center; gap:10px; padding:9px 12px; cursor:pointer; background:color-mix(in srgb, var(--fg) 4%, transparent); }
+.cl-head b { font-size:12.5px; white-space:nowrap; } .cl-head .why { color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cl-head select { margin:0; padding:1px 4px; font-size:11px; }
+.cl-head .n { margin-left:auto; flex:none; color:var(--dim); font-size:11px; } .cl-head .chev { flex:none; color:var(--dim); }
+.cl-it { display:grid; grid-template-columns:15px minmax(0, 1.3fr) minmax(0, 1.2fr) 60px 56px; gap:10px; align-items:center; padding:6px 12px 6px 34px; font-size:12px; cursor:pointer; border-top:1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.cl-it:hover { background:var(--hover); } .cl-it .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cl-it .f { color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .cl-it .t, .cl-it .s { color:var(--dim); font-size:11px; text-align:right; white-space:nowrap; }
+.cb { width:15px; height:15px; flex:none; display:grid; place-items:center; border-radius:4px; border:1.5px solid var(--dim); font-size:10px; font-style:normal; color:#fff; cursor:pointer; }
+.cb.on, .cb.part { background:var(--acc); border-color:var(--acc); } .cb.on::after { content:'✓'; } .cb.part::after { content:'–'; }
+#cleanup-sum { margin-right:auto; color:var(--dim); font-size:12px; align-self:center; }
 #version-bar { display:flex; gap:8px; align-items:center; white-space:nowrap; }
 .badge.warn { color:var(--warn); border:1px solid var(--warn); }
 .group-title button.mini { margin-left:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }

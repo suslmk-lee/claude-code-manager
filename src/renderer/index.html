@@ -25,7 +25,7 @@
     <div class="menu" id="sessions-menu">
       <button class="nav icon sq" id="btn-sessions" data-tip="세션" aria-label="세션"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg></button>
       <div class="flyout" id="flyout">
-        <div class="flyout-bar"><input id="sess-search" placeholder="세션 필터 (이름 · 폴더 · 상태)  —  Enter: 전체 대화 본문 검색" autocomplete="off"><div id="version-bar"></div></div>
+        <div class="flyout-bar"><input id="sess-search" placeholder="세션 필터 (이름 · 폴더 · 상태)  —  Enter: 전체 대화 본문 검색" autocomplete="off"><div id="version-bar"></div><button id="btn-cleanup" data-tip="지워도 될 만한 세션 찾기 · 임시 폴더 · 짧게 끝남 · 멈춤 · 오래됨"></button></div>
         <div id="search-results"></div>
         <div id="session-list"></div>
       </div>
@@ -127,6 +127,15 @@
       <div class="row right"><button value="cancel">취소</button><button value="ok" class="primary">만들고 편집</button></div>
     </form>
   </dialog>
+  <dialog id="dlg-cleanup" class="glass">
+    <form method="dialog">
+      <h3>세션 정리</h3>
+      <p class="hint">지운 세션은 대화 기록까지 영구 삭제되어 이어갈 수 없습니다. 묶음을 누르면 펼쳐서 한 줄씩 고를 수 있습니다.</p>
+      <div id="cleanup-body"></div>
+      <p class="hint"><b>빼고 찾음</b> · 실행 중 · 핀 · 지금 열린 탭 · 원격 PC · Codex · agy 세션</p>
+      <div class="row right"><span id="cleanup-sum"></span><button value="cancel">취소</button><button type="button" id="cleanup-ok" class="danger"></button></div>
+    </form>
+  </dialog>
   <dialog id="dlg-rename" class="glass">
     <form method="dialog">
       <button value="ok" style="display:none" aria-hidden="true" tabindex="-1"></button> <!-- default submit: Enter confirms -->
@@ -178,6 +187,7 @@
   <script src="mdansi.js"></script>
   <script src="termfilter.js"></script>
   <script src="notebody.js"></script>
+  <script src="cleanup.js"></script>
   <script src="app.js"></script>
   <script src="termlook.js"></script>
   <script src="select.js"></script>

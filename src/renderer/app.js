@@ -560,6 +560,7 @@ function renderSessionList() {
   group('작업 중', by.working || []);
   group('완료', by.done || []);
   group('트랜스크립트만', by.other || []);
+  renderCleanupBtn();
 }
 // a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
 const GIT = new Map(); // cwd → last answer (null: not a repository)
@@ -1520,6 +1521,57 @@ async function deleteFlow(s, { purge = false } = {}) {
   closeTab(s.sessionId);
   loadSessions();
 }
+
+// ---------- 세션 정리 (세션 목록 › 정리): 후보는 cleanup.js 가 이유별로 찾고, 지우는 길은 deleteFlow 의 완전 삭제와 같음 ----------
+const CL = { days: 30, pick: new Set(), open: new Set() }; // open: the groups unfolded in the dialog
+const cleanupFind = () => cleanupGroups(S.sessions, { open: S.tabs, days: CL.days });
+function renderCleanupBtn() {
+  const n = cleanupFind().filter((g) => g.on).reduce((a, g) => a + g.items.length, 0);
+  $('#btn-cleanup').replaceChildren(svgIcon(ICON.trash), '정리', n ? el('span', { class: 'pill', text: String(n), 'data-tip': `지워도 될 만한 세션 ${n}개` }) : '');
+}
+function openCleanup() {
+  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.map((s) => s.sessionId)));
+  CL.open = new Set(); renderCleanup(); $('#dlg-cleanup').showModal();
+}
+function renderCleanup() {
+  const groups = cleanupFind(), all = groups.flatMap((g) => g.items), picked = all.filter((s) => CL.pick.has(s.sessionId));
+  const box = (n, of, onclick) => el('i', { class: 'cb' + (n && n === of ? ' on' : n ? ' part' : ''), onclick });
+  const size = (arr) => fmtBytes(arr.reduce((a, s) => a + (s.size || 0), 0));
+  $('#cleanup-body').replaceChildren(...(groups.length ? groups.map((g) => {
+    const n = g.items.filter((s) => CL.pick.has(s.sessionId)).length, unfolded = CL.open.has(g.key);
+    const all = (e) => { e.stopPropagation(); for (const s of g.items) n === g.items.length ? CL.pick.delete(s.sessionId) : CL.pick.add(s.sessionId); renderCleanup(); };
+    const days = g.key === 'old' && el('span', { class: 'why' }, el('select', { onclick: (e) => e.stopPropagation(), onchange: (e) => { CL.days = +e.target.value; renderCleanup(); } },
+      ...[30, 60, 90].map((d) => el('option', { value: d, text: `${d}일`, selected: d === CL.days ? '' : null }))), ' 넘게');
+    return el('div', { class: 'cl-grp' },
+      el('div', { class: 'cl-head', onclick: () => { unfolded ? CL.open.delete(g.key) : CL.open.add(g.key); renderCleanup(); } },
+        box(n, g.items.length, all), el('b', { text: g.title }), days || el('span', { class: 'why', text: g.why }),
+        el('span', { class: 'n', text: n && n < g.items.length ? `${g.items.length}개 중 ${n}개 · ${size(g.items.filter((s) => CL.pick.has(s.sessionId)))}` : `${g.items.length}개 · ${size(g.items)}` }), el('span', { class: 'chev', text: unfolded ? '▾' : '▸' })),
+      ...(unfolded ? g.items.map((s) => el('div', { class: 'cl-it', 'data-tip': `${shortPath(sessionDir(s) || '')}\n${s.firstPrompt || s.lastPrompt || ''}`.trim(), onclick: () => { CL.pick.has(s.sessionId) ? CL.pick.delete(s.sessionId) : CL.pick.add(s.sessionId); renderCleanup(); } },
+        box(+CL.pick.has(s.sessionId), 1), el('span', { class: 'nm' }, s.name, profileBadge(s)), el('span', { class: 'f', text: shortPath(sessionDir(s) || '') }),
+        el('span', { class: 't', text: fmtAgo(s.lastActivity) }), el('span', { class: 's', text: fmtBytes(s.size || 0) }))) : []));
+  }) : [el('p', { class: 'msg', text: '지울 만한 세션이 없습니다' })]));
+  $('#cleanup-sum').textContent = picked.length ? `선택 ${picked.length}개 · ${size(picked)}` : '';
+  const ok = $('#cleanup-ok'); ok.disabled = !picked.length; ok.textContent = picked.length ? `${picked.length}개 삭제` : '삭제';
+}
+// background: claude rm (out of the daemon's list) and its transcript; others: the transcript. Then the list reloads, so the
+// deleted sessions leave every view at once (list · tabs · workspace · stats)
+async function runCleanup() {
+  const list = cleanupFind().flatMap((g) => g.items).filter((s) => CL.pick.has(s.sessionId)), ok = $('#cleanup-ok'), fail = []; // still a candidate now: one that went live or got a tab since is left alone
+  ok.disabled = true;
+  for (const [i, s] of list.entries()) {
+    ok.textContent = `삭제 중… ${i}/${list.length}`;
+    try {
+      if (s.kind === 'background') { const r = await api.agentAction('rm', s.short, s.profile); if (!r.ok) throw new Error(r.output || 'rm 실패'); }
+      if (s.file) await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile });
+      S.tabs = S.tabs.filter((id) => id !== s.sessionId);
+    } catch (e) { fail.push(`${s.name}: ${e.message}`); }
+  }
+  $('#dlg-cleanup').close();
+  await loadSessions();
+  if (fail.length) alert(`${fail.length}개는 지우지 못했습니다\n${fail.join('\n')}`);
+}
+$('#btn-cleanup').onclick = openCleanup;
+$('#cleanup-ok').onclick = runCleanup;
 
 // ---------- tooltip: one element drawn by us instead of the native (light) title bubble ----------
 const tip = el('div', { id: 'tip' });

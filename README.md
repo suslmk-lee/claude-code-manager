@@ -40,6 +40,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   interactive terminals, old transcripts) grouped like `claude agents`: 핀 (`jobs/pins.json`, toggle
   from the header) → 입력 대기 (`needs`/blocked) → 작업 중 → 완료 → 트랜스크립트만. Each row: name,
   last detail or pending question, PR/artifact links (`children` in `jobs/<id>/state.json`), age.
+  **정리** (next to the search box, with a count) opens a cleanup dialog: candidates grouped by reason
+  (`src/renderer/cleanup.js`) — stopped background sessions without a transcript, sessions opened in a temp folder,
+  sessions that ended after one or two prompts, and (unchecked) sessions idle for 30/60/90 days. Running, pinned,
+  open-tab, remote, Codex and agy sessions are never offered. Deleting = `claude rm` for background ones plus the
+  transcript (like 완전 삭제); the list then reloads, so they leave every view at once.
 - **Account chip** (header, right): initials avatar + "이름 · 조직" from the profile Claude Code stores after
   login (`~/.claude.json` oauthAccount) and `claude auth status`; the popover shows email, org/role, plan,
   auth method, CLI version and the 5h/7d usage bars. Shows "로그인 필요" when logged out. Below them, one block per
