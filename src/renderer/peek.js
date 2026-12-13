@@ -1,5 +1,5 @@
 // 엿보기: another session's latest conversation over the page, without leaving the tab on screen. Reads the transcript only —
-// no terminal is attached, so the peeked session is not resized or redrawn. ⌥click a tab or a row in 세션 ▾, or 엿보기 in CCMy.
+// no terminal is attached, so the peeked session is not resized or redrawn. ⌥click a tab or a row in the 세션 list, or 엿보기 in CCMy.
 /* global S, $, el, api, shortPath, activity, fresh, needsInput, freshDone, renderTabs, renderSessBtn, renderSessionList, openSession, turnEl, turnsClass */
 const PEEK = { id: null, timer: 0, n: 0 };
 const PEEK_TURNS = 80;

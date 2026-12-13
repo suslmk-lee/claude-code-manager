@@ -36,7 +36,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 
 ## What it shows
 
-- **세션 ▾** (click; the dimmed backdrop or Esc closes it) — a centered panel listing every session (running background agents, your
+- **세션** (the list icon at the left of the toolbar; click — the dimmed backdrop or Esc closes it) — a centered panel listing every session (running background agents, your
   interactive terminals, old transcripts) grouped like `claude agents`: 핀 (`jobs/pins.json`, toggle
   from the header) → 입력 대기 (`needs`/blocked) → 작업 중 → 완료 → 트랜스크립트만. Each row: name,
   last detail or pending question, PR/artifact links (`children` in `jobs/<id>/state.json`), age.
@@ -338,7 +338,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Windows variant: Ctrl+Shift+N / K / W new session / search / close tab, Ctrl+1–9 tabs, Ctrl+Alt+1–4 sub-views,
   Ctrl+Shift+C / V copy / paste in the terminal.
 - **Needs-input alerts** — when a background session flips to blocked/`needs`, a macOS notification fires
-  (click → that tab), the tab gets an 입력 badge until opened, and the Dock icon plus the 세션 ▾ button show
+  (click → that tab), the tab gets an 입력 badge until opened, and the Dock icon plus the 세션 icon show
   how many sessions are waiting. Sessions already waiting at launch are counted but not re-notified.
   A 원격 PC's session that starts waiting gets no tab here (count and notification only): that PC's own CCM opens it there,
   and a remote tab here would come back at every reconnect.

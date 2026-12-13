@@ -221,10 +221,10 @@ function trackNeedsInput() {
   renderSessBtn(now.size);
   if (typeof ccmyRender === 'function') { ccmyRender(); ccmyTick(); }
 }
-// the count beside 세션 ▾: yellow = waiting for an answer, green = finished and not looked at yet
+// the counts on the 세션 icon's corner: yellow = waiting for an answer, green = finished and not looked at yet
 function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
-  const done = S.sessions.filter((s) => fresh(s)).length;
-  $('#btn-sessions').replaceChildren('세션 ▾', needs ? el('span', { class: 'pill', text: String(needs), 'data-tip': `입력을 기다리는 세션 ${needs}개` }) : '', done ? el('span', { class: 'pill ok', text: String(done), 'data-tip': `끝났고 아직 안 본 세션 ${done}개` }) : '');
+  const done = S.sessions.filter((s) => fresh(s)).length, b = $('#btn-sessions');
+  b.replaceChildren(b.querySelector('svg'), needs ? el('span', { class: 'pill', text: String(needs), 'data-tip': `입력을 기다리는 세션 ${needs}개` }) : '', done ? el('span', { class: 'pill ok', text: String(done), 'data-tip': `끝났고 아직 안 본 세션 ${done}개` }) : '');
 }
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);
@@ -676,7 +676,7 @@ function buildHead(s) {
     el('h2', {}, s.name, mateBadge(s), profileBadge(s)),
     el('span', { class: 'path', text: `${shortPath(s.cwd)}  ·  ${s.sessionId}` }),
     el('span', { class: 'badge' + (s.live ? ' live' : ''), text: (typeof CH !== 'undefined' && CH.has(s.sessionId)) ? `live · 챗 (SDK) · ${s.status || ''}` : s.live ? `live · ${s.kind} · ${s.status || ''} ${s.state || ''}` : (s.kind || 'transcript') }),
-    s.version ? el('span', { class: 'badge' + (S.cliVersion && s.version !== S.cliVersion ? ' warn' : ''), text: `v${s.version}`, 'data-tip': S.cliVersion && s.version !== S.cliVersion ? `설치된 Claude Code는 v${S.cliVersion} · 세션 ▾ 에서 재시작` : '이 세션이 실행 중인 Claude Code 버전' }) : null,
+    s.version ? el('span', { class: 'badge' + (S.cliVersion && s.version !== S.cliVersion ? ' warn' : ''), text: `v${s.version}`, 'data-tip': S.cliVersion && s.version !== S.cliVersion ? `설치된 Claude Code는 v${S.cliVersion} · 세션 목록 위쪽에서 재시작` : '이 세션이 실행 중인 Claude Code 버전' }) : null,
     s.size ? el('span', { class: 'badge', text: fmtBytes(s.size) }) : null,
     s.prompts ? el('span', { class: 'badge', text: `${s.prompts} prompts` }) : null,
     el('span', { class: 'actions' }, ...actions),
@@ -734,7 +734,7 @@ function renderDetail() {
   renderAddr();
   const s = cur();
   const sec = $('#session-detail');
-  if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '「세션 ▾」에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
+  if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '왼쪽 위 「세션」 (목록 아이콘) 에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
   if (foreign(s) && S.tab === 'memory') S.tab = 'transcript'; // 메모리는 Claude 것
   const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(foreign(s) ? [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>

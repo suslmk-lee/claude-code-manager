@@ -30,7 +30,7 @@ html.mac header :is(button, input, select, .menu, .tab, .tab-arrow) { -webkit-ap
 
 /* needs-input badges */
 .pill { display:inline-block; min-width:1.4em; padding:0 5px; border-radius:8px; background:var(--warn); color:#1a1a1a; font-size:10.5px; font-weight:700; line-height:1.5; text-align:center; }
-#btn-sessions .pill { margin-left:6px; }
+#btn-sessions { position:relative; overflow:visible; } #btn-sessions .pill { position:absolute; top:-4px; right:-6px; pointer-events:none; } #btn-sessions .pill + .pill { top:auto; bottom:-4px; } /* 입력 대기 위 · 끝남 아래 (모서리) */
 
 /* account chip + popover */
 .profile { display:flex; align-items:center; gap:8px; padding:3px 8px 3px 4px; border-radius:18px; }

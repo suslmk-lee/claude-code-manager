@@ -23,7 +23,7 @@
   </header>
   <div id="toolbar">
     <div class="menu" id="sessions-menu">
-      <button class="nav" id="btn-sessions">세션 ▾</button>
+      <button class="nav icon sq" id="btn-sessions" data-tip="세션" aria-label="세션"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg></button>
       <div class="flyout" id="flyout">
         <div class="flyout-bar"><input id="sess-search" placeholder="세션 필터 (이름 · 폴더 · 상태)  —  Enter: 전체 대화 본문 검색" autocomplete="off"><div id="version-bar"></div></div>
         <div id="search-results"></div>
@@ -41,7 +41,7 @@
 
   <main id="view-sessions" class="view">
     <aside id="tree-pane" class="hidden"></aside>
-    <section id="session-detail"><div class="empty">「세션 ▾」에서 세션을 고르면 탭으로 열립니다</div></section>
+    <section id="session-detail"><div class="empty">왼쪽 위 「세션」 (목록 아이콘) 에서 세션을 고르면 탭으로 열립니다</div></section>
     <aside id="browser-pane" class="hidden">
       <div id="br-divider"></div>
       <div id="br-tabs"></div>
