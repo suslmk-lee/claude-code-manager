@@ -16,13 +16,14 @@ const os = require('os');
 
 const SKILL = (name, bin) => `---
 name: ${name}
-description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에 메시지(지시 · 질문 · 결과)를 보낸다 — 다른 PC 의 세션에도. Claude Code 의 세션 목록에 없는 세션(이름 앞에 @ 가 붙은 원격 세션, CCM 을 띄운 다른 PC 의 세션 등)에 보낼 때 이것을 쓴다.
+description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에 메시지(지시 · 질문 · 결과)를 보낸다 — 다른 PC 의 세션에도. 새 세션을 만들어 일을 맡기고 계속 지시할 때도 이것을 쓴다. Claude Code 의 세션 목록에 없는 세션(이름 앞에 @ 가 붙은 원격 세션, CCM 을 띄운 다른 PC 의 세션 등)에 보낼 때 이것을 쓴다.
 ---
 
 # ccm-send
 
 - 받을 수 있는 세션 보기: \`"${bin}" list\`
 - 보내기: \`"${bin}" <세션 이름 또는 짧은 id> <메시지>\` — 메시지를 안 주면 표준입력 (긴 글은 heredoc)
+- 새 세션 만들기: \`"${bin}" new <폴더> <세션 이름> <첫 지시>\` — 사용자가 새 세션에 일을 맡기라고 할 때. 그 폴더에서 백그라운드 세션이 첫 지시로 일을 시작하고 CCM 목록에 나옵니다. 이어서 \`"${bin}" <세션 이름> <지시>\` 로 계속 지시하고, 그 세션은 일을 마치면 \`(회신)\` 으로 결과를 돌려줍니다. 폴더는 미리 있어야 하고, Claude Code 가 아직 신뢰하지 않는 폴더면 사용자가 CCM 의 새 세션(+)으로 한 번 열어야 합니다.
 
 받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
 받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 이름이 겹치면 짧은 id 로 보냅니다.
@@ -185,18 +186,23 @@ function uninstall({ profiles, name }) {
 
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
-function resolve(all, me, { to, text, list }) {
+function resolve(all, me, { to, text, list, cwd }) {
   const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : ' (터미널)'} — ${s.cwd || ''}`;
   const open = all.filter((s) => s.live && s.sessionId !== me);
   if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || !body) return { error: '받을 세션과 메시지가 필요합니다.' };
+  const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}`;
+  if (cwd) { // ccm-send new: a session to start in that folder, on the sender's PC and profile (a Codex sender: the default one)
+    if (all.some((s) => s.live && s.name === want && s.machine === mine?.machine)) return { error: `"${want}" 이름의 세션이 이미 실행 중입니다. 다른 이름으로 만드세요.` };
+    return { create: { cwd, name: want, profile: mine?.provider === 'codex' ? undefined : mine?.profile }, text: head(want) };
+  }
   const named = all.filter((s) => s.sessionId !== me && (s.short === want || s.name === want || (s.machine && `${s.name}@${s.machine}` === want)));
   const hits = named.filter((s) => open.includes(s));
   if (!hits.length) return { error: named.length ? `${named[0].name}${at(named[0])} 는 꺼져 있어 받을 수 없습니다.` : `"${want}" 세션이 없습니다. ccm-send list 로 받을 수 있는 세션을 보세요.` };
   if (hits.length > 1) return { error: `"${want}" 이름의 세션이 여럿입니다. 짧은 id 나 이름@PC 로 보내세요:\n${hits.map(line).join('\n')}` };
-  const t = hits[0], mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8);
-  return { target: t, text: `[${mine?.name || short} (${short}) → ${t.name}] ${body}`, sent: `보냄: ${t.name}${at(t)} (${t.short})` };
+  const t = hits[0];
+  return { target: t, text: head(t.name), sent: `보냄: ${t.name}${at(t)} (${t.short})` };
 }
 // the answer for a message left in a terminal session's inbox (post's { waiting })
 const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
@@ -206,16 +212,20 @@ function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
-  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력', 0);
+  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
   if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex 세션에서만 쓸 수 있습니다.', 1);
-  const list = to === 'list' && !rest.length;
+  const list = to === 'list' && !rest.length, fresh = to === 'new';
+  const [folder, name] = fresh ? rest.splice(0, 2) : [];
+  if (fresh && !name) done('ccm-send new <폴더> <세션 이름> <첫 지시>  —  지시가 없으면 표준입력', 1);
+  const cwd = fresh && path.resolve(folder.replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where the session starts
+  if (fresh && !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) done(`폴더가 없습니다: ${cwd}`, 1);
   const text = list ? '' : (rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim();
   if (!list && !text) done('보낼 메시지가 없습니다.', 1);
   const pc = sock === 'pc', dir = path.join(os.homedir(), '.ccm-host', 'show');
   let socks = [sock];
   if (pc) { try { socks = fs.readdirSync(dir).filter((n) => n.endsWith('.sock')).sort((a, b) => b.startsWith('pc-') - a.startsWith('pc-')).map((n) => path.join(dir, n)); } catch { socks = []; } }
-  const q = { me, fn: 'msg', args: list ? { list: true } : { to, text } };
+  const q = { me, fn: 'msg', args: list ? { list: true } : fresh ? { to: name, text, cwd } : { to, text } };
   (async () => {
     let first = null;
     for (const s of socks) { // one at a time: the message must be typed once

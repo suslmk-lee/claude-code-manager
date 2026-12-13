@@ -248,6 +248,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   turn it is in; it takes its empty inbox away when the session is gone. It runs only for terminal and background sessions
   (`"entrypoint":"cli"` in the session's pid file): `claude -p` and SDK sessions wait for their hooks and would hang. A session started before the hook gets it on restart
   (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must
+  exist): main.js calls `data.newSession` on the sender's PC and profile with the first message headed like any other, so the new
+  session works in the background, shows in the list, takes further messages by name and answers with `(회신)` when done.
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
@@ -264,7 +267,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   for such a profile or session there (`data.setRemote`); the terminal is `ssh -tt … claude attach`, a stopped session is
   respawned (or `--bg --resume`d) on that PC first. On macOS an ssh login cannot read the keychain, so a daemon started from
   ssh is logged out: host.js installs a LaunchAgent (`com.ccm.claude-daemon`, `claude daemon run` in the GUI session) and
-  `launchctl kickstart`s it before new · resume · respawn, so sessions run on the subscription with gh working. The PC must
+  `launchctl kickstart`s it before new · resume · respawn, so sessions run on the subscription with gh working. A daemon an ssh
+  `claude attach` already started (`origin: transient` in `claude daemon status`) is logged out too: the service takes over from it
+  (Claude Code's own handover, sessions re-adopted), retried every 2 s for up to 10 s. The PC must
   have a user logged in (a locked screen is fine). Same network: `user@<name>.local`; elsewhere: the Tailscale address.
   「주소 바꾸기」 on a registered PC changes only its address (e.g. `.local` → its Tailscale name) and reconnects; the name,
   so its sessions (`@name`) and tabs, stay.

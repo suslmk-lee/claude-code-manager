@@ -164,6 +164,11 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /꺼져 있어/);
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).target.kind, 'interactive');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'mate', text: 'x' }).error, /세션이 없습니다/); // not to itself
+  // ccm-send new: a session to start on the sender's PC and profile, its first message headed like any other
+  const n = ccmsend.resolve(all, 's-2', { to: 'api', text: '로그인 만들어', cwd: '/w/api' });
+  assert.deepEqual(n.create, { cwd: '/w/api', name: 'api', profile: '@MAC_M1' }); assert.equal(n.text, '[CCM (c502e4a2) → api] 로그인 만들어');
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x', cwd: '/w' }).error, /이미 실행 중/);
+  assert.ok(ccmsend.resolve(all, 's-2', { to: 'dup', text: 'x', cwd: '/w' }).create); // that name runs on another PC only
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
   assert.doesNotMatch(l, /mate|off/); assert.match(l, /eeee5555 {2}term \(터미널\)/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);

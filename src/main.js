@@ -396,9 +396,14 @@ team.init(app.getPath('userData'), {
   msg: (me, args) => sendFromSession(me, args),
 });
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
-async function sendFromSession(me, { to, text, list }) {
+async function sendFromSession(me, { to, text, list, cwd }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex' || !s.machine), me, { to, text, list });
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'codex' || !s.machine), me, { to, text, list, cwd });
+  if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
+    const c = await data.newSession({ ...r.create, prompt: r.text });
+    if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output}` };
+    return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${c.id} <지시>` };
+  }
   if (!r.target) return r;
   const t = r.target;
   if (t.provider === 'codex') { // Codex :: 우편함 · attach 가 없다. CCM 탭에서 띄운 codex 면 그 터미널에 입력

@@ -59,14 +59,17 @@ async function setupDaemon() {
   const r = await run('launchctl', ['bootstrap', `gui/${process.getuid()}`, PLIST]);
   return r.code === 0 ? { ok: true } : { ok: false, output: r.out || 'launchctl bootstrap 실패 (이 PC 에 로그인되어 있어야 합니다)' };
 }
-// --bg · resume · respawn 앞에 :: 데몬이 없으면 ssh 쪽 CLI 가 로그인 안 된 데몬을 스스로 띄우므로 먼저 로그인 세션의 데몬을 깨운다
+// --bg · resume · respawn 앞에 :: 데몬이 없으면 ssh 쪽 CLI 가 로그인 안 된 데몬을 스스로 띄우므로 먼저 로그인 세션의 데몬을 깨운다.
+// ssh 의 claude attach 가 이미 띄운 것 (origin transient) 도 키체인을 못 읽어 새 세션이 Not logged in 으로 멈추므로, 서비스 데몬이 넘겨받게 한다 (세션은 그대로 이어짐)
 async function ensureDaemon() {
   if (process.platform !== 'darwin') return;
   const st = await setupDaemon();
   if (!st.ok) throw new Error(`원격 PC 데몬 서비스를 올리지 못했습니다 :: ${st.output}`);
-  await run('launchctl', ['kickstart', SERVICE()]); // 이미 돌고 있으면 그대로 (-k 없음)
   for (let i = 0; i < 40; i++) {
-    if (/control\.sock:\s*reachable/.test((await run(data.findClaude(), ['daemon', 'status'])).out)) return;
+    const out = (await run(data.findClaude(), ['daemon', 'status'])).out, up = /control\.sock:\s*reachable/.test(out);
+    if (up && !/origin:\s*transient/.test(out)) return;
+    if (i % 8 === 0) await run('launchctl', ['kickstart', SERVICE()]); // 이미 돌고 있으면 그대로 (-k 없음). 막 뜬 transient 는 아직 넘겨주지 못할 수 있어 2초마다 다시
+    if (up && i === 39) return; // 넘겨받지 못함: 예전처럼 그 데몬으로
     await sleep(250);
   }
   throw new Error('원격 PC 의 Claude 데몬이 뜨지 않습니다. 그 PC 에 로그인(화면 잠금은 괜찮음)되어 있는지 확인하세요');
