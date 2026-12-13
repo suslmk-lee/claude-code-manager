@@ -78,6 +78,7 @@ ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
 ipcMain.handle('agy:usage', () => agy.usage());
+ipcMain.handle('claude:flags', (_e, opts) => data.sessionFlags(opts)); // 새 세션 › SAMANDA :: 탭에서 직접 띄우는 claude 의 --model · --effort … (--bg 와 같은 검사)
 ipcMain.handle('cli:ptyOf', (_e, pid, kind) => cliPty(Number(pid), kind)); // 새 Codex · agy 탭 합치기 (renderer adoptCliTabs)
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));

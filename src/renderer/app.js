@@ -1256,10 +1256,14 @@ function teamFields() {
   for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex';
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
   const cx = m === 'codex', inp = $('#new-model'), codexIds = CODEX_MODELS.map((o) => o.value);
-  $('#new-profile').closest('label').hidden = cx || m === 'agy' || S.profiles.length < 2;
+  $('#new-profile').closest('label').hidden = cx || m === 'agy' || m === 'samanda' || S.profiles.length < 2;
+  { const ps = $('#new-profile'), sam = m === 'samanda'; // SAMANDA :: 프로파일은 samanda 로 고정 (나가면 원래 값으로)
+    if (sam && ps.value !== 'samanda') { ps.dataset.prev = ps.value; ps.value = 'samanda'; inp.value = ''; modelHint(); }
+    else if (!sam && ps.dataset.prev !== undefined) { ps.value = ps.dataset.prev; delete ps.dataset.prev; inp.value = ''; modelHint(); }
+    if (sam) $('#new-bg-hint').hidden = true; }
   if (cx) { inp.__opts = CODEX_MODELS; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
   else { if (codexIds.includes(inp.value)) inp.value = ''; applyModelOptions(); }
-  inp.placeholder = cx ? 'Codex 기본값 (~/.codex/config.toml)' : '기본값 (settings.json)';
+  if (cx) inp.placeholder = 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내 (SAMANDA-V3 …)
   if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-team').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
@@ -1297,6 +1301,7 @@ function openNewSession(cwd) { // cwd: preset folder (the workspace view's "여�
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
+  { const sam = S.profiles.some((p) => p.id === 'samanda'); $('#new-modes [data-m="samanda"]').hidden = !sam; if (!sam && $('#new-mode').value === 'samanda') $('#new-mode').value = 'bg'; }
   api.agyBin().then((b) => { $('#new-modes [data-m="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
   api.codexBin().then(async (b) => { $('#new-modes [data-m="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-modes [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
@@ -1342,6 +1347,12 @@ dlg.onclose = async () => {
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
     const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js cliPty)
+    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
+  }
+  if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
+    const id = crypto.randomUUID();
+    let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent }); } catch (e) { return alert(e.message); }
+    const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name: name || `${baseName(cwd)} (SAMANDA)`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   if (mode === 'agy') { // 이 탭에서 agy 를 띄운다 :: 첫 입력으로 대화가 생기면 목록의 agy 대화로 합쳐짐 (adoptCliTabs)

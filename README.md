@@ -55,6 +55,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   30/90 days or all), per-project and per-model tables, top tools, and an API-rate estimate from an
   editable price table (USD per MTok, stored in localStorage; subscription usage is not billed this way).
   Per-session scans keep per-model and per-day buckets, so the whole page is a sum of cached scans.
+- **SAMANDA in a tab** — with a `samanda` profile (`~/.claude-samanda`), 새 세션 › **SAMANDA** runs `claude-samanda --session-id <new id>`
+  (+ 이름 · 모델 · 권한 · Agent flags, `claude:flags` = the `--bg` check) straight in a terminal tab: no daemon (that profile's daemon has
+  no service behind it and quits when idle), the wrapper starts its shim each time, and the tab is that session from the start
+  (the id is given, nothing to pair). It ends with CCM; 이어가기 is `--resume` in the tab, 「백그라운드로」 hands it to the daemon.
 - **Codex CLI sessions** (`src/codex.js`) — 새 세션 › **Codex** runs `codex --no-daemon` in a terminal tab. 권한: **YOLO** (default,
   `--dangerously-bypass-approvals-and-sandbox`: no approvals, no sandbox, so ccm-send reaches CCM without asking) or Codex's own
   `~/.codex/config.toml`; the choice is remembered. Only the first run gets it: 이어가기 (`codex resume`) uses the config.
