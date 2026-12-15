@@ -1739,9 +1739,9 @@ function keysPage() {
 }
 // ---------- app update: the header's version chip (누르면 확인 · 마지막 확인 · ⚠ 실패 이유 · 개발 빌드) and, when a GitHub Release is
 // newer, an 「업데이트 vX」 button. Both open one dialog: 바뀐 점 first (the versions since this one), then 「지금 업데이트」 runs
-// 내려받기 → 체크섬 확인 → 앱 꺼내기 · 확인 → 다시 열기 inside it (macOS installs itself; elsewhere the installer is opened). ----------
+// 내려받기 → 체크섬 확인 → 앱 꺼내기 · 확인 → 다시 열기 inside it (macOS and Windows install themselves; elsewhere the installer is opened). ----------
 let UPD = null, UPD_BUSY = false, UPD_AT = 0, lastCheck = null;
-const UPD_STEPS = api.updateAuto ? ['내려받기', '체크섬 확인', '앱 꺼내기 · 확인', '다시 열기'] : ['내려받기', '체크섬 확인', '설치 파일 열기'];
+const UPD_STEPS = api.updateAuto ? ['내려받기', '체크섬 확인', isMac ? '앱 꺼내기 · 확인' : '설치 준비', '다시 열기'] : ['내려받기', '체크섬 확인', '설치 파일 열기'];
 const verChip = $('#ver-chip');
 function paintChip() {
   if (api.dev) { verChip.textContent = '개발 빌드'; verChip.dataset.tip = `v${api.appVersion} · npm start 로 띄운 개발 실행이라 업데이트를 확인하지 않습니다`; return; }
@@ -1826,7 +1826,7 @@ async function runUpdate() {
     $('#upd-foot').textContent = `${r.file}\n열린 설치 이미지의 앱을 /Applications 에 끌어 넣어 덮어쓴 뒤 이 앱을 다시 실행하면 v${UPD.version} 입니다.`;
     return;
   }
-  updStep(2, '새 버전을 꺼내 확인하는 중');
+  updStep(2, isMac ? '새 버전을 꺼내 확인하는 중' : '설치 준비 중');
   const i = await api.installUpdate(r.file);
   if (i?.error) return fail(`설치 실패 · ${i.error}`);
   updStep(3, '다시 여는 중…');

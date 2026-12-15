@@ -59,3 +59,38 @@ test('fetchAsset checks the download against the release checksum and drops a ba
     assert.ok(!fs.existsSync(out), 'a file that does not match is removed');
   } finally { https.get = get; srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('pickAsset (win32) takes the Setup exe, not its .sha256 or blockmap', () => {
+  const names = ['Claude Code Manager Setup 0.1.9.exe.blockmap', 'Claude Code Manager Setup 0.1.9.exe.sha256', 'Claude Code Manager-0.1.9-arm64.dmg', 'Claude Code Manager Setup 0.1.9.exe'];
+  assert.equal(pickAsset(names.map((name) => ({ name })), 'win32', 'x64').name, 'Claude Code Manager Setup 0.1.9.exe');
+  assert.equal(pickAsset(names.slice(0, 2).map((name) => ({ name })), 'win32', 'x64'), null);
+});
+
+test('winTarget: only a packaged win32 build in a writable folder', () => {
+  const { winTarget } = require('../src/update');
+  const os = require('os'), fs = require('fs'), path = require('path');
+  assert.equal(winTarget('C:\\x\\Claude Code Manager.exe', 'darwin'), null);
+  assert.equal(winTarget('C:\\x\\node_modules\\electron\\dist\\electron.exe', 'win32'), null); // unpackaged dev run
+  if (process.platform === 'win32') {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-wt-'));
+    try { assert.equal(winTarget(path.join(d, 'Claude Code Manager.exe'), 'win32'), d); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+    assert.equal(winTarget('Z:\\nope\\nowhere\\Claude Code Manager.exe', 'win32'), null);
+  }
+});
+
+test('installWin spawns a detached hidden PowerShell with paths in env, not in the command', () => {
+  const { installWin, WIN_PS } = require('../src/update');
+  let call = null;
+  const spawner = (cmd, args, opts) => { call = { cmd, args, opts }; return { unref() { call.unref = true; } }; };
+  const exe = 'C:\\Users\\a b\\Temp\\Claude Code Manager Setup 1.exe', dir = 'C:\\Users\\a b\\AppData\\Local\\Programs\\Claude Code Manager';
+  installWin(exe, { pid: 4242, dir, spawner, env: { SystemRoot: 'C:\\Windows' } });
+  assert.match(call.args.join(' '), /"C:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe"/); // started through cmd /c start /B
+  assert.deepEqual(call.args.slice(0, 5), ['/d', '/c', 'start', '""', '/B']);
+  assert.equal(Buffer.from(call.args[call.args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le'), WIN_PS);
+  assert.ok(!call.args.join(' ').includes('a b'), 'no path in the arguments');
+  assert.equal(call.opts.detached, true); assert.equal(call.opts.windowsHide, true); assert.equal(call.opts.stdio, 'ignore'); assert.ok(call.unref);
+  assert.deepEqual([call.opts.env.CCM_PID, call.opts.env.CCM_EXE, call.opts.env.CCM_DIR, call.opts.env.CCM_RELAUNCH], ['4242', exe, dir, '1']);
+  assert.match(WIN_PS, /'\/S'/); assert.match(WIN_PS, /--force-run/); assert.match(WIN_PS, /\/D=/);
+  installWin(exe, { pid: 1, relaunch: false, dir: '', spawner, env: {} });
+  assert.equal(call.opts.env.CCM_RELAUNCH, '0'); assert.equal(call.opts.env.CCM_DIR, '');
+});

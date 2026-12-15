@@ -184,9 +184,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   every 3 h), a 「업데이트 vX」 button. Both open a dialog with 바뀐 점 first — the release body's sections for every version
   above this one — then 「지금 업데이트」 runs 내려받기 → 체크섬 확인 (the release's `<installer>.sha256`) → 앱 꺼내기 · 확인
   (same bundle ID, a signature that verifies) → 다시 열기 inside it. macOS downloads to a temp folder and swaps the bundle in
-  place once the app quits (`src/update.js` `installMac`; if it hasn't quit in 60 s the swap is dropped). Elsewhere the
-  installer goes to ~/Downloads and is opened. `npm run release` writes the body from commit subjects
+  place once the app quits (`src/update.js` `installMac`; if it hasn't quit in 60 s the swap is dropped). Windows (installed copy in a writable
+  folder) downloads the Setup exe and, once the app quits, runs it silently (`installWin`: `/S --force-run`, which relaunches).
+  Elsewhere the installer goes to ~/Downloads and is opened. `npm run release` writes the body from commit subjects
   (`scripts/release-notes.js`: 새 기능 · 고친 점 · 그 밖의 변경, the last 5 versions) and uploads a `.sha256` per installer.
+  The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
+  hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
 - **CCMy** — a floating agent in the corner (`src/ccmy.js`, Agent SDK, haiku, not saved as a session). 대화: ask about
   sessions or tell it what a session should do; its only tools are list sessions, read a session's recent turns, open a
   session, and type into a running background session — the last one only after a 보내기 click on the confirm card. A

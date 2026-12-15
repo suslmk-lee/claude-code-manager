@@ -159,7 +159,7 @@ const update = require('./update');
 const noRelease = { tag: '', version: '', newer: false, none: true, url: `https://github.com/${update.REPO}/releases` };
 const checkUpdate = (force) => update.latest(app.getVersion(), { force }).catch((e) => (/http 404/.test(e.message) ? noRelease : { error: e.message }));
 ipcMain.handle('update:check', (_e, force) => checkUpdate(!!force));
-const canSwap = () => app.isPackaged && !!update.macTarget(); // macOS in a writable folder: installs itself; elsewhere the file is opened
+const canSwap = () => app.isPackaged && !!(process.platform === 'win32' ? update.winTarget() : update.macTarget()); // macOS .app / Windows install folder, writable: installs itself; elsewhere the file is opened
 ipcMain.on('update:auto', (e) => { e.returnValue = canSwap(); });
 let updDir = null; // the self-install download: a temp folder, gone after the install
 ipcMain.handle('update:download', async () => {
@@ -173,9 +173,9 @@ ipcMain.handle('update:download', async () => {
   } catch (e) { if (updDir) fs.rmSync(updDir, { recursive: true, force: true }); return { error: e.message }; }
 });
 ipcMain.handle('update:install', async (_e, file) => {
-  try { await update.installMac(String(file), update.macTarget()); setTimeout(() => app.quit(), 600); return { ok: true }; } // the reply (다시 여는 중) shows before the quit
+  try { if (process.platform === 'win32') update.installWin(String(file), { dir: update.winTarget() }); else await update.installMac(String(file), update.macTarget()); setTimeout(() => app.quit(), 600); return { ok: true }; } // the reply (다시 여는 중) shows before the quit
   catch (e) { return { error: e.message }; }
-  finally { if (updDir) fs.rmSync(updDir, { recursive: true, force: true }); updDir = null; } // the app is copied out of the dmg by now
+  finally { if (process.platform !== 'win32') { if (updDir) fs.rmSync(updDir, { recursive: true, force: true }); updDir = null; } } // mac: the app is copied out of the dmg by now · win: the installer still has to run after this process exits (the temp folder is left to the OS)
 });
 ipcMain.on('update:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(String(url))) shell.openExternal(url); });
 // every result goes to the window (the header version chip shows 최신 · when it last asked · why a check failed); a dev run doesn't ask

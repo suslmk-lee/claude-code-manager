@@ -1,0 +1,53 @@
+# Attaches the Windows installer (NSIS Setup exe + .sha256) to a GitHub release.
+# Why CI: the macOS flow (`npm run release`) bumps the version and builds locally; running it on Windows would mint a
+# different version. Here the tagged commit is built as is (its package.json already equals the tag), and the file is added
+# to the existing release. Backfill an older release: Actions > release-windows > Run workflow with tag, e.g. v0.1.135.
+name: release-windows
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach to (e.g. v0.1.135)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check package.json matches the tag
+        shell: bash
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if [ "v$v" != "$TAG" ]; then echo "package.json is $v but the tag is $TAG"; exit 1; fi
+
+      - run: npm ci
+
+      # no bump-version: the version stays what the tag says
+      - run: npx electron-builder --win nsis -c.npmRebuild=false --publish never
+
+      - name: Upload Setup exe and .sha256 to the release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          exes=(dist/*Setup*.exe)
+          if [ "${#exes[@]}" -ne 1 ]; then echo "expected one Setup exe in dist/, found ${#exes[@]}"; ls dist; exit 1; fi
+          exe="${exes[0]}"
+          echo "$(sha256sum "$exe" | cut -d' ' -f1)  $(basename "$exe")" > "$exe.sha256"
+          gh release upload "$TAG" "$exe" "$exe.sha256" --clobber

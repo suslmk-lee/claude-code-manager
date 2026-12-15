@@ -2,7 +2,8 @@
 // App updates without a server: the public repo's GitHub Release feed. `latest` asks releases/latest (no token; 60 calls/h is
 // plenty for a check at start and every few hours), compares the tag with the running version and picks this machine's
 // installer among the assets. `fetchAsset` streams it into a folder and checks it against the release's <name>.sha256.
-// macOS: `installMac` swaps the app in place and reopens it; elsewhere the file is opened (an exe runs).
+// macOS: `installMac` swaps the app in place and reopens it. Windows: `installWin` runs the NSIS installer silently once the app
+// has exited, and the installer relaunches it. Elsewhere the file is opened.
 const https = require('https'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const REPO = 'suslmk-lee/claude-code-manager';
@@ -14,7 +15,7 @@ function newer(current, tag) { const a = nums(current), b = nums(tag); for (let 
 function pickAsset(assets, platform = process.platform, arch = process.arch) {
   const all = (assets || []).filter((a) => a && a.name);
   if (platform === 'darwin') { const dmgs = all.filter((a) => /\.dmg$/i.test(a.name)); return dmgs.find((a) => a.name.includes(arch)) || dmgs.find((a) => !/arm64|x64|x86/.test(a.name)) || null; }
-  if (platform === 'win32') return all.find((a) => /\.exe$/i.test(a.name)) || null;
+  if (platform === 'win32') { const exes = all.filter((a) => /\.exe$/i.test(a.name)); return exes.find((a) => /setup/i.test(a.name)) || exes[0] || null; } // not the .sha256 / .blockmap beside it
   return null;
 }
 function getJson(url) {
@@ -104,4 +105,30 @@ async function installMac(dmg, target, { pid = process.pid, relaunch = true } = 
   spawn('/bin/sh', ['-c', sh, 'sh', target, String(pid), relaunch ? '1' : '0'], { detached: true, stdio: 'ignore' }).unref();
   return target;
 }
-module.exports = { REPO, newer, notesSince, pickAsset, latest, fetchAsset, download, macTarget, installMac };
+// ---- install without the user closing the app (Windows) ----
+// The install folder when this is a packaged build (<dir>\Claude Code Manager.exe, not electron.exe from node_modules) in a
+// writable folder: the per-user NSIS install (%LOCALAPPDATA%\Programs\Claude Code Manager), which `npm run install-app` also fills.
+function winTarget(execPath = process.execPath, platform = process.platform) {
+  if (platform !== 'win32' || !/^Claude Code Manager\.exe$/i.test(path.win32.basename(execPath))) return null;
+  const dir = path.win32.dirname(execPath);
+  try { fs.accessSync(dir, fs.constants.W_OK); return dir; } catch { return null; }
+}
+// A hidden PowerShell (a system binary: the app's own exe is what the installer overwrites) waits up to ~30 s for `pid`
+// to exit, then runs the installer silently: /S silent, --force-run relaunches the app afterwards, /D=<dir> (last, unquoted, per
+// NSIS) pins the folder. Values travel in env vars and the script in -EncodedCommand, so no path is ever pasted into code.
+const WIN_PS = '$p=[int]$env:CCM_PID; for($i=0;$i -lt 150 -and (Get-Process -Id $p -ErrorAction SilentlyContinue);$i++){Start-Sleep -Milliseconds 200}; ' +
+  'if(Get-Process -Id $p -ErrorAction SilentlyContinue){exit 1}; ' +
+  "$a=@('/S'); if($env:CCM_RELAUNCH -eq '1'){$a+='--force-run'}; if($env:CCM_DIR){$a+=('/D='+$env:CCM_DIR)}; " +
+  'Start-Process -FilePath $env:CCM_EXE -ArgumentList $a';
+function installWin(exe, { pid = process.pid, relaunch = true, dir = winTarget(), spawner = spawn, env = process.env } = {}) {
+  if (!exe) throw new Error('설치 파일이 없습니다');
+  const ps = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const args = ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WIN_PS, 'utf16le').toString('base64')];
+  // Node's detached PowerShell (no console) exits at once doing nothing, and a non-detached child dies with this process (libuv
+  // job object): `cmd /c start /B` gives it a console and lets it outlive the app.
+  const child = spawner(env.ComSpec || 'cmd.exe', ['/d', '/c', 'start', '""', '/B', `"${ps}"`, ...args], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true,
+    env: { ...env, CCM_PID: String(pid), CCM_EXE: exe, CCM_DIR: dir || '', CCM_RELAUNCH: relaunch ? '1' : '0' } });
+  if (child && child.unref) child.unref();
+  return exe;
+}
+module.exports = { REPO, newer, notesSince, pickAsset, latest, fetchAsset, download, macTarget, installMac, winTarget, installWin, WIN_PS };

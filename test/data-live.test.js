@@ -12,8 +12,11 @@ const rows = [
   { id: '22222222', sessionId: sid, kind: 'interactive', pid: process.pid, cwd: '/tmp/x', name: 'term' },
   { id: '22222222', sessionId: sid, kind: 'background', pid: null, state: 'done', cwd: '/tmp/x', name: 'term' }, // 예전 기록이 뒤에
 ];
-const bin = path.join(tmp, 'fake-claude');
-fs.writeFileSync(bin, `#!/bin/sh\ncat <<'J'\n${JSON.stringify(rows)}\nJ\n`, { mode: 0o755 });
+let bin = path.join(tmp, 'fake-claude');
+if (process.platform === 'win32') { // no #!/bin/sh there: a .cmd running a node script that prints the same JSON
+  fs.writeFileSync(path.join(tmp, 'fake-claude.js'), `process.stdout.write(${JSON.stringify(JSON.stringify(rows))} + '\\n');\n`);
+  bin += '.cmd'; fs.writeFileSync(bin, `@"${process.execPath}" "%~dp0fake-claude.js" %*\r\n`);
+} else fs.writeFileSync(bin, `#!/bin/sh\ncat <<'J'\n${JSON.stringify(rows)}\nJ\n`, { mode: 0o755 });
 process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); process.env.AGY_HOME = path.join(tmp, "agy"); // never the real ~/.codex · ~/.gemini
 process.env.CLAUDE_BIN = bin;
 const data = require('../src/data');
