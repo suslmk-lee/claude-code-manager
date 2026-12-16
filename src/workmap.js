@@ -19,20 +19,24 @@ function normRemote(url) {
     .replace(/\.git$/i, '').replace(/\/+$/, '');
 }
 
+// "## 고객 (customer)" → 절: 괄호 안 영문이 키, 없으면 소스만 · 제목 그대로
+function secOf(line) {
+  const h = /^##\s+(.+)$/.exec(line); if (!h) return null;
+  const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(h[1].trim()), title = (m ? m[1] : h[1]).trim();
+  return { title, key: m && /^[a-z]+$/i.test(m[2]) ? m[2].toLowerCase() : /소스만/.test(title) ? 'source' : title, except: /^예외/.test(title) };
+}
+const cellsOf = (line) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+
 function parse(text) {
   const items = [], exceptions = [];
   let sec = null;
   for (const [i, raw] of String(text).split(/\r?\n/).entries()) {
-    const line = raw.trim(), h = /^##\s+(.+)$/.exec(line);
-    if (h) {
-      const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(h[1].trim()), title = (m ? m[1] : h[1]).trim();
-      sec = { title, key: m && /^[a-z]+$/i.test(m[2]) ? m[2].toLowerCase() : /소스만/.test(title) ? 'source' : title, except: /^예외/.test(title) };
-      continue;
-    }
+    const line = raw.trim(), s = secOf(line);
+    if (s) { sec = s; continue; }
     if (!sec) continue;
     if (sec.except) { const m = /^[-*]\s+`([^`]+)`\s*(?:::\s*(.*))?$/.exec(line); if (m) exceptions.push({ path: clean(m[1]), why: (m[2] || '').trim() }); continue; }
     if (!line.startsWith('|')) continue;
-    const cells = line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const cells = cellsOf(line);
     if (cells.length < 3 || cells[0] === '건' || cells.every((c) => /^:?-+:?$/.test(c))) continue; // 머리줄 · 구분줄
     const [name, doc, src, ...rest] = cells;
     items.push({ cat: sec.key, catTitle: sec.title, name: nfc(name), docs: ticks(doc), sources: ticks(src), note: rest.join(' | ').trim(), line: i + 1 });
@@ -135,4 +139,88 @@ async function create(root) {
   return read(root);
 }
 
-module.exports = { read, create, parse, normRemote, template, FILE };
+// ---- 업무 등록 (CCMy register_work): 문서 폴더 + 하위 폴더, 표에 한 줄, (코드 폴더). 이미 있는 폴더 · 줄은 건드리지 않는다 ----
+const abs = (root, rel) => path.join(root, ...rel.split('/'));
+const cell = (s) => String(s || '').replace(/[|`\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(); // 표 칸을 깨는 글자는 뺀다
+const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const okSub = (s) => s.length <= 40 && !s.startsWith('.') && !/[\\/:*?"<>|\x00-\x1f]/.test(s);
+
+// 새 줄의 자리: 하위 건이면 부모 줄 (과 그 아래 이미 있는 하위 건들) 바로 뒤, 아니면 그 구분 표의 끝.
+// 그 구분의 표가 없으면 새 표 (절이 없으면 절째로, 소스만 · 예외 절 앞에). → { text, line (1부터) }
+function addRow(text, { cat, catTitle, parentDoc, row }) {
+  const lines = String(text).split('\n'), rowAt = (l) => l.trim().startsWith('|');
+  const docsOf = (l) => ticks(cellsOf(l.trim())[1] || '');
+  let sec = null, secAt = -1, end = -1, parentAt = -1;
+  lines.forEach((raw, i) => {
+    const s = secOf(raw.trim()); if (s) { sec = s; if (s.key === cat && secAt < 0) secAt = i; return; }
+    if (sec?.key !== cat || !rowAt(raw)) return;
+    end = i;
+    if (parentDoc && parentAt < 0 && docsOf(raw).includes(parentDoc)) parentAt = i;
+  });
+  let at = parentAt >= 0 ? parentAt : end;
+  if (parentAt >= 0) while (rowAt(lines[at + 1] || '') && docsOf(lines[at + 1]).some((d) => d.startsWith(parentDoc + '/'))) at++;
+  if (at >= 0) { lines.splice(at + 1, 0, row); return { text: lines.join('\n'), line: at + 2 }; }
+  const table = ['| 건 | 문서 | 소스 | 비고 |', '|---|---|---|---|', row];
+  if (secAt >= 0) { lines.splice(secAt + 1, 0, '', ...table); return { text: lines.join('\n'), line: secAt + 5 }; }
+  let i = lines.findIndex((l) => { const s = secOf(l.trim()); return s && (s.key === 'source' || s.except); });
+  if (i < 0) { if (lines[lines.length - 1] !== '') lines.push(''); i = lines.length; }
+  lines.splice(i, 0, `## ${catTitle} (${cat})`, '', ...table, '');
+  return { text: lines.join('\n'), line: i + 5 };
+}
+
+// 계획만 (아무것도 바꾸지 않음): 확인 카드가 보여 주고, 카드에서 고칠 때마다 다시 부른다. 막히면 { error }
+async function plan(root, p = {}) {
+  root = path.resolve(root);
+  let text; try { text = await fsp.readFile(path.join(root, FILE), 'utf8'); } catch { return { error: `${home(root)} 에 WORKMAP.md 가 없습니다. 워크스페이스 › 업무 건에서 먼저 만드세요.` }; }
+  const { items } = parse(text), name = cell(p.name), folder = String(p.folder || '').trim(), fail = (error) => ({ error });
+  const parent = p.parent ? items.find((x) => x.name === nfc(p.parent).trim()) : null;
+  if (!name) return fail('이름이 비었습니다.');
+  if (items.some((x) => x.name === nfc(name))) return fail(`「${name}」 건이 이미 있습니다. 다른 이름으로 주세요.`);
+  if (p.parent && !parent) return fail(`「${p.parent}」 건이 WORKMAP.md 에 없습니다.`);
+  if (parent && !parent.docs.length) return fail(`「${parent.name}」 건에는 문서 폴더가 없어 그 아래에 둘 수 없습니다.`);
+  const cat = parent ? parent.cat : p.category, catTitle = parent ? parent.catTitle : (CATS.find(([k]) => k === cat) || [])[1];
+  if (!catTitle) return fail('구분은 customer · partner · product · internal 중 하나입니다.');
+  if (!SLUG.test(folder)) return fail('폴더 이름은 영문 소문자 · 숫자 · 하이픈으로 씁니다 (40자까지).');
+  const parentDoc = parent?.docs[0] || null, doc = parentDoc ? `${parentDoc}/${folder}` : `biz/${cat}/${folder}`;
+  if (fs.existsSync(abs(root, doc))) return fail(`${doc} 폴더가 이미 있습니다. 다른 폴더 이름으로 주세요.`);
+  const subs = [...new Set((p.subfolders || []).map((s) => nfc(s).trim().replace(/\/+$/, '')).filter(Boolean))];
+  const bad = subs.find((s) => !okSub(s)); if (bad) return fail(`하위 폴더 이름 「${bad}」 은 쓸 수 없습니다.`);
+  let code = null;
+  if (p.code === 'local') {
+    code = { kind: 'local', rel: `sandbox/${folder}` };
+    if (fs.existsSync(abs(root, code.rel))) return fail(`${code.rel} 가 이미 있습니다. 다른 폴더 이름으로 주세요.`);
+  } else if (p.code === 'clone') {
+    const url = String(p.url || '').trim(), remote = normRemote(url);
+    if (!/^(https?:\/\/|ssh:\/\/|git@)\S+$/.test(url) || !/^[\w.-]+(\/[\w.-]+)+$/.test(remote)) return fail('원격 저장소 주소 (https://… 또는 git@…) 가 필요합니다.');
+    code = { kind: 'clone', rel: `repos/${remote}`, remote };
+    if (fs.existsSync(abs(root, code.rel))) { // 규칙대로 이미 받아 둔 저장소면 그대로 쓴다
+      if ((await origin(abs(root, code.rel))).toLowerCase() !== remote.toLowerCase()) return fail(`${code.rel} 에 그 저장소가 아닌 것이 있습니다.`);
+      code.reuse = true;
+    }
+  }
+  const note = [cell(p.note), code?.kind === 'local' ? `코드 \`${code.rel}\` (원격 없음)` : ''].filter(Boolean).join(' · ');
+  const row = `| ${name} | \`${doc}\` | ${code?.remote ? `\`${code.remote}\`` : '-'} | ${note} |`;
+  return { root, name, cat, catTitle, parent: parent?.name || null, parentDoc, folder, doc, subs, code, row, line: addRow(text, { cat, catTitle, parentDoc, row }).line };
+}
+
+const git = (args) => new Promise((resolve, reject) => require('child_process').execFile('git', args, { timeout: 600000, maxBuffer: 1 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+  (e, _o, se) => (e ? reject(new Error(String(se || e.message).trim().split('\n').pop().replace(/\/\/[^@\s/]+@/g, '//'))) : resolve()))); // 주소에 박힌 토큰은 메시지에 남기지 않음
+async function register(root, p) {
+  const pl = await plan(root, p); if (pl.error) throw new Error(pl.error);
+  if (pl.code && !pl.code.reuse) { // 코드부터: clone 이 실패하면 아무것도 남지 않는다
+    const dir = abs(pl.root, pl.code.rel);
+    await fsp.mkdir(path.dirname(dir), { recursive: true });
+    if (pl.code.kind === 'clone') await git(['clone', '-q', '--', String(p.url).trim(), dir]).catch((e) => { throw new Error(`clone 실패 :: ${e.message}`); });
+    else { await fsp.mkdir(dir); await git(['init', '-q', dir]); }
+  }
+  const docDir = abs(pl.root, pl.doc);
+  await fsp.mkdir(path.dirname(docDir), { recursive: true });
+  await fsp.mkdir(docDir); // 그 사이 생겼으면 EEXIST 로 멈춤
+  for (const s of pl.subs) await fsp.mkdir(path.join(docDir, s));
+  const file = path.join(pl.root, FILE), r = addRow(await fsp.readFile(file, 'utf8'), pl); // 계획 뒤에 바뀐 파일이어도 지금 내용에 더한다
+  await fsp.writeFile(file, r.text);
+  const mine = (x) => x.item === pl.name || x.path === pl.doc || x.path.startsWith(pl.doc + '/') || x.path === pl.code?.rel;
+  return { ...pl, line: r.line, docDir, codeDir: pl.code ? abs(pl.root, pl.code.rel) : null, problems: (await read(pl.root)).problems.filter(mine) };
+}
+
+module.exports = { read, create, parse, normRemote, template, plan, register, addRow, FILE };

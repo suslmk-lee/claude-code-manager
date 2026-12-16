@@ -1,5 +1,5 @@
 'use strict';
-/* global S, $, el, LOOK, needsInput, activity, openSession, api, mdBody */
+/* global S, $, el, LOOK, needsInput, activity, openSession, api, mdBody, wmWorkCard, wmWorkDone */
 // CCMy: the floating agent in the corner. 대화: a conversation with the agent in src/ccmy.js, which can list sessions, read
 // them, bring one on screen and — after a 보내기 click here — type into one. An alert (needs input / finished) is handed to
 // the agent as an "[이벤트]" message, so it reads the session and says what is going on instead of just relaying the alert.
@@ -502,12 +502,13 @@ function ccmyPrompt(text, turn = {}) {
 function ccmyAsk(text = ccmyInput.value.trim()) {
   if (!text) return;
   ccmyInput.value = ''; ccmyInput.style.height = '';
+  for (const c of CCMY.msgs) if (c.who === 'confirm' && c.kind === 'work' && c.state === 'ask') { c.state = 'no'; api.ccmyConfirm(c.id, false, { talk: true }); } // 「말로 고쳐도 됩니다」: the card steps aside so the message reaches CCMy
   CCMY.msgs.push({ who: 'me', text }); CCMY.stick = true;
   const briefs = CCMY.briefs.splice(0);
   ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text);
 }
 function ccmyReset() { CCMY.closing.chat = Date.now(); api.ccmyClose('chat'); CCMY.msgs = []; CCMY.turns = CCMY.turns.filter((t) => t.conv !== 'chat'); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; ccmyThreadRender(); }
-const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', coordinate_sessions: '조율 시작 확인을 기다리는 중…', direct: '세션에 지시하는 중…', lead_ask: '사용자에게 넘기는 중…', lead_done: '조율 마무리 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…' };
+const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', coordinate_sessions: '조율 시작 확인을 기다리는 중…', direct: '세션에 지시하는 중…', lead_ask: '사용자에게 넘기는 중…', lead_done: '조율 마무리 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…', read_workmap: '업무 건 읽는 중…', register_work: '업무 등록 확인을 기다리는 중…' };
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     const c = m.message?.content || [], text = c.filter((b) => b.type === 'text').map((b) => b.text).join('').trim(), use = c.find((b) => b.type === 'tool_use');
@@ -517,7 +518,8 @@ api.onCcmyEvent((m) => {
     { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) { const [t] = CCMY.turns.splice(i, 1); if (t.link) ccmyLeadFree(t.link); } } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
     if (m.is_error) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
-  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask' });
+  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' ? { plan: m.plan, inp: m.inp } : {}) });
+  else if (m.type === 'work_done') { const { type, conv, ...r } = m; CCMY.msgs.push({ who: 'work', ...r, at: Date.now() }); } // 업무 등록 결과 카드 (renderer/workmap.js)
   else if (m.type === 'confirm_cancelled') { const c = CCMY.msgs.find((x) => x.who === 'confirm' && x.id === m.id); if (c) c.state = 'no'; }
   else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const req = m.type === 'closed' ? CCMY.closing[m.conv] : 0, cut = req && Date.now() - req < 10000 ? req : 0; delete CCMY.closing[m.conv]; const old = (t) => t.conv === m.conv && !(cut && t.at > cut); // asked after a reset: belongs to the new conversation
     const gone = CCMY.turns.filter(old); CCMY.turns = CCMY.turns.filter((t) => !old(t)); for (const t of gone) if (t.link) { const l = CCMY.links.get(t.link); if (l) { l.busy = false; l.again = null; } } } CCMY.status = CCMY.turns.length ? '생각 중…' : ''; }
@@ -540,9 +542,9 @@ function ccmyThreadRender() {
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
   if (!CCMY.open) return;
   const go = (id) => id ? el('button', { text: '세션 열기', onclick: () => ccmyGo(id) }) : null;
-  const answer = async (c, ok) => {
+  const answer = async (c, ok, edit) => {
     c.state = ok ? 'yes' : 'no';
-    if (!c.local) api.ccmyConfirm(c.id, ok);
+    if (!c.local) api.ccmyConfirm(c.id, ok, edit);
     else if (ok) { c.state = 'wait'; ccmyThreadRender(); try { await api.ptySendToSession(c.local.short, c.local.cwd, c.text, c.local.profile); c.state = 'yes'; } catch (e) { c.state = 'no'; CCMY.msgs.push({ who: 'error', text: '전송 실패: ' + e.message }); } }
     ccmyThreadRender();
   };
@@ -551,12 +553,15 @@ function ccmyThreadRender() {
     const body = el('div', { class: 'ccmy-msg-body' }, mdBody(m.text.replace(CCMY_SUGGEST, '').trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null);
     return m.cap ? el('div', { class: 'ccmy-msg bot alert ' + m.kind }, el('div', { class: 'ccmy-cap', text: `${m.kind === 'done' ? '✓' : m.kind === 'auto' ? '↻' : '●'} ${m.cap} · ${ccmyAgo(m.at)}` }), body) : el('div', { class: 'ccmy-msg bot' }, body);
   };
+  const f = document.activeElement, keep = f && ccmyThread.contains(f) ? [f, f.selectionStart, f.selectionEnd] : null; // typing in a card (업무 등록) survives a redraw
   const was = ccmyThread.scrollTop, stick = CCMY.stick || ccmyThread.scrollHeight - was - ccmyThread.clientHeight < 60; // reading further up: stay there
   CCMY.stick = false;
   ccmyThread.replaceChildren(...(CCMY.msgs.length ? CCMY.msgs.map((m) => m.who === 'me' ? el('div', { class: 'ccmy-msg me', text: m.text })
     : m.who === 'error' ? el('div', { class: 'ccmy-msg error', text: m.text })
     : m.who === 'note' ? el('div', { class: 'ccmy-msg note', text: m.text })
     : m.who === 'auto' ? el('div', { class: 'ccmy-msg confirm auto' }, el('div', { class: 'ccmy-confirm-head' }, el('b', { text: m.name }), m.lead ? ` 세션에 조율 지시 (${m.n}/${m.max})` : m.chain ? ` 세션에 연결 전송 (${m.chain} 완료)` : ` 세션에 자동 전송 (${m.n}/${m.max})`), el('pre', { text: m.text }), el('div', { class: 'ccmy-acts' }, go(m.sessionId), CCMY.auto.has(m.sessionId) ? el('button', { text: '이어서 진행 끄기', onclick: () => ccmyAutoOff(m.sessionId, '사용자가 껐습니다') }) : null))
+    : m.who === 'work' ? wmWorkDone(m)
+    : m.who === 'confirm' && m.kind === 'work' ? wmWorkCard(m, answer)
     : m.who === 'confirm' ? el('div', { class: 'ccmy-msg confirm' }, el('div', { class: 'ccmy-confirm-head' }, CCMY_CARD[m.kind]?.[0] || '', el('b', { text: m.kind === 'remember' ? m.name.split('/').pop() : m.name }), (CCMY_CARD[m.kind] || CCMY_CARD.send)[1]), el('pre', { text: m.text }),
       m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => answer(m, false) }), el('button', { class: 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }))
         : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }))
@@ -565,6 +570,7 @@ function ccmyThreadRender() {
   // working: the character with three bouncing dots and what it is doing, as the last bubble of the thread
   if (CCMY.status) ccmyThread.append(el('div', { class: 'ccmy-think' }, ccmyIcon(), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: CCMY.status.replace(/…$/, '') }),
     el('button', { 'aria-label': '중지', 'data-tip': '중지', onclick: () => api.ccmyInterrupt() }))));
+  if (keep?.[0].isConnected) { keep[0].focus({ preventScroll: true }); try { keep[0].setSelectionRange(keep[1], keep[2]); } catch { /* not a text field */ } }
   const first = CCMY.newFrom ? ccmyThread.children[CCMY.msgs.indexOf(CCMY.newFrom)] : null;
   if (first) first.before(el('div', { class: 'ccmy-newline' }, el('span', { text: '새 메시지' })));
   ccmyThread.scrollTop = stick ? ccmyThread.scrollHeight : was;

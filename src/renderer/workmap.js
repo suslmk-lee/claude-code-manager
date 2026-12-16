@@ -1,8 +1,8 @@
 'use strict';
-/* global $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace */
+/* global ccmyGo, $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace */
 // 워크스페이스 › 업무 건 (실험 기능 'workmap', src/workmap.js): <루트>/WORKMAP.md 의 표 한 줄 = 카드 하나 — 문서 폴더 · 소스 저장소 ·
 // 비고, 그 폴더들에서 돈 세션. 카드를 누르면 오른쪽 상세 패널 (세션 · 소스 · 문서 · 점검, 세션 시작). WORKMAP.md 가 없으면 만들기부터.
-// 원본은 그 파일: 여기서는 읽기만 하고 (만들기 빼고), 줄을 더하는 건 다음 단계 (새 업무).
+// 원본은 그 파일: 여기서는 읽기만 하고 (만들기 빼고), 줄을 더하는 건 CCMy 업무 등록 (아래 카드 · src/ccmy.js register_work).
 
 const WM = { data: null, q: '', cat: 'all', tab: 'items', sel: null };
 const wmOn = () => typeof LAB_ON !== 'undefined' && LAB_ON.has('workmap');
@@ -198,3 +198,84 @@ function wmCreateCard(d) {
     el('div', { class: 'wm-act' }, el('button', { class: 'wm-pill', onclick: () => wmSetMode('folders') }, '폴더 보기'), el('button', { class: 'wm-pill pri', onclick: (e) => go(e.currentTarget) }, 'WORKMAP.md 만들기')));
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && WM.sel && S.view === 'workspace' && !document.querySelector('dialog[open]')) { e.preventDefault(); WM.sel = null; renderWorkmap(); } }, true);
+
+// ---- CCMy 업무 등록 (src/ccmy.js register_work): 계획 카드 — 흐름도 (건 → 만들 것들) · 고칠 칸 · 버튼. 고칠 때마다 src/workmap.js plan 으로
+// 다시 계산하고, 누르면 고친 값이 그대로 도구 입력이 된다. 만든 뒤에는 결과 카드 (만든 폴더 · WORKMAP 줄 · 세션).
+const WM_CATS = [['customer', '고객'], ['partner', '협력사'], ['product', '제품'], ['internal', '사내']];
+const WM_CODE = [['none', '자료만'], ['clone', '원격 저장소'], ['local', '이 PC 만']];
+const WM_LIVE = new WeakMap(); // 대기 중인 카드 → 그 DOM: 스레드가 다시 그려져도 입력 중인 칸을 잃지 않게
+function wmFlow(pl, ed, drop) {
+  const leaves = [
+    { ico: 'dir', t: `${pl.folder}/`, s: '새 폴더', hi: true },
+    ...pl.subs.map((s) => ({ ico: 'dir', t: `${s}/`, sub: s })),
+    pl.code && { ico: 'git', t: pl.code.rel, s: pl.code.reuse ? '이미 있음' : pl.code.kind === 'clone' ? '받아 옴' : 'git init' },
+    { ico: 'doc', t: 'WORKMAP.md', s: '+1줄' },
+    ed.session && { ico: 'play', t: '세션', s: ed.session.name },
+  ].filter(Boolean);
+  const H = leaves.length * 36 - 6, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 28 ${H}`); svg.setAttribute('class', 'wmr-lines'); svg.style.height = H + 'px';
+  svg.innerHTML = leaves.map((l, i) => `<path d="M0 ${H / 2} C 14 ${H / 2}, 14 ${i * 36 + 15}, 28 ${i * 36 + 15}"${l.hi ? ' class="hi"' : ''}/>`).join('');
+  return [
+    el('div', { class: 'wmr-node' }, el('b', { text: pl.name }), el('small', { text: pl.parent ? `${pl.catTitle} › ${pl.parent}` : pl.catTitle }), el('span', { class: 'k', text: pl.parent ? '새 하위 건' : '새 건' })),
+    svg,
+    el('div', { class: 'wmr-leaves' }, ...leaves.map((l) => el('div', { class: 'wmr-leaf' + (l.hi ? ' hi' : ''), 'data-tip': l.t === 'WORKMAP.md' ? pl.row : l.hi ? pl.doc : l.t },
+      wmIco(l.ico), el('b', { text: l.t }), l.s ? el('small', { text: l.s }) : null,
+      l.sub && drop ? el('button', { class: 'x', 'aria-label': `${l.sub} 빼기`, 'data-tip': '이 하위 폴더 빼기', onclick: () => drop(l.sub) }, wmIco('x')) : null))),
+  ];
+}
+function wmWorkCard(m, answer) {
+  const live = m.state === 'ask';
+  if (live && WM_LIVE.has(m)) return WM_LIVE.get(m);
+  const ed = m.edit || (m.edit = JSON.parse(JSON.stringify(m.inp))), flow = el('div', { class: 'wmr-flow' });
+  const head = el('div', { class: 'wmr-head' }, el('span', { class: 'wmr-ic' }, wmIco('dir')), el('div', {}, el('b', { text: '업무 등록' }), el('small', { text: live ? '아직 아무것도 바뀌지 않았습니다' : m.plan.doc })),
+    live ? el('span', { class: 'wmr-need', text: '확인하면 실행' }) : null);
+  if (!live) {
+    flow.replaceChildren(...wmFlow(m.plan, ed));
+    return el('div', { class: 'ccmy-msg confirm wmr' }, head, flow, el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? '만듦' : '취소함' }));
+  }
+  let pl = m.plan, timer = 0, seq = 0;
+  const err = el('div', { class: 'wmr-err', hidden: true }), segs = el('div', { class: 'wmr-ctl' });
+  const seg = (label, opts, on, pick) => el('div', { class: 'wmr-row' }, el('label', { text: label }),
+    el('span', { class: 'wmr-seg' }, ...opts.map(([k, t]) => el('button', { class: k === on ? 'on' : '', text: t, onclick: () => { pick(k); changed(); } }))));
+  const field = (label, value, set, opt = {}) => el('div', { class: 'wmr-row' }, el('label', { text: label }),
+    el(opt.area ? 'textarea' : 'input', { class: 'wmr-in' + (opt.mono ? ' mono' : ''), [opt.area ? 'text' : 'value']: value, placeholder: opt.ph || '', rows: opt.area ? 4 : undefined, spellcheck: false, oninput: (e) => { set(e.target.value); changed(); } }));
+  const url = field('주소', ed.url || '', (v) => { ed.url = v.trim(); }, { mono: true, ph: 'https://git… 또는 git@…' });
+  const draw = () => {
+    flow.replaceChildren(...wmFlow(pl, ed, (s) => { ed.subfolders = (ed.subfolders || []).filter((x) => x.replace(/\/+$/, '').trim() !== s); changed(); }));
+    segs.replaceChildren(
+      seg('구분', WM_CATS, ed.parent ? pl.cat : ed.category, (k) => { ed.category = k; delete ed.parent; }),
+      m.inp.parent ? seg('자리', [['sub', `${m.inp.parent} 하위 건`], ['new', '새 건']], ed.parent ? 'sub' : 'new', (k) => { if (k === 'sub') ed.parent = m.inp.parent; else { if (!ed.category && WM_CATS.some(([c]) => c === pl.cat)) ed.category = pl.cat; delete ed.parent; } }) : null,
+      seg('코드', WM_CODE, ed.code || 'none', (k) => { ed.code = k; }));
+    url.hidden = ed.code !== 'clone';
+  };
+  const go = (session) => { if (!session) delete ed.session; answer(m, true, Object.fromEntries(['name', 'folder', 'category', 'parent', 'subfolders', 'note', 'code', 'url', 'session'].map((k) => [k, k === 'session' && !session ? null : ed[k] ?? null]))); };
+  const acts = [el('button', { text: '취소', onclick: () => answer(m, false) }), ed.session ? el('button', { text: '세션 없이 만들기', onclick: () => go(false) }) : null, el('button', { class: 'p', text: ed.session ? '만들고 세션 시작' : '만들기', onclick: () => go(true) })].filter(Boolean);
+  const changed = () => { draw(); clearTimeout(timer); timer = setTimeout(async () => { // 다시 계산이 막히면 (이미 있는 폴더 · 잘못된 이름) 사유를 보이고 누를 수 없게
+    const n = ++seq, r = await api.workmapPlan(m.plan.root, ed).catch((e) => ({ error: e.message })); if (n !== seq) return;
+    err.hidden = !r?.error; err.textContent = r?.error || ''; flow.classList.toggle('stale', !!r?.error);
+    for (const b of acts.slice(1)) b.disabled = !!r?.error;
+    if (r && !r.error) { pl = m.plan = { ...r, root: m.plan.root }; draw(); }
+  }, 250); };
+  draw();
+  const card = el('div', { class: 'ccmy-msg confirm wmr' }, head, flow, err, segs,
+    el('div', { class: 'wmr-ctl' }, url, field('이름', ed.name || '', (v) => { ed.name = v; }), field('폴더', ed.folder || '', (v) => { ed.folder = v.trim(); }, { mono: true }),
+      ed.session ? field('세션', ed.session.name, (v) => { ed.session.name = v; }) : null, ed.session ? field('첫 지시', ed.session.prompt, (v) => { ed.session.prompt = v; }, { area: true }) : null),
+    el('div', { class: 'wmr-lock' }, '이미 있는 폴더 · 줄은 덮어쓰지 않습니다 · WORKMAP.md 에는 한 줄을 더하기만 합니다'),
+    el('div', { class: 'ccmy-acts' }, ...acts));
+  WM_LIVE.set(m, card);
+  return card;
+}
+function wmWorkDone(m) {
+  const tile = (cls, ico, label, big, small) => el('div', { class: 'wmr-tile ' + cls }, el('span', { class: 'wmr-corner' }, wmIco(ico)), el('label', { text: label }), el('b', { text: big }), el('small', { text: small, 'data-tip': small }));
+  const s = m.session, ses = s?.id && S.sessions.find((x) => x.short === s.id);
+  const show = () => { try { localStorage.setItem('wsMode', 'items'); } catch { /* fine */ } WM.tab = 'items'; WM.sel = `${m.cat}:${m.line}`; setView('workspace'); };
+  return el('div', { class: 'ccmy-msg wmr-done' },
+    el('div', { class: 'wmr-trio' },
+      tile('inv', 'dir', '만든 폴더', String(1 + m.subs.length), [`${m.folder}/`, ...m.subs].join(' · ') + (m.code ? ` · 코드 ${m.code.rel}` : '')),
+      tile('neu', 'doc', 'WORKMAP.md', '+1', `${m.line}번째 줄 · 점검 ${m.problems.length ? `${m.problems.length}건` : '이상 없음'}`),
+      s ? (s.error ? tile('warn', 'play', '세션', '시작 못함', s.error) : tile('acc', 'play', '세션 시작', s.name, '탭을 열었습니다')) : null),
+    el('div', { class: 'ccmy-acts' }, el('button', { class: 'p', text: '업무 건에서 보기', onclick: show }), el('button', { text: 'Finder', onclick: () => api.treeReveal(m.docDir) }),
+      ses ? el('button', { text: '세션 열기', onclick: () => ccmyGo(ses.sessionId) }) : null,
+      s?.error ? el('button', { text: '새 세션 창에서', 'data-tip': '이 폴더에서 새 세션 창을 엽니다 (이름 · 첫 지시는 채워 둠). 처음 여는 폴더면 터미널에서 신뢰 확인을 거칩니다', onclick: () => {
+        setView('sessions'); openNewSession(m.docDir, { addDirs: m.codeDir ? [m.codeDir] : [] }); $('#new-name').value = s.name || ''; $('#new-prompt').value = s.prompt || ''; } }) : null));
+}

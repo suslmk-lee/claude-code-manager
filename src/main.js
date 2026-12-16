@@ -97,6 +97,7 @@ ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles(
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('workmap:read', (_e, root) => (lab.enabled('workmap') ? require('./workmap').read(root) : null)); // 업무 건 (실험 기능)
 ipcMain.handle('workmap:create', (_e, root) => (lab.enabled('workmap') ? require('./workmap').create(root) : null));
+ipcMain.handle('workmap:plan', (_e, { root, p }) => (lab.enabled('workmap') ? require('./workmap').plan(root, p) : null)); // CCMy 업무 등록 카드에서 고칠 때마다
 ipcMain.handle('folder:plan', (_e, req) => require('./move').planMove(req));
 ipcMain.handle('folder:move', (_e, req) => require('./move').moveFolder(req));
 ipcMain.handle('transcript:read', (_e, { sessionId, opts }) => data.transcript(sessionId, opts));
@@ -349,9 +350,10 @@ const ccmyDeps = {
   newOpts: () => win.webContents.executeJavaScript('ccmyNewOpts()'),
   changed: (short) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)})`),
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
+  workRoot: () => win.webContents.executeJavaScript('wsRoots()[0]'), // 업무 등록 :: 워크스페이스 첫 루트 (업무 건 화면과 같은 WORKMAP.md)
 };
 ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model));
-ipcMain.handle('ccmy:confirm', (_e, { id, ok }) => ccmy.confirm(id, ok));
+ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
 // CCMy's memory folder (src/ccmymem.js): 지침 for 설정 › 기억, and the 작업 일지 line when a session finishes
