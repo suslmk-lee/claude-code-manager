@@ -396,7 +396,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 In a session tab, "브라우저" (right of the sub-tabs) opens a browser panel beside the terminal or chat: a
 persistent `<webview>` (its own cookie store, URL remembered per project, draggable divider, devtools).
 Tabs: up to 8 per session above the toolbar (＋, ×, middle-click); a link or `window.open` that opens a window opens a
-tab instead (`main.js` turns the popup into `ccmBrowserPopup`). 「⬓ 나란히 · 위아래」 / 「⬒ 좌우」 shows two tabs at once with
+tab instead (`main.js` turns the popup into `ccmBrowserPopup`), except a sized `window.open` (a sign-in popup: Google · Apple
+on claude.ai): that one is a real popup window on the same cookie store, so it keeps `window.opener` and can hand the sign-in
+back (as a tab it stopped blank at accounts.google.com/gsi/transform). 「⬓ 나란히 · 위아래」 / 「⬒ 좌우」 shows two tabs at once with
 a grip between them, e.g. a sheet above and the page it should match below; the toolbar works the outlined half (click a
 half to pick it), a tab from outside the pair takes that half, and the lit button again goes back to one. Each tab is a box
 in `#br-views` holding its own webview, never moved; hidden ones keep 1100×800 like another session's. Only the toolbar's

@@ -684,16 +684,27 @@ app.on('certificate-error', (e, wc, url, _err, _cert, cb) => {
   let host = ''; try { host = new URL(url).host; } catch { /* leave */ }
   if (wc.getType && wc.getType() === 'webview' && trustedHosts.has(host)) { e.preventDefault(); cb(true); } else cb(false);
 });
-// the browser pane's <webview>: a popup opens as a tab beside it (browser.js ccmBrowserPopup; past the tab limit, in the same
-// view), no node access
-app.on('web-contents-created', (_e, contents) => {
-  if (contents.getType() !== 'webview') return;
+// the browser pane's <webview>: a link or window.open without a size opens as a tab beside it (browser.js ccmBrowserPopup; past
+// the tab limit, in the same view), no node access. A sized popup (window.open with features :: Google · Apple sign-in) opens as
+// a real popup window on the same session: it keeps window.opener, which a sign-in popup hands its result back through (as a
+// tab it had no opener and stopped blank at accounts.google.com/gsi/transform). Inside a popup, a sized one is a popup again
+// and anything else opens in that popup.
+const popupOpts = () => ({ autoHideMenuBar: true, ...(win && !win.isDestroyed() ? { parent: win } : {}), webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true } });
+function paneOpens(contents, asTab) {
   contents.setWindowOpenHandler(({ url, disposition }) => {
+    if (disposition === 'new-window' && (/^https?:/i.test(url) || url === 'about:blank')) return { action: 'allow', overrideBrowserWindowOptions: popupOpts() };
     if (!/^https?:/i.test(url)) return { action: 'deny' };
     const same = () => { if (!contents.isDestroyed()) contents.loadURL(url); };
-    if (!win || win.isDestroyed()) same();
-    else win.webContents.executeJavaScript(`ccmBrowserPopup(${contents.id}, ${JSON.stringify(url)}, ${disposition === 'background-tab'})`).then((ok) => { if (!ok) same(); }, same);
+    if (asTab) asTab(url, disposition, same); else same();
     return { action: 'deny' };
+  });
+  contents.on('did-create-window', (child) => paneOpens(child.webContents, null));
+}
+app.on('web-contents-created', (_e, contents) => {
+  if (contents.getType() !== 'webview') return;
+  paneOpens(contents, (url, disposition, same) => {
+    if (!win || win.isDestroyed()) return same();
+    win.webContents.executeJavaScript(`ccmBrowserPopup(${contents.id}, ${JSON.stringify(url)}, ${disposition === 'background-tab'})`).then((ok) => { if (!ok) same(); }, same);
   });
   contents.on('will-attach-webview', (e, prefs) => { prefs.nodeIntegration = false; prefs.contextIsolation = true; });
 });
