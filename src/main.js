@@ -248,7 +248,7 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
   const tool = { codex: codex.bin, agy: agy.bin }[profile]; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
-  if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (~/.local/bin · /opt/homebrew/bin · /usr/local/bin)`);
+  if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin'})`);
   const away = machines.ptySpec(profile, args, cwd, shell); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
   if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
   else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load

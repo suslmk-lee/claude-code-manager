@@ -91,3 +91,21 @@ test('account: email · plan from the login file id_token, never the tokens', ()
   assert.equal(codex.account(), null);
   fs.rmSync(f);
 });
+
+test('findBin: env override, then (Windows) the installer folder / PATH with .exe before .cmd', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-bin-'));
+  const env = { ...process.env };
+  try {
+    const own = path.join(d, process.platform === 'win32' ? 'my-codex.exe' : 'my-codex'); fs.writeFileSync(own, '');
+    process.env.CCM_TEST_BIN = own;
+    assert.strictEqual(codex.findBin('codex', 'CCM_TEST_BIN', []), own); // the override wins on every platform
+    delete process.env.CCM_TEST_BIN;
+    if (process.platform !== 'win32') return;
+    fs.writeFileSync(path.join(d, 'tool.cmd'), ''); fs.writeFileSync(path.join(d, 'tool.exe'), '');
+    process.env.PATH = d + path.delimiter + env.PATH;
+    assert.strictEqual(codex.findBin('tool', 'CCM_TEST_BIN', []), path.join(d, 'tool.exe')); // .exe first: a .cmd needs a shell
+    fs.rmSync(path.join(d, 'tool.exe'));
+    assert.strictEqual(codex.findBin('tool', 'CCM_TEST_BIN', []), path.join(d, 'tool.cmd'));
+    assert.strictEqual(codex.findBin('no-such-tool-xyz', 'CCM_TEST_BIN', []), null);
+  } finally { process.env.PATH = env.PATH; delete process.env.CCM_TEST_BIN; fs.rmSync(d, { recursive: true, force: true }); }
+});

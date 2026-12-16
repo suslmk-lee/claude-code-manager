@@ -28,8 +28,17 @@ function userText(content = []) {
 }
 const outText = (o) => typeof o === 'string' ? o : Array.isArray(o) ? o.map((c) => c.text || '').join('\n') : JSON.stringify(o ?? '');
 
-// codex 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 흔한 설치 자리를 직접 본다
-const bin = () => [process.env.CCM_CODEX_BIN, path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')].find((f) => f && fs.existsSync(f)) || null;
+// CLI 실행 파일 찾기 :: 앱은 로그인 셸의 PATH 를 못 받으니 흔한 설치 자리를 직접 본다. Windows 는 이름에 .exe · .cmd 가 붙고
+// (설치 프로그램 · npm 전역) 자리가 달라 따로 보고, 마지막으로 PATH 를 훑는다 (agy.js 도 이걸 쓴다)
+function findBin(name, envVar, posix, win = []) {
+  if (process.env[envVar] && fs.existsSync(process.env[envVar])) return process.env[envVar];
+  if (process.platform !== 'win32') return posix.find((f) => fs.existsSync(f)) || null;
+  const dirs = [...win, path.join(os.homedir(), '.local', 'bin'), process.env.APPDATA && path.join(process.env.APPDATA, 'npm'), ...(process.env.PATH || '').split(path.delimiter)].filter(Boolean);
+  for (const ext of ['.exe', '.cmd']) for (const d of dirs) { const f = path.join(d, name + ext); if (fs.existsSync(f)) return f; } // .exe 먼저: .cmd 는 셸을 거쳐야 실행된다
+  return null;
+}
+const bin = () => findBin('codex', 'CCM_CODEX_BIN', [path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')],
+  [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin')]); // Windows 설치 프로그램 자리
 
 // 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다 (agy 는 presence/<id>.lock, src/agy.js).
 // 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시) → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
@@ -197,4 +206,4 @@ function account() {
   } catch { return null; } // not logged in (no file) or a file this version doesn't know
 }
 
-module.exports = { HOME, SESSIONS, LOCKS, bin, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+module.exports = { HOME, SESSIONS, LOCKS, bin, findBin, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };

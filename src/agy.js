@@ -2,12 +2,12 @@
 // Antigravity CLI (agy) 대화 :: ~/.gemini/antigravity-cli 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다 (1단계: 보기만).
 // 목록 · 폴더 · 상태는 agy 의 대화 색인 (conversation_summaries.db, SQLite), 대화는 brain/<id>/.system_generated/logs/transcript_full.jsonl
 const fs = require('fs'), fsp = require('fs/promises'), path = require('path'), os = require('os'), url = require('url');
-const { lockWatch, appended, clip } = require('./codex');
+const { lockWatch, appended, clip, findBin } = require('./codex');
 
 const HOME = process.env.AGY_HOME || path.join(os.homedir(), '.gemini', 'antigravity-cli');
 const BRAIN = path.join(HOME, 'brain'), PRESENCE = path.join(HOME, 'presence'), INDEX = 'conversation_summaries.db';
 // agy 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 설치 자리를 직접 본다 (설치 스크립트는 ~/.local/bin)
-const bin = () => [process.env.CCM_AGY_BIN, path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy'].find((f) => f && fs.existsSync(f)) || null;
+const bin = () => findBin('agy', 'CCM_AGY_BIN', [path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']);
 // 계정 한도 :: `agy usage --json` 의 묶음 (같은 한도를 나눠 쓰는 모델들) 별 남은 비율 → 사용률. 앱이 한도 띠에 1분마다 부른다
 function usage() {
   const exe = bin();
