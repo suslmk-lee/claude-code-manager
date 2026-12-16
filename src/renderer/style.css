@@ -1390,3 +1390,6 @@ html #ccmy .wmr .ccmy-acts button.p { margin-left:auto; } html #ccmy .wmr .ccmy-
 .wmr-tile.neu { background:var(--panel); } .wmr-tile.neu .wmr-corner { background:var(--hover); }
 .wmr-tile.acc { background:var(--acc); color:var(--on-acc, #fff); } .wmr-tile.acc .wmr-corner { background:rgba(255,255,255,.22); } .wmr-tile.acc b, .wmr-tile.warn b { font-size:14px; letter-spacing:-.2px; }
 .wmr-tile.warn { background:color-mix(in srgb, var(--bad) 14%, var(--panel)); } .wmr-tile.warn .wmr-corner { background:var(--hover); color:var(--bad); }
+.wmr-root { margin:10px 0 0; padding:6px 10px; border-radius:10px; background:var(--panel); color:var(--dim); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.wmr-root b { font-weight:600; } .wmr-root .wm-ico { display:inline-block; width:12px; height:12px; vertical-align:-2px; margin-right:5px; }
+.wmr-root.new { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); } /* 빈 PC: 워크스페이스 · WORKMAP.md 를 같이 만든다 */

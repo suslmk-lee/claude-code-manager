@@ -135,9 +135,16 @@ async function read(root) {
 async function create(root) {
   root = path.resolve(root);
   const file = path.join(root, FILE);
+  await fsp.mkdir(root, { recursive: true }); // 빈 PC: 워크스페이스 폴더부터
   await fsp.writeFile(file, template(root, await seedRows(root)), { flag: 'wx' }); // wx: 그 사이 누가 만들었으면 덮어쓰지 않고 실패
   return read(root);
 }
+// 표의 줄들: WORKMAP.md 가 없으면 만들 때의 모습 (이미 있는 biz 폴더가 줄로) — CCMy 업무 등록이 없는 파일도 같이 만들 수 있게
+async function source(root) {
+  try { return { text: await fsp.readFile(path.join(root, FILE), 'utf8'), exists: true }; }
+  catch { return { text: template(root, await seedRows(root)), exists: false }; }
+}
+const items = async (root) => { root = path.resolve(root); const s = await source(root); return { root, exists: s.exists, items: parse(s.text).items }; };
 
 // ---- 업무 등록 (CCMy register_work): 문서 폴더 + 하위 폴더, 표에 한 줄, (코드 폴더). 이미 있는 폴더 · 줄은 건드리지 않는다 ----
 const abs = (root, rel) => path.join(root, ...rel.split('/'));
@@ -171,7 +178,8 @@ function addRow(text, { cat, catTitle, parentDoc, row }) {
 // 계획만 (아무것도 바꾸지 않음): 확인 카드가 보여 주고, 카드에서 고칠 때마다 다시 부른다. 막히면 { error }
 async function plan(root, p = {}) {
   root = path.resolve(root);
-  let text; try { text = await fsp.readFile(path.join(root, FILE), 'utf8'); } catch { return { error: `${home(root)} 에 WORKMAP.md 가 없습니다. 워크스페이스 › 업무 건에서 먼저 만드세요.` }; }
+  const { text, exists } = await source(root), create = !exists; // 없으면 확인 카드에서 워크스페이스 폴더 · WORKMAP.md 를 같이 만든다
+  if (fs.existsSync(root) && !fs.statSync(root).isDirectory()) return { error: `${home(root)} 는 폴더가 아닙니다.` };
   const { items } = parse(text), name = cell(p.name), folder = String(p.folder || '').trim(), fail = (error) => ({ error });
   const parent = p.parent ? items.find((x) => x.name === nfc(p.parent).trim()) : null;
   if (!name) return fail('이름이 비었습니다.');
@@ -200,7 +208,7 @@ async function plan(root, p = {}) {
   }
   const note = [cell(p.note), code?.kind === 'local' ? `코드 \`${code.rel}\` (원격 없음)` : ''].filter(Boolean).join(' · ');
   const row = `| ${name} | \`${doc}\` | ${code?.remote ? `\`${code.remote}\`` : '-'} | ${note} |`;
-  return { root, name, cat, catTitle, parent: parent?.name || null, parentDoc, folder, doc, subs, code, row, line: addRow(text, { cat, catTitle, parentDoc, row }).line };
+  return { root, create, rootMissing: !fs.existsSync(root), name, cat, catTitle, parent: parent?.name || null, parentDoc, folder, doc, subs, code, row, line: addRow(text, { cat, catTitle, parentDoc, row }).line };
 }
 
 const git = (args) => new Promise((resolve, reject) => require('child_process').execFile('git', args, { timeout: 600000, maxBuffer: 1 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
@@ -213,6 +221,8 @@ async function register(root, p) {
     if (pl.code.kind === 'clone') await git(['clone', '-q', '--', String(p.url).trim(), dir]).catch((e) => { throw new Error(`clone 실패 :: ${e.message}`); });
     else { await fsp.mkdir(dir); await git(['init', '-q', dir]); }
   }
+  // 파일이 없었으면 지금 만든다 — 새 문서 폴더보다 먼저 (그 폴더가 「이미 있던 biz 폴더」로 한 번 더 들어가지 않게). 그 사이 생겼으면 그 파일에 더한다
+  if (pl.create) { await fsp.mkdir(pl.root, { recursive: true }); await fsp.writeFile(path.join(pl.root, FILE), template(pl.root, await seedRows(pl.root)), { flag: 'wx' }).catch((e) => { if (e.code !== 'EEXIST') throw e; }); }
   const docDir = abs(pl.root, pl.doc);
   await fsp.mkdir(path.dirname(docDir), { recursive: true });
   await fsp.mkdir(docDir); // 그 사이 생겼으면 EEXIST 로 멈춤
@@ -223,4 +233,4 @@ async function register(root, p) {
   return { ...pl, line: r.line, docDir, codeDir: pl.code ? abs(pl.root, pl.code.rel) : null, problems: (await read(pl.root)).problems.filter(mine) };
 }
 
-module.exports = { read, create, parse, normRemote, template, plan, register, addRow, FILE };
+module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, FILE };

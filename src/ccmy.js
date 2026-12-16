@@ -34,7 +34,7 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - dismiss_waiting :: 더 답할 필요가 없는 입력 대기를 해제 (세션은 지우지 않는다). 사용자가 정리해 달라고 했을 때만 쓴다
 - start_session :: 새 백그라운드 세션을 시작 (폴더 · 이름 · 첫 지시). 사용자가 시작 버튼을 눌러야 실행된다
 «workmap»- read_workmap :: 업무 건 목록 (WORKMAP.md :: 건마다 구분 · 이름 · 문서 폴더 · 소스 · 비고)
-- register_work :: 새 업무 건을 한 번에 만든다: 문서 폴더와 하위 폴더, WORKMAP.md 한 줄, (코드 폴더), 새 세션. 사용자가 확인 카드에서 고치고 눌러야 실행된다
+- register_work :: 새 업무 건을 한 번에 만든다: 문서 폴더와 하위 폴더, WORKMAP.md 한 줄, (코드 폴더), 새 세션. WORKMAP.md 나 워크스페이스 폴더가 없으면 함께 만든다. 사용자가 확인 카드에서 고치고 눌러야 실행된다
 «/workmap»- resume_session :: 멈춘 세션을 백그라운드에서 다시 켠다 (확인 버튼 필요). 켠 뒤에는 send_to_session 으로 일을 시킬 수 있다
 - stop_session :: 실행 중인 백그라운드 세션을 중지 (확인 버튼 필요). 기록은 남는다
 - usage :: 계정 사용량 (5시간 · 7일 창의 사용률과 초기화 시각)
@@ -247,9 +247,9 @@ function start(key, deps, emitAll, model) {
     ...(lab.enabled('workmap') ? [ // 업무 건 (실험 기능): 워크스페이스 첫 루트의 WORKMAP.md (src/workmap.js)
     tool('read_workmap', '업무 건 목록 (WORKMAP.md): 건마다 구분(cat) · 이름 · 문서 폴더 · 소스 · 비고.', {},
       async () => {
-        const root = await deps.workRoot();
-        try { return out({ root, items: workmap.parse(fs.readFileSync(path.join(root, workmap.FILE), 'utf8')).items.map(({ cat, catTitle, name, docs, sources, note }) => ({ cat, catTitle, name, docs, sources, note })) }); }
-        catch { return out(`${root} 에 WORKMAP.md 가 없습니다. 사용자에게 워크스페이스 › 업무 건에서 먼저 만들도록 안내하세요.`); }
+        const w = await workmap.items(await deps.workRoot());
+        return out({ root: w.root, ...(w.exists ? {} : { note: 'WORKMAP.md 가 아직 없다 (워크스페이스 폴더도 없을 수 있다). 그대로 register_work 를 부르면 확인 카드에서 함께 새로 만든다. items 는 이미 있는 biz 폴더로 만들어질 줄이다' }),
+          items: w.items.map(({ cat, catTitle, name, docs, sources, note }) => ({ cat, catTitle, name, docs, sources, note })) });
       }),
     tool('register_work', '새 업무 건을 만든다: 문서 폴더(biz/<구분>/<folder>, 하위 건이면 부모 건의 문서 폴더 아래)와 하위 폴더, WORKMAP.md 에 한 줄, 코드 폴더(선택), 새 세션(선택). 사용자가 확인 카드에서 고치고 눌러야 실행된다. 이미 있는 폴더 · 건이면 거절된다.',
       { name: z.string().min(1).max(60).describe('업무 건 이름 (표의 「건」 칸)'), folder: z.string().describe('새 문서 폴더 이름: 영문 소문자 · 숫자 · 하이픈'),
@@ -266,8 +266,8 @@ function start(key, deps, emitAll, model) {
           ses = s.ok ? { id: s.id } : { error: s.untrusted ? 'Claude Code가 아직 신뢰하지 않는 폴더입니다. 업무 건 카드의 「문서에서」로 한 번 직접 열어 주세요' : s.output };
           if (s.ok) await deps.changed(s.id);
         } catch (e) { ses = { error: e?.message || String(e) }; }
-        emit({ type: 'work_done', root: r.root, cat: r.cat, catTitle: r.catTitle, name: r.name, folder: r.folder, doc: r.doc, docDir: r.docDir, codeDir: r.codeDir, subs: r.subs, code: r.code, line: r.line, problems: r.problems, session: inp.session ? { ...inp.session, ...ses } : null });
-        return out(`만들었습니다 :: ${r.doc}${r.subs.length ? ` (하위 폴더 ${r.subs.join(', ')})` : ''}${r.code ? ` · 코드 ${r.code.rel}` : ''} · WORKMAP.md ${r.line}번째 줄 · 점검 ${r.problems.length ? r.problems.map((x) => `${x.kind} ${x.path}`).join(', ') : '이상 없음'}`
+        emit({ type: 'work_done', created: r.create, root: r.root, cat: r.cat, catTitle: r.catTitle, name: r.name, folder: r.folder, doc: r.doc, docDir: r.docDir, codeDir: r.codeDir, subs: r.subs, code: r.code, line: r.line, problems: r.problems, session: inp.session ? { ...inp.session, ...ses } : null });
+        return out(`만들었습니다 :: ${r.create ? `(WORKMAP.md 를 ${r.root} 에 새로 만듦) ` : ''}${r.doc}${r.subs.length ? ` (하위 폴더 ${r.subs.join(', ')})` : ''}${r.code ? ` · 코드 ${r.code.rel}` : ''} · WORKMAP.md ${r.line}번째 줄 · 점검 ${r.problems.length ? r.problems.map((x) => `${x.kind} ${x.path}`).join(', ') : '이상 없음'}`
           + `${ses ? ses.error ? ` · 세션은 시작하지 못함 :: ${ses.error} (결과 카드의 「새 세션 창에서」로 이어서 열 수 있음)` : ` · 세션 "${inp.session.name}" 시작 (id ${ses.id || '확인 안 됨'})` : ''}${fixed}. 결과 카드가 화면에 있으니 한두 줄로만 알리세요.`);
       }),
     ] : []),
@@ -362,7 +362,7 @@ const WORK_LABEL = { name: '이름', folder: '폴더', category: '구분', paren
 function workDiff(a, b) { // what the user changed on the card, for the tool result: so CCMy takes it as chosen, not as a slip
   const v = (k, x) => (x == null || (Array.isArray(x) && !x.length) ? '없음' : k === 'url' ? workmap.normRemote(x) : k === 'session' ? x.name : Array.isArray(x) ? x.join(', ') : String(x));
   return WORK_KEYS.filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null))
-    .map((k) => (k === 'session' && a.session && b.session && a.session.name === b.session.name ? '세션 첫 지시를 고침' : `${WORK_LABEL[k]} ${v(k, a[k])} → ${v(k, b[k])}`)).join(' · ');
+    .map((k) => (k === 'session' && a.session && !b.session ? '「세션 없이 만들기」를 고름 (세션은 열지 않음)' : k === 'session' && a.session && b.session && a.session.name === b.session.name ? '세션 첫 지시를 고침' : `${WORK_LABEL[k]} ${v(k, a[k])} → ${v(k, b[k])}`)).join(' · ');
 }
 function confirm(id, ok, edit) { for (const c of convs.values()) { const r = c.pending.get(id); if (r) { c.pending.delete(id); r(ok, edit && typeof edit === 'object' ? edit : null); return true; } } return false; }
 const interrupt = () => { for (const c of convs.values()) c.q.interrupt(); };

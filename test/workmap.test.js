@@ -111,3 +111,30 @@ test('register: sub-item under its parent (after its children), new item at the 
     await assert.rejects(wm.register(root, bad), want);
   }
 });
+
+test('empty PC: no workspace folder, no WORKMAP.md — create makes both; register plans it and makes both, existing biz folders become rows once', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-')), root = path.join(base, 'workspace');
+  assert.equal((await wm.create(root)).exists, true); // the 업무 건 view's button
+  assert.ok(fs.existsSync(path.join(root, 'WORKMAP.md')));
+
+  const fresh = path.join(base, 'none', 'workspace');
+  assert.deepEqual(await wm.items(fresh), { root: fresh, exists: false, items: [] });
+  const p = await wm.plan(fresh, { name: '첫 고객', folder: 'first', category: 'customer', subfolders: ['자료'] });
+  assert.equal(p.error, undefined);
+  assert.equal(p.create, true); assert.equal(p.rootMissing, true);
+  assert.ok(!fs.existsSync(fresh), 'plan changes nothing');
+  const r = await wm.register(fresh, { name: '첫 고객', folder: 'first', category: 'customer', subfolders: ['자료'] });
+  const lines = fs.readFileSync(path.join(fresh, 'WORKMAP.md'), 'utf8').split('\n');
+  assert.equal(lines[r.line - 1], '| 첫 고객 | `biz/customer/first` | - |  |');
+  assert.ok(fs.statSync(path.join(fresh, 'biz/customer/first/자료')).isDirectory());
+  assert.deepEqual((await wm.read(fresh)).problems, []);
+
+  const old = path.join(base, 'old'); mk(old, 'biz/customer/acme'); // folders but no WORKMAP.md: acme is offered as a row (and as a parent)
+  assert.deepEqual((await wm.items(old)).items.map((x) => [x.name, x.docs[0]]), [['acme', 'biz/customer/acme']]);
+  const s = await wm.register(old, { name: 'acme 시연', folder: 'demo', parent: 'acme' });
+  assert.equal(s.doc, 'biz/customer/acme/demo');
+  const text = fs.readFileSync(path.join(old, 'WORKMAP.md'), 'utf8');
+  assert.equal((text.match(/`biz\/customer\/acme`/g) || []).length, 1, 'the seeded row once');
+  assert.equal((text.match(/biz\/customer\/acme\/demo/g) || []).length, 1, 'the new folder only as the new row');
+  assert.deepEqual((await wm.read(old)).problems, []);
+});

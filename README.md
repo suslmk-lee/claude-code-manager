@@ -239,7 +239,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   with its sessions, repos, folders and problems, and starts a session in the 문서 folder with the sources added
   (`--add-dir`, 백그라운드 · SAMANDA; an added folder Claude Code does not trust yet is offered to be left out), in the
   documents only, or in the sources. No WORKMAP.md: a card explains it and creates one in the same format (the four
-  category tables, 소스만 있는 것, 예외), writing in any `biz/<구분>/<건>` folders already there; it never overwrites.
+  category tables, 소스만 있는 것, 예외), writing in any `biz/<구분>/<건>` folders already there (and the workspace folder itself
+  if it does not exist yet); it never overwrites.
   CCMy registers new work from a sentence ("…회의 및 시연을 준비할 거다. 폴더 만들고 세션 시작하자"): `read_workmap`, then
   `register_work` — a sub-item under a matching row (its folder inside that row's 문서 folder, its row right after it) or a
   new item (`biz/<구분>/<folder>`, at the end of that table), subfolders CCMy picks for the job, an optional code folder
@@ -247,7 +248,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   noted in 비고) and an optional new session in the 문서 folder with the code folder added. The confirm card shows the plan as a
   flow (item → folders · WORKMAP line · session) and lets the user change 구분 · 자리 · 코드 · names · the first prompt or drop a
   subfolder; every change is re-planned by `src/workmap.js` (an existing folder or item blocks the buttons), and what was changed
-  goes back to CCMy as the user's choice. Typing a message instead closes the card so CCMy re-plans from it. Nothing is
+  goes back to CCMy as the user's choice. On an empty PC (no workspace folder, no WORKMAP.md) it does not stop: the card says
+  which workspace it uses and that the folder and WORKMAP.md will be made, and they are made first, in the same format. Typing a message instead closes the card so CCMy re-plans from it. Nothing is
   overwritten; after it runs, a result card links to the item in 업무 건, Finder, the new session — or, when Claude Code does not
   trust the folder yet, opens the new-session dialog there with the name and prompt filled in.
 - **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
