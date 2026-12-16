@@ -24,9 +24,13 @@
     // in a dialog: absolute inside the control's own offset parent, from offsetTop/offsetLeft — layout values that no
     // transform, backdrop-filter or re-centring of the dialog (its content may still be loading) can shift
     const op = ctl.offsetParent || dlg; op.append(pop); pop.style.position = 'absolute';
+    // offsets ignore boxes scrolled between the control and op (설정's page body): without this a scrolled page put the list
+    // that far below, its scrollIntoView moved the dialog under the pointer, and the click closed 설정
+    let x = ctl.offsetLeft, y = ctl.offsetTop;
+    for (let e = ctl.parentElement; e && e !== op; e = e.parentElement) { x -= e.scrollLeft; y -= e.scrollTop; }
     const h = pop.offsetHeight, below = innerHeight - r.bottom - 8;
-    pop.style.left = `${Math.round(Math.max(0, Math.min(ctl.offsetLeft, op.clientWidth - pop.offsetWidth - 8)))}px`;
-    pop.style.top = `${Math.round(h <= below || r.top < h ? ctl.offsetTop + ctl.offsetHeight + 4 : ctl.offsetTop - h - 4)}px`;
+    pop.style.left = `${Math.round(Math.max(0, Math.min(x, op.clientWidth - pop.offsetWidth - 8)))}px`;
+    pop.style.top = `${Math.round(h <= below || r.top < h ? y + ctl.offsetHeight + 4 : y - h - 4)}px`;
   }
   function open(sel) {
     close(); cur = sel;
