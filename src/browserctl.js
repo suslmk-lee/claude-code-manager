@@ -107,6 +107,7 @@ function SCROLL(up) {
   box.scrollBy({ top: (up ? -1 : 1) * Math.round((box === document.scrollingElement ? innerHeight : box.clientHeight) * 0.8), behavior: 'instant' });
   return `스크롤 ${Math.round(box.scrollTop)} / ${Math.max(0, box.scrollHeight - box.clientHeight)}px${box === document.scrollingElement ? '' : ' (페이지 안 상자)'}`;
 }
+const LAST = { ok: '로그인 칸 넘어감', rejected: '거절된 듯 (로그인 칸 그대로)', failed: '넣지 못함', declined: '사용자가 거절' };
 // 브라우저 계정 (login): the login form's fields, kept in window.__ccmLogin. Only on the expected origin, top frame (executeJavaScript)
 function LOGIN_FIELDS(origin) {
   if (location.origin !== origin) return { error: 'origin' };
@@ -243,21 +244,35 @@ const CMDS = {
   },
   async info(wc) { return `${wc.getTitle()} — ${wc.getURL()}${wc.isLoading() ? ' (로딩 중)' : ''}`; },
   async reveal(_wc, argv, _r, me) { const r = await deps.win('ccmBrowserReveal', me, argv.join(' ').trim()); if (r?.error) throw new Error(r.error); return r.text; },
-  async accounts(wc) {
+  // what a session may know of an account: label · role · policy · last outcome, the ID only where the user allowed it. A label
+  // or role holding its password (vault suspect) is never shown: the session is told to have it fixed
+  async accounts(wc, argv) {
     let origin; try { origin = vault.originOf(wc.getURL()); } catch (e) { return `이 주소에는 계정을 넣지 않습니다 (${e.message}).`; }
-    const all = vault.list(origin);
-    return all.length ? `${origin} 계정 (비밀번호는 CCM 이 넣음 · 이 목록에 나오지 않음):\n${all.map((a) => `- ${a.label}${a.policy === 'ask' ? ' (넣을 때 사용자 확인)' : ''}`).join('\n')}\n로그인: login <라벨>`
-      : `${origin} 에 저장된 계정이 없습니다. 사용자에게 패널에서 직접 로그인해 달라고 하세요 (로그인하면 CCM 이 저장할지 묻습니다).`;
+    const mine = vault.list(origin), other = vault.via(origin), hidden = [...mine, ...other].filter((a) => a.suspect).length;
+    const ok = (a) => !a.suspect, info = (a) => ({ label: a.label, role: a.role || null, policy: a.policy, ...(a.showId ? { id: a.user } : {}), last: a.last ? { result: a.last.result, at: new Date(a.last.t).toISOString() } : null });
+    if (argv[0] === '--json') return JSON.stringify({ origin, accounts: mine.filter(ok).map(info), elsewhere: other.filter(ok).map((a) => ({ ...info(a), loginAt: a.origin })), hidden }, null, 1);
+    const line = (a) => `- ${a.label}${a.role ? ` · 역할: ${a.role}` : ''}${a.showId ? ` · ID: ${a.user}` : ''}${a.policy === 'ask' ? ' (넣을 때 사용자 확인)' : ''}${a.last ? ` · 마지막 로그인: ${LAST[a.last.result] || a.last.result} (${new Date(a.last.t).toLocaleString('ko-KR')})` : ''}`;
+    const out = [];
+    if (mine.some(ok)) out.push(`${origin} 계정 (비밀번호는 CCM 이 넣음 · 이 목록에 나오지 않음):`, ...mine.filter(ok).map(line), '로그인: login <라벨 또는 역할>');
+    if (other.some(ok)) out.push(`이 사이트는 다른 주소에서 로그인합니다 (SSO) — 그 로그인 페이지로 간 뒤 login <라벨 또는 역할>:`, ...other.filter(ok).map((a) => `${line(a)} → ${a.origin}`));
+    if (hidden) out.push(`라벨 · 역할에 비밀번호가 들어 있어 감춘 계정 ${hidden}개 — 쓰지 않습니다. 사용자에게 CCM 설정 › 브라우저에서 고쳐 달라고 하세요.`);
+    return out.length ? out.join('\n') : `${origin} 에 저장된 계정이 없습니다. 사용자에게 패널에서 직접 로그인해 달라고 하세요 (로그인하면 CCM 이 저장할지 묻습니다).`;
   },
   // the app types the saved ID/PW itself: the password never comes back to the session. `js` is refused on this page until it is cleared
   async login(wc, argv, _r, me) {
     let origin; try { origin = vault.originOf(wc.getURL()); } catch (e) { throw new Error(`이 주소에는 계정을 넣지 않습니다: ${e.message}`); }
-    const all = vault.list(origin), want = argv.join(' ').trim(), names = all.map((a) => a.label).join(' · ');
-    if (!all.length) { await deps.win('ccmBrowserReveal', me, '로그인이 필요합니다').catch(() => {}); throw new Error(`${origin} 에 저장된 계정이 없습니다. 브라우저 칸을 열었으니 사용자에게 직접 로그인해 달라고 하고 기다리세요.`); }
-    const a = want ? all.find((x) => x.label === want) || all.find((x) => x.label.toLowerCase() === want.toLowerCase()) : all.length === 1 ? all[0] : null;
-    if (!a) throw new Error(want ? `"${want}" 계정이 없습니다. 계정: ${names}` : `계정이 여러 개입니다. 골라서 다시: login <라벨> · 계정: ${names}`);
-    const rec = { session: me, origin, label: a.label };
-    if (a.policy === 'ask' && !(await deps.confirmLogin(a, me))) { vault.log({ ...rec, result: '사용자 거절' }); throw new Error('사용자가 이 계정 입력을 거절했습니다. 사용자에게 물어보세요.'); }
+    const every = vault.list(origin), all = every.filter((a) => !a.suspect), want = argv.join(' ').trim(), names = all.map((a) => a.label + (a.role ? ` (${a.role})` : '')).join(' · ');
+    if (!all.length) {
+      if (every.length) throw new Error(`${origin} 의 계정은 라벨 · 역할에 비밀번호가 들어 있어 쓰지 않습니다. 사용자에게 CCM 설정 › 브라우저에서 고쳐 달라고 하세요.`);
+      await deps.win('ccmBrowserReveal', me, '로그인이 필요합니다').catch(() => {}); throw new Error(`${origin} 에 저장된 계정이 없습니다. 브라우저 칸을 열었으니 사용자에게 직접 로그인해 달라고 하고 기다리세요.`);
+    }
+    // by label, then by role (one account only): "login 조직 보안 관리자"
+    const lc = (x) => String(x || '').toLowerCase(), byRole = want ? all.filter((x) => x.role && lc(x.role) === lc(want)) : [];
+    if (!all.some((x) => lc(x.label) === lc(want)) && byRole.length > 1) throw new Error(`역할이 "${want}" 인 계정이 여럿입니다. 라벨로 골라서 다시: ${byRole.map((x) => x.label).join(' · ')}`);
+    const a = want ? all.find((x) => x.label === want) || all.find((x) => lc(x.label) === lc(want)) || byRole[0] : all.length === 1 ? all[0] : null;
+    if (!a) throw new Error(want ? `"${want}" 계정이 없습니다. 계정: ${names}` : `계정이 여러 개입니다. 골라서 다시: login <라벨 또는 역할> · 계정: ${names}`);
+    const rec = { session: me, id: a.id, origin, label: a.label };
+    if (a.policy === 'ask' && !(await deps.confirmLogin(a, me))) { vault.log({ ...rec, result: '사용자 거절' }); vault.result(a.id, 'declined'); throw new Error('사용자가 이 계정 입력을 거절했습니다. 사용자에게 물어보세요.'); }
     FILLING.add(wc.id);
     try {
       const { user, pw } = vault.secret(a.id);
@@ -276,9 +291,15 @@ const CMDS = {
       await put('pw', pw);
       await submit('pw');
       const after = await settle(wc);
-      vault.touch(a.id); vault.log({ ...rec, result: '입력' });
+      // the password box still there on the same site: most likely refused (a changed password, a locked account). Kept on the
+      // account so the next session sees it in accounts instead of trying again
+      // up to 6s: a page that signs in by XHR keeps its form a moment after the submit
+      let refused = true;
+      for (let i = 0; i < 12 && refused; i++) { await sleep(500); refused = !(await inPage(wc, LOGIN_FIELDS, origin).catch(() => ({ error: 'gone' }))).error; }
+      vault.touch(a.id); vault.result(a.id, refused ? 'rejected' : 'ok'); vault.log({ ...rec, result: refused ? '거절된 듯 (로그인 칸 그대로)' : '입력' });
+      if (refused) return `로그인 시도: ${a.label} (${origin}) — 제출했지만 로그인 칸이 그대로 있습니다. 거절된 것 같습니다 (비밀번호가 바뀌었거나 계정이 잠김). 다시 시도하지 말고 사용자에게 알리세요.\n${after}`;
       return `로그인 시도: ${a.label} (${origin}) · ID/비밀번호는 CCM 이 넣었습니다\n${after}\n결과는 snapshot 으로 확인하세요 (2단계 인증 · 캡차가 나오면 사용자에게 넘기기).`;
-    } catch (e) { vault.log({ ...rec, result: `실패: ${e.message}` }); throw e; } finally { await sleep(1000); await inPage(wc, LOGIN_CLEAR).catch(() => {}); FILLING.delete(wc.id); }
+    } catch (e) { vault.log({ ...rec, result: `실패: ${e.message}` }); vault.result(a.id, 'failed'); throw e; } finally { await sleep(1000); await inPage(wc, LOGIN_CLEAR).catch(() => {}); FILLING.delete(wc.id); }
   },
   async tabs(_wc, _argv, _r, me) { return (await tabOp(me, 'list')).text; },
   async tab(_wc, argv, _r, me) {
@@ -346,8 +367,8 @@ description: CCM(Claude Code Manager) 에서 도는 이 세션 바로 옆의 브
 | \`wait <초 또는 글>\` | 그 글이 보일 때까지 (최대 20초) 또는 그 초만큼 기다림 |
 | \`info\` | 지금 제목 · 주소 |
 | \`reveal [이유]\` | 브라우저 칸을 사용자 화면에 엶 (평소에는 사용자 화면을 가리지 않고 뒤에서 조작) |
-| \`accounts\` | 지금 사이트에 저장된 계정 라벨 (비밀번호는 안 나옴) |
-| \`login [라벨]\` | 저장된 계정으로 로그인 · CCM 이 ID/비밀번호를 직접 넣고 제출 (계정이 하나면 라벨 생략) |
+| \`accounts [--json]\` | 지금 사이트에 저장된 계정 — 라벨 · 역할 · 마지막 로그인 결과 (비밀번호는 안 나옴, ID 는 사용자가 허락한 계정만). SSO 로 다른 주소에서 로그인하는 계정도 |
+| \`login [라벨 또는 역할]\` | 저장된 계정으로 로그인 · CCM 이 ID/비밀번호를 직접 넣고 제출 (계정이 하나면 생략). 거절되면 그 계정에 남음 |
 | \`tabs\` | 탭 목록 (번호 · 제목 · 주소 · \* 지금 탭 · 나란히) |
 | \`tab <번호>\` | 그 탭으로 바꿈 (사용자 화면도 바뀜) |
 | \`tab new [주소]\` | 새 탭을 열고 그 탭으로 (탭은 ${MAX_TABS}개까지) |
@@ -362,7 +383,7 @@ description: CCM(Claude Code Manager) 에서 도는 이 세션 바로 옆의 브
 
 지킬 것:
 - 결제 · 구매 · 메일이나 메시지 보내기 · 삭제 · 게시처럼 되돌릴 수 없는 일은 사용자가 이 대화에서 분명히 시킨 경우에만 합니다.
-- 로그인이 필요하면 \`accounts\` 로 저장된 계정을 보고 \`login <라벨>\` 을 씁니다. 비밀번호를 사용자에게 묻거나 \`type\` 으로 넣지 않습니다. 어느 계정(권한)을 쓸지 모르겠으면 사용자에게 묻습니다.
+- 로그인이 필요하면 \`accounts\` 로 저장된 계정을 보고 \`login <라벨 또는 역할>\` 을 씁니다. 마지막 로그인이 「거절된 듯」 인 계정은 다시 시도하지 말고 사용자에게 알립니다. 비밀번호를 사용자에게 묻거나 \`type\` 으로 넣지 않습니다. 어느 계정(권한)을 쓸지 모르겠으면 사용자에게 묻습니다.
 - 계정이 없거나, 거절되었거나, 2단계 인증 · 캡차가 나오면 \`reveal\` 로 칸을 열고 사용자에게 직접 해 달라고 한 뒤 기다립니다.
 - 조작은 사용자 화면을 가리지 않고 뒤에서 합니다. 사용자가 결과를 직접 봐야 할 때(확인 요청, 시각적 검토, 막혀서 도움이 필요할 때)만 \`reveal\` 을 씁니다.
 - "사용자가 … 멈췄습니다" 가 나오면 조작을 그만두고 사용자에게 묻습니다. "직접 조작하고 있습니다" 가 나오면 기다렸다가 다시 하거나 묻습니다.

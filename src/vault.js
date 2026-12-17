@@ -21,26 +21,48 @@ function originOf(u) {
   if (x.protocol !== 'https:' && !(x.protocol === 'http:' && local)) throw new Error('https 사이트만 됩니다 (http 는 localhost 만)');
   return x.origin;
 }
-const view = (a) => ({ id: a.id, origin: a.origin, label: a.label, user: a.user, policy: a.policy, lastUsed: a.lastUsed || null });
+// the label and the role are what a session (Claude) sees: a password typed there (the save bar's empty box beside the ID read
+// as the password box, 12/17) would land in its transcript. Refused on save; one already saved is flagged and kept from sessions
+const leaks = (text, pw) => !!(pw && text && (pw.length >= 4 ? String(text).includes(pw) : String(text) === pw));
+const pwOf = (a) => { try { return dec(a.pw); } catch { return ''; } };
+const suspect = (a) => { const pw = pwOf(a); return leaks(a.label, pw) || leaks(a.role, pw); };
+// what the settings page and the session commands get: never the password. sites :: other origins whose login goes through
+// this one (SSO: the service sends you to this origin's form). last :: the last login's outcome (login records it)
+const view = (a) => ({ id: a.id, origin: a.origin, label: a.label, role: a.role || '', note: a.note || '', user: a.user, policy: a.policy,
+  sites: a.sites || [], showId: !!a.showId, last: a.last || null, lastUsed: a.lastUsed || null, suspect: suspect(a) });
 const list = (origin) => load().filter((a) => !origin || a.origin === origin).map(view);
+// accounts that sign in elsewhere for this origin (its login goes to their origin): shown, never typed here
+const via = (origin) => load().filter((a) => a.origin !== origin && (a.sites || []).includes(origin)).map(view);
+const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-function save({ id, url, label, user, pw, policy }) {
+function save({ id, url, label, user, pw, policy, role, note, sites, showId }) {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('이 PC 에서 암호화 저장소를 쓸 수 없어 저장하지 않습니다');
   const all = load(), old = id && all.find((a) => a.id === id);
   if (id && !old) throw new Error('없는 계정입니다');
   const origin = old ? old.origin : originOf(url);
   user = String(user ?? old?.user ?? '').trim();
-  label = String(label ?? old?.label ?? '').trim().slice(0, 40) || user;
+  role = role === undefined ? old?.role || '' : clip(role, 40);
+  // no label: "계정 N" — before, the ID, which put it in front of every session
+  label = clip(label ?? old?.label, 40) || (() => { for (let n = 1; ; n++) if (!all.some((a) => a !== old && a.origin === origin && a.label === `계정 ${n}`)) return `계정 ${n}`; })();
   if (!user) throw new Error('ID 가 필요합니다');
   if (!old && !pw) throw new Error('비밀번호가 필요합니다');
+  const secret = pw || (old ? pwOf(old) : '');
+  if (leaks(label, secret)) throw new Error('라벨에 비밀번호가 들어 있습니다. 라벨은 세션(AI)에게 보이는 이름이라 역할 · 이름만 적어 주세요');
+  if (leaks(role, secret)) throw new Error('역할에 비밀번호가 들어 있습니다. 역할은 세션(AI)에게 보입니다');
   if (all.some((a) => a !== old && a.origin === origin && a.label === label)) throw new Error(`이 사이트에 "${label}" 계정이 이미 있습니다. 라벨을 다르게 하세요`);
+  if (sites !== undefined) sites = [...new Set((Array.isArray(sites) ? sites : String(sites).split(/[\s,]+/)).filter(Boolean).map((u) => originOf(/^https?:\/\//i.test(u) ? u : `https://${u}`)))].filter((o) => o !== origin).slice(0, 10);
   const a = old || { id: crypto.randomUUID(), origin, created: Date.now() };
-  Object.assign(a, { label, user, policy: policy === 'ask' || policy === 'auto' ? policy : old?.policy || (ADMIN.test(label) ? 'ask' : 'auto') });
-  if (pw) a.pw = enc(pw);
+  Object.assign(a, { label, user, role, policy: policy === 'ask' || policy === 'auto' ? policy : old?.policy || (ADMIN.test(`${label} ${role}`) ? 'ask' : 'auto') });
+  if (note !== undefined) a.note = clip(note, 200);
+  if (sites !== undefined) a.sites = sites;
+  if (showId !== undefined) a.showId = !!showId;
+  if (pw) { a.pw = enc(pw); delete a.last; } // a new password: the last outcome no longer says anything
   if (!old) all.push(a);
   store(all);
   return view(a);
 }
+// the last login's outcome on the account (login): ok · rejected (its form still there) · failed (never submitted) · declined (the user said no)
+function result(id, outcome) { const all = load(), a = all.find((x) => x.id === id); if (a) { a.last = { t: Date.now(), result: outcome }; store(all); } }
 function remove(id) { store(load().filter((a) => a.id !== id)); }
 function secret(id) { const a = load().find((x) => x.id === id); if (!a) throw new Error('없는 계정입니다'); return { user: a.user, pw: dec(a.pw) }; }
 function touch(id) { const all = load(), a = all.find((x) => x.id === id); if (a) { a.lastUsed = Date.now(); store(all); } }
@@ -56,4 +78,4 @@ function check({ url, user, pw }) {
 function log(e) { try { fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), ...e }) + '\n', { mode: 0o600 }); } catch { /* the login still happened */ } }
 function readLog(n = 30) { try { return fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-n).reverse().map((l) => JSON.parse(l)); } catch { return []; } }
 
-module.exports = { init, originOf, list, save, remove, secret, touch, check, log, readLog, ADMIN };
+module.exports = { init, originOf, list, via, save, remove, secret, touch, result, check, log, readLog, leaks, ADMIN };

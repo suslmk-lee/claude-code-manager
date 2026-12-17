@@ -279,6 +279,15 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Off screen there is no cursor and no wait. All of it fades 15 s after the last command.
   A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
   driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
+  **브라우저 계정** (`src/vault.js`, 설정 › 브라우저) — test accounts per site (origin, https or localhost) for `ccm-browser
+  accounts [--json]` · `login [label or role]`: the app types the ID/password itself, the session sees the name, the role and
+  the last login's outcome (and the ID only where the user ticked it). Passwords are encrypted with safeStorage. A name or role
+  holding the account's password is refused on save; one saved before is marked in settings and hidden from sessions. `login`
+  records its outcome on the account: still on the password form 6 s after submitting = 「거절된 듯」, so the next session does
+  not try again. An account can list other sites whose login goes to its origin (SSO): `accounts` there shows it. Settings
+  groups accounts by site with a status dot, role chips, 매번 묻기 edged in yellow, and per account 고치기 (name · role · note ·
+  new password · SSO sites · ID visible) with its own log, and 복제. The pane's 「저장할까요?」 is a card with a named box each and
+  checks the name against the password as you type.
 - **ccm-show** — a session shows a file it made (a mockup PNG, an HTML page) in the 브라우저 pane of the CCM the user is
   looking at, which may be on another PC where `open` shows nothing: `ccm-show <file> [files it uses…]` opens the first file in
   a new tab of that session's pane (a notification when the session is off screen; not the pane's remembered address).

@@ -480,13 +480,13 @@ const own = (fn) => (e, ...a) => { if (!win || e.sender !== win.webContents) thr
 ipcMain.handle('vault:list', own(() => vault.list()));
 ipcMain.handle('vault:log', own(() => vault.readLog()));
 ipcMain.handle('vault:check', own((c) => vault.check(c)));
-ipcMain.handle('vault:save', own((a) => { const v = vault.save(a); vault.log({ session: '사용자', origin: v.origin, label: v.label, result: a.id ? '수정' : '저장' }); return v; }));
+ipcMain.handle('vault:save', own((a) => { const v = vault.save(a); vault.log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: a.id ? '수정' : '저장' }); return v; }));
 ipcMain.handle('vault:remove', own((id) => { const v = vault.list().find((x) => x.id === id); vault.remove(id); if (v) vault.log({ session: '사용자', origin: v.origin, label: v.label, result: '삭제' }); return true; }));
 ipcMain.handle('vault:reveal', own(async (id) => { // Touch ID where there is one, else the same native confirm
   const { systemPreferences } = require('electron');
   if (isMac && systemPreferences.canPromptTouchID()) await systemPreferences.promptTouchID('저장한 비밀번호 보기');
   else if ((await dialog.showMessageBox(win, { type: 'warning', buttons: ['보기', '취소'], defaultId: 1, cancelId: 1, message: '저장한 비밀번호를 화면에 띄울까요?' })).response !== 0) throw new Error('취소했습니다');
-  const v = vault.list().find((x) => x.id === id); if (v) vault.log({ session: '사용자', origin: v.origin, label: v.label, result: '비밀번호 보기' });
+  const v = vault.list().find((x) => x.id === id); if (v) vault.log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: '비밀번호 보기' });
   return vault.secret(id).pw;
 }));
 // the socket is up while either feature is on; the skill folder exists only while 브라우저 조작 is
