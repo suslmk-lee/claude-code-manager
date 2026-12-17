@@ -310,6 +310,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   turn it is in; it takes its empty inbox away when the session is gone. It runs only for terminal and background sessions
   (`"entrypoint":"cli"` in the session's pid file): `claude -p` and SDK sessions wait for their hooks and would hang. A session started before the hook gets it on restart
   (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  Every message but a `(회신)` also carries that line itself (`REPLY`), and the skill's description names receiving one: sessions
+  that never loaded the skill wrote "(회신) …" as a plain answer, which reaches nobody.
   `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must
   exist): main.js calls `data.newSession` on the sender's PC and profile with the first message headed like any other, so the new
   session works in the background, gets a tab in that CCM beside the others (`ccmAddTab`: the screen stays where it is; before,

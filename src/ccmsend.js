@@ -16,7 +16,7 @@ const os = require('os');
 
 const SKILL = (name, bin) => `---
 name: ${name}
-description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에 메시지(지시 · 질문 · 결과)를 보낸다 — 다른 PC 의 세션에도. 새 세션을 만들어 일을 맡기고 계속 지시할 때도 이것을 쓴다. Claude Code 의 세션 목록에 없는 세션(이름 앞에 @ 가 붙은 원격 세션, CCM 을 띄운 다른 PC 의 세션 등)에 보낼 때 이것을 쓴다.
+description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에 메시지(지시 · 질문 · 결과)를 보낸다 — 다른 PC 의 세션에도. 새 세션을 만들어 일을 맡기고 계속 지시할 때도 이것을 쓴다. Claude Code 의 세션 목록에 없는 세션(이름 앞에 @ 가 붙은 원격 세션, CCM 을 띄운 다른 PC 의 세션 등)에 보낼 때 이것을 쓴다. 다른 세션에게서 \`[보낸 세션 (짧은 id) → 이 세션] …\` 메시지를 받아 결과를 돌려줄 때((회신))도 이것을 쓴다.
 ---
 
 # ccm-send
@@ -33,6 +33,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 
 ## 받았을 때
 \`[A (짧은 id) → 이 세션] …\` 으로 일이나 질문을 받았으면, 마친 뒤 결과를 \`"${bin}" <A 의 짧은 id> (회신) <결과 요약 · PR 링크 · 남은 일>\` 로 A 에게 돌려줍니다 (사용자에게도 알림).
+이 명령을 실행해야 A 에게 갑니다 — 답글에 \`(회신)\` 을 붙여 쓰기만 하면 A 는 받지 못합니다.
 \`(회신)\` 으로 시작하는 메시지에는 다시 보내지 않습니다 — 주고받기가 끝없이 이어지지 않게.
 `;
 // where a woken session's message came from: without it Claude takes the hook's text for a stranger's and does not act on it
@@ -237,6 +238,9 @@ function uninstall({ profiles, name }) {
   } catch { /* gone */ }
 }
 
+// under every message but a (회신): how to answer it. Sessions that never loaded the skill wrote "(회신) …" as a plain reply,
+// which reaches nobody; the command has to run (12/17)
+const REPLY = (short) => `\n(결과를 돌려줄 때는 ccm-send 스킬로 \`ccm-send ${short} (회신) <결과 요약>\` 을 실행합니다 — 답글에 (회신) 만 쓰면 보낸 세션에 가지 않습니다)`;
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
 function resolve(all, me, { to, text, list, cwd, model, cli }) {
@@ -245,7 +249,7 @@ function resolve(all, me, { to, text, list, cwd, model, cli }) {
   if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || !body) return { error: '받을 세션과 메시지가 필요합니다.' };
-  const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}`;
+  const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}${/^\(회신\)/.test(body) ? '' : REPLY(short)}`;
   if (cwd) { // ccm-send new: a session to start in that folder, on the sender's PC and profile (a Codex · agy sender: the default one)
     if (all.some((s) => s.live && s.name === want && s.machine === mine?.machine)) return { error: `"${want}" 이름의 세션이 이미 실행 중입니다. 다른 이름으로 만드세요.` };
     // model: a value for --model / -m, never an option of its own. cli: a Codex · agy tab in this CCM's window, so not from a 원격 PC
