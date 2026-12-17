@@ -1440,6 +1440,17 @@ async function ccmNewCli({ cli, cwd, name, prompt, model }) {
   return S.terms.get(s.sessionId)?.ptyId || null;
 }
 
+// ccm-send new --samanda · a message to one that ended (main.js samandaTab): claude-samanda in a tab beside the others, the screen
+// staying where it is — the 새 세션 › SAMANDA tab, with the id main gave. A tab still there for it (ended) is replaced. → its pty id
+async function ccmSamandaTab({ id, cwd, name, args }) {
+  const old = S.terms.get(id); if (old) { if (old.ptyId) api.ptyKill(old.ptyId); old.term.dispose(); S.terms.delete(id); }
+  const s = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name, cwd, args };
+  S.local = S.local.filter((x) => x.sessionId !== id); S.local.push(s); if (!S.tabs.includes(id)) S.tabs.push(id);
+  S.terms.set(id, createTerm(s));
+  await attach(s);
+  renderSessionList(); renderTabs(); if (S.sel === id) renderDetail();
+  return S.terms.get(id)?.ptyId || null;
+}
 // ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
 // staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
 async function ccmAddTab(short, profile) {

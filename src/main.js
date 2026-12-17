@@ -432,6 +432,7 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
   if (r.act) return haltFromSession(r);
   const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra }; saveOwns(); };
   if (r.create?.cli) return newCliFromSession(r.create, r.text, own);
+  if (r.create?.samanda) return newSamanda(r.create, r.text, own);
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
@@ -464,6 +465,11 @@ async function deliver(t, text, sent) {
     const p = ptys.get(id); p.write('\x1b[200~' + text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: sent };
   }
+  const sam = !t.live && owns()[ccmsend.ownKey(t)];
+  if (sam?.samanda) { // a SAMANDA tab made by new that ended (CCM quit, close, 보관): its tab again, --resume with the message as the prompt
+    const id = await samandaTab({ id: t.sessionId, cwd: t.cwd, name: t.name, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: sam.model || undefined }), '--', text] });
+    return id ? { text: `${sent} · 꺼져 있어 SAMANDA 탭을 다시 열고 보냄` } : { error: `${t.name} 는 꺼져 있고 SAMANDA 탭을 다시 열지 못해 보내지 않았습니다 (CCM 창이 닫혀 있거나 claude-samanda 가 없음).` };
+  }
   if (t.kind !== 'background') return { text: ccmsend.posted(sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, text]) : ccmsend.post(t.sessionId, text)) }; // no attach: its inbox, on its PC
   if (!t.live) { // stopped background session: back where it was (respawn, the phone's 켜기), then sent like the rest
     const w = await data.agentAction('respawn', t.short, t.profile).catch((x) => ({ ok: false, output: x.message }));
@@ -487,7 +493,7 @@ async function haltFromSession({ target: t, act, reason, from }) {
   const h = await halt(t, act);
   if (!h.ok) return { error: `${t.name} 를 ${act === 'close' ? '끝내지' : '멈추지'} 못했습니다: ${h.note}` };
   stopped(e, t, { act, reason, by: from.name });
-  return { text: act === 'close' ? `끝냄: ${t.name} (${t.short}) — 기록은 남아 있고, ${t.kind === 'background' ? `다시 보내면 켜집니다 (ccm-send ${t.short} <지시>)` : 'CCM 에서 이어 열 수 있습니다'}`
+  return { text: act === 'close' ? `끝냄: ${t.name} (${t.short}) — 기록은 남아 있고, ${t.kind === 'background' ? `다시 보내면 켜집니다 (ccm-send ${t.short} <지시>)` : e.samanda ? `다시 보내면 SAMANDA 탭을 다시 열어 이어 갑니다 (ccm-send ${t.short} <지시>)` : 'CCM 에서 이어 열 수 있습니다'}`
     : `멈춤: ${t.name} (${t.short}) — 하던 일을 끊었습니다. 이어 가려면 ccm-send ${t.short} <지시>` };
 }
 // Esc into the session (its turn ends, it stays) or its process ended: background · CCM tab · Codex · agy tab. { ok, note }
@@ -525,7 +531,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)
@@ -614,6 +620,24 @@ async function newCliFromSession({ cli, cwd, name, model }, prompt, own = () => 
   }
   return ptys.has(ptyId) ? { text: `만듦: ${name} (${label}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화 id 가 나오지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리고 있을 수 있음). 사용자에게 그 탭을 보라고 알리고, 시작되면 ccm-send list 로 찾아 보내세요.` }
     : { error: `${label} 탭의 CLI 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.` };
+}
+// ccm-send new --samanda (12/17) :: the 새 세션 › SAMANDA tab — claude-samanda in a terminal tab of this window, no daemon (that
+// profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends with CCM and a
+// message to it then opens the tab again (deliver)
+const samandaTab = (o) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmSamandaTab(${JSON.stringify(o)})`).catch(() => null) : Promise.resolve(null));
+async function newSamanda({ cwd, name, model }, prompt, own) {
+  if (!data.profiles().some((p) => p.id === 'samanda')) return { error: '이 PC 에 SAMANDA 가 없습니다 (~/.claude-samanda · claude-samanda 설치 필요).' };
+  if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 SAMANDA 탭을 열 수 없습니다.' };
+  let flags; try { flags = data.sessionFlags({ name, model }); } catch (e) { return { error: e.message }; }
+  const id = require('crypto').randomUUID(), short = id.slice(0, 8);
+  const ptyId = await samandaTab({ id, cwd, name, args: ['--session-id', id, ...flags, '--', prompt] });
+  if (!ptyId) return { error: 'SAMANDA 탭을 열지 못했습니다.' };
+  own(short, { samanda: true, model: model || null });
+  for (const t0 = Date.now(); Date.now() - t0 < 30000 && ptys.has(ptyId); await sleep(1000)) {
+    if ((await data.listSessions().catch(() => [])).some((s) => s.sessionId === id)) return { text: `만듦: ${name} (SAMANDA · ${short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${short} <지시> · 멈출 때: ccm-send stop ${short} [이유]. CCM 을 끄면 같이 끝나고, 그 뒤 보내면 탭을 다시 열어 이어 갑니다` };
+  }
+  return ptys.has(ptyId) ? { text: `만듦: ${name} (SAMANDA · ${short}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화가 시작되지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리는 중일 수 있음). 사용자에게 그 탭을 확인해 달라고 하세요` }
+    : { error: 'SAMANDA 탭의 claude-samanda 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.' };
 }
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');

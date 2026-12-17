@@ -178,6 +178,12 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'agy', model: 'gemini-3-pro' }).create, { cwd: '/w', name: 'api', profile: undefined, model: 'gemini-3-pro', cli: 'agy' });
   assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'codex' }).error, /CCM 이 켜진 PC/);
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 CLI/);
+  // --samanda: Claude Code on the samanda profile, a tab in this CCM's window (not from a 원격 PC); one that ended takes messages (wakes)
+  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda', model: 'SAMANDA-V3' }).create, { cwd: '/w', name: 'api', profile: 'samanda', samanda: true, model: 'SAMANDA-V3' });
+  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda' }).error, /SAMANDA 새 세션은 CCM 이 켜진 PC/);
+  const ended = [...all, { sessionId: 'sam-1', short: 'aaaa9999', name: 'sam', kind: 'interactive', live: false, wakes: true, lastActivity: Date.now(), cwd: '/w' }];
+  assert.equal(ccmsend.resolve(ended, 'me-1', { to: 'sam', text: '이어서' }).target.short, 'aaaa9999');
+  assert.match(ccmsend.resolve(ended, 'me-1', { list: true }).text, /aaaa9999 {2}sam \(터미널\) · 꺼짐 · 보내면 다시 켜서 전함/);
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
   assert.doesNotMatch(l, /mate|off|gone/); assert.match(l, /eeee5555 {2}term \(터미널\) · 쉬는 중/); // off :: stopped over 3 days ago, still reachable by name
   assert.match(l, /ffff6666 {2}nap · 꺼짐 · 보내면 다시 켜서 전함/); assert.match(l, /cdcd8888 {2}busy · 일하는 중/);
