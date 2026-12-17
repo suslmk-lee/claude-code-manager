@@ -1451,6 +1451,13 @@ async function ccmSamandaTab({ id, cwd, name, args }) {
   renderSessionList(); renderTabs(); if (S.sel === id) renderDetail();
   return S.terms.get(id)?.ptyId || null;
 }
+// main.js confirmTrust: the lines on screen of the tab whose terminal is that pty (a tab not shown still keeps its screen)
+function ccmPtyScreen(ptyId) {
+  const t = [...S.terms.values()].find((x) => x.ptyId === ptyId); if (!t) return null;
+  const b = t.term.buffer.active, out = [];
+  for (let i = b.baseY; i < b.baseY + t.term.rows; i++) out.push(b.getLine(i)?.translateToString(true) || '');
+  return out;
+}
 // ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
 // staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
 async function ccmAddTab(short, profile) {

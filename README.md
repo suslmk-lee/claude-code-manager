@@ -353,7 +353,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   보내면 다시 켜서 전함). auto mode's server-side check does not pass the SAMANDA gateway, so every command the session runs
   waits for the user's approval in its tab — except ccm-send itself: both opening and reopening pass `--allowedTools` with the
   skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
-  allowed and no settings file is touched. A 원격 PC's session's `new` reaches the CCM too:
+  allowed and no settings file is touched.
+  폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
+  default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
+  folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
+  and answer the question; else a Mac notification and a dialog ask the user, the maker hears the outcome as an `(알림)` and its
+  `new` returns at once. Answering reads the tab's screen (`ccmPtyScreen`) until 「Yes, I trust this folder…」 is the chosen line
+  (`ccmsend.trustPick`, arrows to move there), then Enter — nothing is pressed otherwise; the tool records the trust itself. A 원격 PC's session's `new` reaches the CCM too:
   host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends

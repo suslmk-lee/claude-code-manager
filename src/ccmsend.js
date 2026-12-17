@@ -384,4 +384,11 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue };
+// the folder-trust question of agy and Claude Code (SAMANDA) on a tab's screen (its lines): 'yes' when 「Yes, I trust this folder…」
+// is the chosen line (❯ · > · ›), 'down' · 'up' to move there, null when the question is not on screen. The default differs —
+// agy's is Yes, Claude Code's in a repository is 「No, exit」 — so nothing is pressed before Yes is seen chosen
+function trustPick(lines) {
+  const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
+  return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
+}
+module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };

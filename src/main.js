@@ -259,6 +259,7 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
     env: { ...L.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'en_US.UTF-8' },
   });
   ptys.set(id, p);
+  { const k = `${profile}\n${cwd}`; if (Date.now() - (trustYes.get(k) || 0) < 120000) { trustYes.delete(k); confirmTrust(id); } } // trustGate approved this folder
   if (tool) cliPtys.set(id, profile); // Codex · agy 탭 :: ccm-send · 탭 합치기가 찾는 터미널은 이것만 (셸 칸 등은 아님)
   ptyLast.set(id, { at: Date.now(), sawPrompt: false });
   if (args[0] === 'attach') attachPtys.set(args[1], id);
@@ -431,8 +432,8 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act });
   if (r.act) return haltFromSession(r);
   const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra }; saveOwns(); };
-  if (r.create?.cli) return newCliFromSession(r.create, r.text, own);
-  if (r.create?.samanda) return newSamanda(r.create, r.text, own);
+  if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
+  if (r.create?.samanda) return trustGate('samanda', r, () => newSamanda(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
@@ -627,6 +628,40 @@ async function newCliFromSession({ cli, cwd, name, model }, prompt, own = () => 
 async function cliConv(ptyId, cli) {
   for (const s of (await (cli === 'codex' ? codex : agy).listSessions().catch(() => [])).filter((x) => x.live && x.pid)) if ((await cliPty(s.pid, cli)) === ptyId) return s;
   return null;
+}
+// 폴더 신뢰 (12/17) :: agy and SAMANDA (Claude Code) ask on a folder's first run, and in a tab nobody watches the job waited. Before
+// starting: the tool trusts the folder → go. Claude Code (the default profile) trusts it or one above → go, CCM answering the tool's
+// question. Else the user is asked here (Mac notification + dialog) and the maker hears the outcome as an (알림). Answering: within a
+// minute of the tab's start, its screen (the window's terminal) is read until 「Yes, I trust this folder…」 is the chosen line — the
+// arrows move there — then Enter. The tool records the trust itself; CCM writes no settings
+const trustYes = new Map(); // `${profile}\n${cwd}` → when approved :: the next tab opened there answers its trust question (openPty)
+function confirmTrust(id) {
+  const t0 = Date.now(), tick = async () => {
+    const p = ptys.get(id);
+    if (!p || Date.now() - t0 > 60000 || !win || win.isDestroyed()) return;
+    const pick = ccmsend.trustPick(await win.webContents.executeJavaScript(`ccmPtyScreen(${id})`).catch(() => null));
+    if (pick === 'yes') { p.write('\r'); return; }
+    if (pick) p.write(pick === 'down' ? '\x1b[B' : '\x1b[A');
+    setTimeout(tick, 700);
+  };
+  setTimeout(tick, 700);
+}
+async function trustGate(profile, r, start) {
+  const { cwd, name } = r.create, label = profile === 'samanda' ? 'SAMANDA' : 'agy';
+  if (profile === 'samanda' ? data.trusts(cwd, { profile }) : agy.trusts(cwd)) return start();
+  const go = async (why) => { trustYes.set(`${profile}\n${cwd}`, Date.now()); const x = await start(); return x.text ? { text: `${x.text} · ${why}` } : x; };
+  if (data.trusts(cwd, { up: true })) return go(`Claude Code 가 신뢰한 폴더라 ${label} 도 신뢰하게 했습니다`);
+  if (!win || win.isDestroyed()) return { error: `${label} 가 아직 신뢰하지 않은 폴더인데 (${cwd}) CCM 창이 닫혀 있어 사용자에게 물을 수 없습니다.` };
+  notify(`ccm-send :: ${label} 폴더 신뢰`, `${r.from.name} 가 ${label} 에게 일을 맡기려 합니다 — CCM 창에서 답해 주세요`);
+  (async () => {
+    const a = await dialog.showMessageBox(win, { type: 'question', buttons: ['신뢰하고 시작', '거절'], defaultId: 0, cancelId: 1,
+      message: `${r.from.name} 가 ${label} 에게 이 폴더에서 일을 맡기려 합니다`,
+      detail: `${cwd}\n세션 이름: ${name}\n\n${label} 도 Claude Code 도 아직 신뢰하지 않은 폴더입니다. 신뢰하면 ${label} 가 이 폴더의 파일을 읽고 고치고 실행할 수 있습니다.${profile === 'samanda' ? ' git 저장소 안의 폴더면 그 저장소 전체를 신뢰합니다.' : ''}` });
+    const x = a.response === 0 ? await go('사용자가 폴더 신뢰를 승인했습니다') : { error: `사용자가 ${cwd} 를 ${label} 가 신뢰하는 것을 거절해 ${name} 를 시작하지 않았습니다.` };
+    const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === r.from.sessionId);
+    if (o?.live) await deliver(o, `(알림) [CCM → ${o.name}] ${x.text || x.error}`, '').catch(() => {});
+  })().catch(() => {});
+  return { text: `${label} 가 아직 신뢰하지 않은 폴더라 (${cwd}) 사용자에게 CCM 창에서 묻고 있습니다. 답이 나오면 결과를 (알림) 으로 이 세션에 알립니다 — 그동안 같은 일로 new 를 다시 하지 마세요.` };
 }
 // ccm-send new --samanda (12/17) :: the 새 세션 › SAMANDA tab — claude-samanda in a terminal tab of this window, no daemon (that
 // profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends with CCM and a

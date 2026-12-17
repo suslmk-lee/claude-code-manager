@@ -58,3 +58,12 @@ test('agy: stats per response step, cache reads apart from input', () => {
   assert.equal(s.userMessages, 1); assert.equal(s.assistantMessages, 2); assert.equal(s.toolCalls, 1); assert.deepEqual(s.tools, { read_file: 1 });
   assert.deepEqual(s.byModel['gemini-4-hydrogen-high'], { msgs: 2, tools: 1, input: 120, cacheRead: 80, cacheCreate: 0, output: 15 });
 });
+
+test('agy folder trust: the folders in its settings.json trustedWorkspaces, exactly', () => {
+  assert.equal(agy.trusts('/w/site'), false); // no settings.json yet
+  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ trustedWorkspaces: ['/w/site'] }));
+  assert.equal(agy.trusts('/w/site'), true);
+  assert.equal(agy.trusts('/w/site/'), true);
+  assert.equal(agy.trusts('/w'), false);
+  assert.equal(agy.trusts('/w/site/sub'), false);
+});

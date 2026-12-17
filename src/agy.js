@@ -144,4 +144,6 @@ function ingest(line, s, addUsage, bucket, localDay) {
 // 목록을 다시 읽을 때 :: 색인 (SQLite WAL) 에 덧쓰는 것은 실행 중에는 파일 알림이 오지 않는다. agy 가 상태가 바뀔 때마다
 // 통째로 바꿔 넣는 jetbox_summaries_proto.pb (작업 시작 · 끝) 와 색인 자체로
 const changed = (n) => /^(conversation_summaries\.db|jetbox_summaries_proto\.pb)/.test(n || '');
-module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, listSessions, find, ingestTurn, ingest };
+// agy's folder trust: the folders it was told to trust (settings.json trustedWorkspaces, written by agy on 「Yes, I trust this folder」)
+function trusts(dir) { try { return (JSON.parse(fs.readFileSync(path.join(HOME, 'settings.json'), 'utf8')).trustedWorkspaces || []).includes(path.resolve(dir)); } catch { return false; } }
+module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, listSessions, find, ingestTurn, ingest, trusts };

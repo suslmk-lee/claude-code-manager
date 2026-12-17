@@ -370,6 +370,18 @@ test('ccm-send: safeguard events from transcript lines (fields, not notice text)
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
+test('ccm-send: the folder-trust question — Enter only once Yes is the chosen line (agy: Yes first; Claude Code in a repo: No first)', () => {
+  const ccmsend = require('../src/ccmsend');
+  const agy = [' Do you trust the contents of this project?', ' > Yes, I trust this folder', '   No, exit', ' ↑/↓ Navigate · enter Confirm'];
+  assert.equal(ccmsend.trustPick(agy), 'yes');
+  const claude = [' Quick safety check: Is this a project you created or one you trust?', ' ❯ No, exit', '   Yes, I trust this folder and its repository', ' enter to confirm · esc to cancel'];
+  assert.equal(ccmsend.trustPick(claude), 'down');
+  assert.equal(ccmsend.trustPick([' ❯ 1. Yes, I trust this folder', '   2. No, exit']), 'yes');
+  assert.equal(ccmsend.trustPick(['   Yes, I trust this folder', ' › No, exit']), 'up');
+  assert.equal(ccmsend.trustPick(['   Yes, I trust this folder', '   No, exit']), null); // no choice drawn yet: nothing pressed
+  assert.equal(ccmsend.trustPick([' > hello', ' Welcome to the Antigravity CLI']), null);
+  assert.equal(ccmsend.trustPick(null), null);
+});
 test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not working · waiting · on screen', () => {
   const ccmsend = require('../src/ccmsend'), H = 3600e3, now = 100 * H;
   const S = (short, o = {}) => ({ sessionId: `id-${short}`, short, name: short, live: true, kind: 'background', lastActivity: now - 30 * H, ...o });
