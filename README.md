@@ -320,7 +320,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   transcripts of this PC's sessions made by `new` — an assistant `stop_reason: "refusal"` (it stopped) tells the maker; a system
   `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 실험 기능, 기본 켬), the
   maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it.
-  A session made by `new` wears an outlined `↳` badge on its tab and `↳ maker` in the session list, apart from the user's own.
+  A session made by `new` is told apart from the user's own: its tab has a violet → teal line on top and a `↳`; in the session
+  list it sits under its maker on a tree line (the maker shows `sub N`), or keeps its place with `↳` when the maker is not listed.
   보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —
   every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 실험 기능: 끔 ·
   6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. It ends (Codex · agy with their tab), its

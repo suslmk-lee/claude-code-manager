@@ -525,7 +525,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)

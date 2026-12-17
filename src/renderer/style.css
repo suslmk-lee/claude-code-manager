@@ -1285,7 +1285,6 @@ html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; he
 .pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */
 .pbadge.agy { background:color-mix(in srgb, #a142f4 22%, var(--panel)); color:#a142f4; } /* Antigravity CLI 대화 (Mate 의 파랑과 겹치지 않게 보라) */
 .pbadge.mate { background:color-mix(in srgb, #4aa3df 22%, var(--panel)); color:#4aa3df; cursor:help; } /* Mate 팀앱이 실행한 세션 */
-.pbadge.made { background:transparent; color:var(--dim); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--dim) 55%, transparent); max-width:12em; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; cursor:help; } /* 다른 세션이 ccm-send new 로 만든 세션: 테두리만, 사용자 것보다 한 톤 낮게 */
 
 /* ---- 워크스페이스 › 업무 건 (실험 기능 'workmap', workmap.js): 큰 제목 · 밑줄 탭 · 둥근 카드 · 오른쪽 상세 패널 ---- */
 .wm-head { display:flex; align-items:flex-end; gap:10px; margin:6px 0 0; }
@@ -1417,3 +1416,11 @@ html #ccmy .wmr .ccmy-acts button.p { margin-left:auto; } html #ccmy .wmr .ccmy-
 .wmr-root { margin:10px 0 0; padding:6px 10px; border-radius:10px; background:var(--panel); color:var(--dim); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 .wmr-root b { font-weight:600; } .wmr-root .wm-ico { display:inline-block; width:12px; height:12px; vertical-align:-2px; margin-right:5px; }
 .wmr-root.new { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); } /* 빈 PC: 워크스페이스 · WORKMAP.md 를 같이 만든다 */
+/* 다른 세션이 ccm-send new 로 만든 세션 (app.js subTwig · sessionRow tree): 탭 위의 보라 → 청록 선과 ↳, 목록은 만든 세션 밑에 트리로 */
+:root { --sub:#9d8cff; --sub2:#4cc9d6; }
+svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; margin:-1px 6px 0 0; cursor:help; }
+.tab svg.twig { margin:0 -2px 0 0; }
+.tab.sub, html #tabs .tab.tab.sub { background-image:linear-gradient(90deg, var(--sub), var(--sub2)); background-size:calc(100% - 20px) 2px; background-position:10px 0; background-repeat:no-repeat; }
+.sess svg.tree { width:18px; height:30px; flex:none; margin:-14px 4px -8px 0; vertical-align:middle; overflow:visible; cursor:help; }
+.sess svg.tree path { fill:none; stroke:color-mix(in srgb, var(--sub) 70%, var(--line)); stroke-width:1.5; stroke-linecap:round; }
+.sess .subs { font-size:10.5px; font-weight:600; color:var(--sub); border:1px solid color-mix(in srgb, var(--sub) 45%, transparent); border-radius:999px; padding:0 7px; line-height:15px; margin-left:7px; vertical-align:1px; cursor:help; }
