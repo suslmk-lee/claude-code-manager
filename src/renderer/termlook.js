@@ -42,6 +42,7 @@ const FONT_CANDIDATES = ['D2Coding', 'D2CodingLigature', 'NanumGothicCoding', 'J
 
 const LOOK = (() => { try { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off', ...JSON.parse(localStorage.getItem('termLook') || '{}') }; } catch { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off' }; } })();
 api.remoteSet(LOOK.remote === 'on').catch(() => {}); // 폰 원격 (src/remote.js) :: 켜 둔 채 재시작하면 바로 다시 붙는다
+api.ccmsendAutoStop(LOOK.sendAutoStop !== 'off').catch(() => {}); // ccm-send 가 만든 세션이 다른 모델로 넘어가면 멈춤 (기본 켬)
 // card style (surface): how cards, tiles, tabs and stat blocks are drawn — style.css keys every rule off html[data-surface]
 const SURFACES = [
   { id: 'glass', name: '리퀴드 글라스', hint: '반투명 유리 · 굴절 림 · 광택 · 색 번짐' },
@@ -397,8 +398,11 @@ function openLook(page) {
       const fill = (items) => (LAB_ON = new Set(items.map((x) => x.id)), list).replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
       const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
       api.labList().then(fill);
+      const send = LAB_ON.has('team') || LAB_ON.has('browser') ? [el('div', { class: 'look-label', text: 'ccm-send' }),
+        el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.sendAutoStop === 'off' ? null : '', onchange: (e) => { LOOK.sendAutoStop = e.target.checked ? 'on' : 'off'; applyLook(); api.ccmsendAutoStop(e.target.checked).catch(() => {}); } }), ' 막혀서 다른 모델로 넘어간 세션은 자동으로 멈춤'),
+        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션의 답이 안전장치에 막혀 Claude Code 가 다른 모델로 바꿔 계속하면, CCM 이 그 자리에서 멈추고 만든 세션과 이 Mac 에 알립니다. 이어 갈지는 만든 세션이나 사용자가 정합니다. 끄면 알림만 합니다.' })] : [];
       return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
-        el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' })); }],
+        el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' }), ...send); }],
     ['keys', '단축키', keysPage],
     ['info', '정보 · 업데이트', () => { const st = el('span', { class: 'hint' });
       if (UPD?.newer) renderCheckResult(st, UPD);

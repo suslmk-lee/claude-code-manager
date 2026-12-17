@@ -181,6 +181,20 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
   assert.doesNotMatch(l, /mate|off|gone/); assert.match(l, /eeee5555 {2}term \(터미널\) · 쉬는 중/); // off :: stopped over 3 days ago, still reachable by name
   assert.match(l, /ffff6666 {2}nap · 꺼짐 · 보내면 다시 켜서 전함/); assert.match(l, /cdcd8888 {2}busy · 일하는 중/);
+  // stop · close: a running session named like a message's target; who may is main's check (owners). (알림) asks for no reply
+  const st = ccmsend.resolve(all, 'me-1', { act: 'stop', to: 'term', text: '다른 모델로 넘어감' });
+  assert.deepEqual([st.target.short, st.act, st.reason, st.from], ['eeee5555', 'stop', '다른 모델로 넘어감', { sessionId: 'me-1', short: 'aaaa1111', name: 'mate' }]);
+  assert.equal(ccmsend.resolve(all, 'me-1', { act: 'close', to: 'cccc3333' }).act, 'close'); // no reason: fine
+  assert.match(ccmsend.resolve(all, 'me-1', { act: 'stop', to: 'off' }).error, /이미 꺼져/);
+  assert.match(ccmsend.resolve(all, 'me-1', { act: 'kill', to: 'term' }).error, /모르는 명령/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '(알림) 막힘' }).text, '[mate (aaaa1111) → term] (알림) 막힘');
+  assert.deepEqual(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w' }).from, { sessionId: 's-2', short: 'c502e4a2', name: 'CCM' });
+  assert.equal(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w' }).machine, 'MAC_M1'); // made on the sender's PC: its record says so
+  // list carries main's mark (safeguards · a stop) after the state
+  const marked = all.map((x) => (x.short === 'cdcd8888' ? { ...x, mark: ccmsend.markOf({ refusals: 2, fallback: { from: 'claude-opus-5-5', to: 'claude-opus-4-8' }, stopped: { auto: true, act: 'stop', reason: '안전장치 → claude-opus-4-8' } }) } : x));
+  assert.match(ccmsend.resolve(marked, 'me-1', { list: true }).text, /cdcd8888 {2}busy · 일하는 중 · 안전장치로 끊김 2번 · 모델 바뀜 \(claude-opus-5-5 → claude-opus-4-8\) · CCM 이 자동으로 멈춤: 안전장치 → claude-opus-4-8/);
+  assert.equal(ccmsend.markOf({ stopped: { by: 'Akashiq (2)', act: 'close', reason: '' } }), 'Akashiq (2) 가 끝냄');
+  assert.equal(ccmsend.markOf(undefined), '');
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: false }), /아직 받을 준비가 안 됐습니다/);
 });
@@ -317,4 +331,26 @@ test('ccm-show: an Office document opens as its Quick Look preview (all pages, n
   assert.match(deck, /src="Attachment\d+\.pdf\.png"/);
   if (['PowerPoint', 'Word', 'Excel'].some((a) => fs.existsSync(`/Applications/Microsoft ${a}.app/Contents/Resources/applicationfontmetadata.json`)))
     assert.match(deck, /@font-face \{ font-family: "Calibri"; src: url\("file:\/\/\/Applications\/Microsoft[^"]*\/DFonts\/Calibri\.ttf"\); font-weight: 400; font-style: normal; \}/);
+});
+
+test('ccm-send: safeguard events from transcript lines (fields, not notice text) and the owners record', () => {
+  const ccmsend = require('../src/ccmsend');
+  const L = (o) => JSON.stringify(o);
+  const lines = [
+    L({ type: 'assistant', message: { model: 'claude-opus-5-5', stop_reason: 'refusal', content: [] } }),
+    L({ type: 'system', subtype: 'informational', level: 'notice', content: 'safeguards stopped this response' }),
+    L({ type: 'system', subtype: 'model_refusal_fallback', level: 'warning', trigger: 'refusal', scope: 'session', originalModel: 'claude-opus-5-5', fallbackModel: 'claude-opus-4-8', apiRefusalCategory: 'cyber' }),
+    L({ type: 'assistant', message: { model: 'claude-opus-4-8', stop_reason: 'tool_use', content: [{ type: 'text', text: 'the word refusal in an answer' }] } }),
+    L({ type: 'user', message: { content: 'stop_reason refusal model_refusal_fallback' } }),
+    '{ broken refusal',
+  ].join('\n');
+  assert.deepEqual(ccmsend.safeguards(lines), [{ kind: 'refusal', model: 'claude-opus-5-5' }, { kind: 'fallback', from: 'claude-opus-5-5', to: 'claude-opus-4-8', category: 'cyber' }]);
+  assert.deepEqual(ccmsend.safeguards(''), []);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmo-')), 'ccmsend-owners.json'), now = Date.now();
+  assert.deepEqual(ccmsend.owners(file), {}); // none yet
+  const o = { [ccmsend.ownKey({ short: 'f3cb3828' })]: { owner: { sessionId: 'd75d359b-x' }, child: 'f3cb3828', created: now }, ':old00000': { created: now - 15 * 864e5 } };
+  ccmsend.saveOwners(file, o, now);
+  assert.deepEqual(Object.keys(ccmsend.owners(file)), [':f3cb3828']); // over 14 days: gone
+  assert.equal(ccmsend.ownKey({ machine: 'MAC_M1', short: 'abcd1234' }), 'MAC_M1:abcd1234');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });

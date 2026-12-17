@@ -312,7 +312,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
   (`ccmsend.resolve`: running sessions and stopped background ones, not the sender; a name shared by several asks for the short
   id; `list` adds what each is doing — 일하는 중 · 쉬는 중 · 답 기다림 — and background sessions stopped in the last 3 days as
-  「꺼짐 · 보내면 다시 켜서 전함」: a message to one respawns it first, so a restart that took its worker no longer loses it) and puts
+  「꺼짐 · 보내면 다시 켜서 전함」: a message to one respawns it first, so a restart that took its worker no longer loses it;
+  `ccm-send stop | close <session> [reason]` — only by the session that made it with `new` (CCM records who made what in
+  `<userData>/ccmsend-owners.json`): stop is an Esc into it (background through attach, a CCM tab, a Codex · agy tab), close
+  ends its process (`claude stop`, or the terminal's Claude by pid); no confirm, a Mac notification and a line in
+  `ccmsend-stops.log`, and the next message to it says who stopped it and why. 안전장치 감시: every 10 s CCM reads on in the
+  transcripts of this PC's sessions made by `new` — an assistant `stop_reason: "refusal"` (it stopped) tells the maker; a system
+  `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 실험 기능, 기본 켬), the
+  maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it) and puts
   `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
   session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
   host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,
