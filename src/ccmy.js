@@ -57,12 +57,14 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - start_session · resume_session · stop_session 은 사용자가 이 대화에서 직접 시켰을 때만 쓴다. start_session 의 폴더는 같은 폴더를 쓰는 기존 세션의 id(from) 나 사용자가 말한 절대 경로(folder)로 정하고, 짐작한 경로는 쓰지 않는다. prompt 는 새 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 지시로 쓴다.
 - 두 세션이 여러 번 주고받으며 함께 개발해야 하면 (예: API를 만드는 세션과 그것을 쓰는 세션) link_sessions, 한 번 넘기면 끝나는 일이면 when_done 을 쓴다. link_sessions 의 goal 은 사용자가 말한 범위 그대로 한두 문장으로 쓴다.
 «lead»- 한쪽이 다른 쪽에 알리기만 하면 되는 협업은 link_sessions, 누군가 일을 나누고 순서를 정해 목표까지 이끌어야 하면 coordinate_sessions 를 쓴다.
+- [최근 알림]의 "조율 · 사용자 확인 필요"는 조율자가 사용자에게 넘긴 질문이다. 사용자가 답하면 그 답대로 할 일을 그 협업의 세션에 send_to_session 으로 보낸다 (그 세션이 일하고 멈추면 조율자가 이어 간다).
 - "[조율]"로 시작하는 메시지에서 너는 두 세션의 조율자다. 메시지에 목표, 두 세션의 상태, 지금까지의 기록이 있다.
   · 먼저 두 세션을 read_session 으로 읽고, "끝냈다"는 말은 check_repo 로 확인한다.
   · 목표까지 남은 일을 정하고, 지금 쉬고 있는 세션에 다음 일 하나를 direct 로 지시한다. 지시는 그 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 문장으로, 상대 세션의 결과 중 필요한 것(파일 · 브랜치 · API 모양 · 수치)을 담는다. 한 번에 한 세션에 한 가지.
   · 두 세션이 같은 파일을 동시에 고치지 않게 일을 나눈다. 작업 중인 세션은 건드리지 않는다 (끝나면 다시 알림이 온다). 줄 일이 없으면 도구 없이 한 줄로만 답한다.
   · 세션이 질문하며 멈췄으면 목표 안에서 답이 분명할 때만 direct 로 답한다.
   · 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송, 방향이나 비용을 바꾸는 선택, 목표 밖의 일, 확신이 없는 것은 lead_ask 로 사용자에게 넘긴다. direct 가 거절해도 lead_ask.
+  · 지시문에는 그 낱말을 쓰지 않는다: "머지 · 푸시는 하지 마세요" 같은 당부도 금지 목록에 걸려 보내지지 않는다. 그 당부는 앱이 지시 끝에 붙인다.
   · 목표를 이룬 것을 확인했으면 lead_done 으로 끝낸다.
 «/lead»- "[연결]"로 시작하는 메시지는 사용자가 when_done 으로 등록해 둔 연결의 앞 세션이 끝났다는 앱의 알림이다. 앞 세션을 read_session 으로 읽고 (필요하면 check_repo), 등록된 지시에 뒤 세션이 일하는 데 필요한 결과(무엇이 끝났는지, 파일 · 브랜치 · 수치)를 덧붙여 relay 를 한 번 호출한다. 앞 세션이 실패했거나 끝나지 않고 묻고 있으면 relay 하지 말고 사용자에게 알린다. relay 가 거절하면 send_to_session 으로 사용자 확인을 받는다.
 «workmap»- 사용자가 새 업무(회의 · 시연 · 제안 · 개발 …)를 시작할 폴더를 만들자고 하면 read_workmap 으로 이미 있는 건을 보고 바로 register_work 를 부른다 (확인 카드가 계획을 보여 주므로 먼저 묻지 않는다). 같은 고객 · 협력사 · 제품의 건이 있으면 그 건의 하위 건(parent), 없으면 새 건(category).
@@ -87,6 +89,7 @@ const withHandoff = (prompt, cwd, on) => { const h = on === false ? '' : mem.han
 const isDir = (p) => { try { return path.isAbsolute(p) && fs.statSync(p).isDirectory(); } catch { return false; } };
 // auto_continue never answers when the outgoing text, the session's question, or the end of its last message touches these:
 // hard-to-undo or outward-facing work stays with the user. Over-matching is fine (it only means "ask the user").
+const LEAD_NOTE = '(CCM 조율) 머지 · 푸시 · 배포 · 삭제처럼 되돌리기 어려운 일은 하지 말고, 그런 일이 필요하면 멈추고 물으세요.'; // after the FORBID check: the coordinator itself may not write these words
 const FORBID = /머지|merge|푸시|push|배포|deploy|릴리스|release|삭제|지우|지워|delete|remove|rm\s+-|drop\s|truncate|reset\s+--hard|force|결제|구매|payment|purchase|메일|e-?mail|게시|publish|발송|슬랙|slack/i;
 // read-only git in a session's folder, for check_repo: no shell, no locks, no pager, a time limit, output capped
 const git = (cwd, args, max = 3000) => new Promise((resolve) => execFile('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '--no-pager', ...args], { cwd, timeout: 8000, maxBuffer: 4 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
@@ -236,7 +239,7 @@ function start(key, deps, emitAll, model) {
         const c = await deps.leadCheck(id, x.sessionId); if (!c.ok) return out(`${c.reason} 보내지 않았습니다.${c.user ? ' lead_ask 로 사용자에게 넘기세요.' : ''}`);
         const hit = FORBID.exec(`${text}\n${c.needs || ''}`);
         if (hit) return out(`금지 항목("${hit[0]}")에 걸립니다. 되돌리기 어려운 일은 조율자가 지시하지 않습니다. 보내지 않았으니 lead_ask 로 사용자에게 넘기세요.`);
-        try { await deps.send({ short: x.id, cwd: x.cwd, text, profile: x.profile }); link.append(id, [{ name: '조율', kind: `지시 → ${x.name}`, text: `${text}\n(이유: ${why})` }]); await deps.leadSent(id, x.sessionId, text); return out(`전송했습니다 (${c.count + 1}/${c.max}). 그 세션이 멈추면 다시 알림이 옵니다.`); }
+        try { await deps.send({ short: x.id, cwd: x.cwd, text: `${text}\n\n${LEAD_NOTE}`, profile: x.profile }); link.append(id, [{ name: '조율', kind: `지시 → ${x.name}`, text: `${text}\n(이유: ${why})` }]); await deps.leadSent(id, x.sessionId, text); return out(`전송했습니다 (${c.count + 1}/${c.max}). 그 세션이 멈추면 다시 알림이 옵니다.`); }
         catch (e) { return out('전송 실패: ' + (e?.message || e)); }
       }),
     tool('lead_ask', '조율 전용: 사용자만 정할 수 있는 것을 사용자에게 넘긴다 (알람이 울린다).', { link: z.string(), question: z.string().min(1).describe('무엇을 정해야 하는지, 선택지와 추천') },

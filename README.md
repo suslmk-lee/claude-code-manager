@@ -226,6 +226,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   both (`read_session`, `check_repo`) and gives the next piece of work with `direct` — no confirmation, within a
   directive count (12), a time limit, the usage limit, only to a running idle session, never on the forbidden list —
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
+  The coordinator writes no forbidden word itself — a 「머지 · 푸시는 하지 마세요」 tripped the check and stalled the run — the
+  app appends that caution to each directive (`LEAD_NOTE`). A `lead_ask` question also goes to the chat's 최근 알림, so the
+  user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
@@ -539,7 +542,8 @@ owns (new, or resumed non-live ones) — a live background session keeps its sin
 | `src/preload.js` | the `window.api` bridge |
 | `src/renderer/` | vanilla HTML/CSS/JS + xterm.js, no bundler |
 
-Dev aid: `CCM_SCREENSHOT=out.png CCM_VIEW='tab=terminal&sel=<short id>' npm start` captures a screenshot and quits (`view=memory` for the memory page, `flyout=1` to open the session menu).
+Dev aid: `CCM_DEV_AUTO=1 npm start` lets the dev copy send on its own (이어서 진행 · 연결 · 협업 · 조율) while keeping its own
+folders — `CCM_DEV=0` would run it as the installed app, its folders and skills included. `CCM_SCREENSHOT=out.png CCM_VIEW='tab=terminal&sel=<short id>' npm start` captures a screenshot and quits (`view=memory` for the memory page, `flyout=1` to open the session menu).
 
 Sessions spawned by the app (terminal, chat, CLI calls) get a cleaned environment: the markers a parent
 Claude Code session leaves in its children's env (`CLAUDE_CODE_CHILD_SESSION`, session id, messaging

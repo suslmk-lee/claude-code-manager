@@ -13,8 +13,9 @@ const ccmymem = require('./ccmymem');
 const ccmylink = require('./ccmylink');
 const lab = require('./lab');
 // the dev copy (npm start) runs next to the installed app on the same sessions: it keeps its own CCMy folder and never sends on its own.
-// CCM_DEV=0 lifts that for test scripts that exercise those features.
-const DEV = !app.isPackaged && process.env.CCM_DEV !== '0';
+// CCM_DEV=0 runs it as the installed app (its folders and skills too: not beside a running installed app); CCM_DEV_AUTO=1 only
+// lifts the send block, folders stay the dev copy's — for trying 이어서 진행 · 연결 · 협업 · 조율.
+const DEV = !app.isPackaged && process.env.CCM_DEV !== '0', NO_AUTO = DEV && process.env.CCM_DEV_AUTO !== '1';
 process.env.CCM_DEV = DEV ? '1' : '0'; // read by the preload
 // `electron .` takes its name from package.json, so it would share the installed app's profile (settings, open tabs, caches)
 if (DEV && app.getName() !== 'Electron') app.setPath('userData', path.join(app.getPath('appData'), 'Claude Code Manager DEV'));
@@ -344,8 +345,8 @@ const ccmyDeps = {
   leadSent: (id, sessionId, text) => win.webContents.executeJavaScript(`ccmyLeadSent(${JSON.stringify(id)}, ${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`),
   leadAsk: (id, q) => win.webContents.executeJavaScript(`ccmyLeadAsk(${JSON.stringify(id)}, ${JSON.stringify(q)})`),
   leadOff: (id, why) => win.webContents.executeJavaScript(`ccmyLeadOff(${JSON.stringify(id)}, ${JSON.stringify(why)})`),
-  linkAdd: (l) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
-  chainAdd: (c) => DEV ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
+  linkAdd: (l) => NO_AUTO ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyLinkAdd(${JSON.stringify(l)})`),
+  chainAdd: (c) => NO_AUTO ? Promise.reject(new Error(DEV_NO_AUTO)) : win.webContents.executeJavaScript(`ccmyChainAdd(${JSON.stringify(c)})`),
   chainCheck: (id) => win.webContents.executeJavaScript(`ccmyChainCheck(${JSON.stringify(id)})`),
   chainDone: (id, text) => win.webContents.executeJavaScript(`ccmyChainDone(${JSON.stringify(id)}, ${JSON.stringify(text)})`),
   newOpts: () => win.webContents.executeJavaScript('ccmyNewOpts()'),

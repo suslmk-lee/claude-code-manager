@@ -5,6 +5,7 @@ const on = (ch) => (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on(ch, h); 
 
 contextBridge.exposeInMainWorld('api', {
   dev: process.env.CCM_DEV === '1', // the dev copy: marked in the header, no automatic sends
+  devAuto: process.env.CCM_DEV_AUTO === '1', // …unless started with CCM_DEV_AUTO=1 (src/main.js)
   platform: process.platform, // renderer has no Node: expose what it needs for paths and shortcut labels
   home: process.env.USERPROFILE || process.env.HOME || '',
   sep: process.platform === 'win32' ? '\\' : '/',
