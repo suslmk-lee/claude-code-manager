@@ -189,6 +189,7 @@ function showServer() {
     if (want('ccm-show')) try { ccmshow.install(path.join(d, 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
     if (want('ccm-send')) ccmsend.installPc([p]);
   };
+  if (fs.existsSync(path.dirname(ccmsend.CODEX_SKILLS()))) try { ccmshow.install(path.join(ccmsend.CODEX_SKILLS(), 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`, ccmsend.CODEX_NOTE); } catch { /* Codex only goes without */ }
   for (const p of data.profiles()) {
     put(p, true);
     // this PC's own CCM can take them away (its copy written over ours, removed when its features go off): back at once

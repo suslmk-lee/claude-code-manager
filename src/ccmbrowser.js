@@ -1,7 +1,7 @@
 'use strict';
 // ccm-browser: the command a Claude session runs to drive the CCM browser pane beside it (src/browserctl.js). The wrapper
 // next to its skill runs it as `ELECTRON_RUN_AS_NODE=1 <CCM binary> ccm-browser.js <socket> <command> [args…]`; the
-// session is known by CLAUDE_CODE_SESSION_ID. One request, one answer, then exit (1 on an error).
+// session is known by CLAUDE_CODE_SESSION_ID (Claude Code) or CODEX_THREAD_ID (Codex). One request, one answer, then exit (1 on an error).
 const net = require('net');
 const fs = require('fs');
 
@@ -30,8 +30,8 @@ const USAGE = `ccm-browser <명령> [인자]  —  CCM 에서 이 세션 옆 브
 const [sock, cmd, ...argv] = process.argv.slice(2);
 const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
 if (!cmd || /^(-h|--help|help)$/.test(cmd)) done(USAGE, 0);
-const me = process.env.CLAUDE_CODE_SESSION_ID;
-if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 실행 중인 Claude Code 세션에서만 쓸 수 있습니다.', 1);
+const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
+if (!me) done('세션 id (CLAUDE_CODE_SESSION_ID · CODEX_THREAD_ID) 가 없습니다. CCM 에서 실행 중인 Claude Code · Codex 세션에서만 쓸 수 있습니다.', 1);
 if (cmd === 'js' && !argv.length) argv.push(fs.readFileSync(0, 'utf8'));
 else if (cmd === 'tab' && argv[1] === 'js' && argv.length === 2) argv.push(fs.readFileSync(0, 'utf8')); // tab <n> js <<'EOF'
 
@@ -46,4 +46,4 @@ c.on('end', () => {
   if (r.error) done(r.error, 1);
   done(r.text || '', 0);
 });
-c.on('error', () => done('CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「브라우저 조작」이 켜져 있는지 확인하세요.', 1));
+c.on('error', () => done(process.env.CODEX_SANDBOX ? 'Codex 샌드박스 안이라 CCM 에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인합니다).' : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「브라우저 조작」이 켜져 있는지 확인하세요.', 1));

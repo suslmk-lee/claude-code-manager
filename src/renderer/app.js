@@ -1801,7 +1801,7 @@ document.addEventListener('keydown', (e) => {
 // the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
 function brButton(s) {
   const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
-  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `Claude 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
+  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `${isCodex(s) ? 'Codex' : 'Claude'} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
     ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
 }
 

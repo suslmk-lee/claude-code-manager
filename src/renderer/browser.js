@@ -242,10 +242,11 @@ function renderAgent(b) {
   if (!bar) { bar = el('div', { id: 'br-ctl' }); views.append(bar); }
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
   const ti = (s) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: s }));
+  const who = isCodex(b.s) ? 'Codex' : 'Claude'; // the session driving it (ccm-browser from a Codex tab too)
   bar.hidden = !on && !b.mode; bar.className = b.mode || '';
-  bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti('Claude 가 조작 중'), el('span', { class: 'act', text: b.agent.what }),
-    el('button', { text: '직접 하기', 'data-tip': '내가 잠시 조작합니다. 그동안 Claude 의 명령은 기다리게 합니다', onclick: set('user') }),
-    el('button', { class: 'stop', text: '멈추기', 'data-tip': 'Claude 에게 브라우저 조작을 그만두라고 알립니다', onclick: set('stopped') })]
+  bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti(`${who} 가 조작 중`), el('span', { class: 'act', text: b.agent.what }),
+    el('button', { text: '직접 하기', 'data-tip': `내가 잠시 조작합니다. 그동안 ${who} 의 명령은 기다리게 합니다`, onclick: set('user') }),
+    el('button', { class: 'stop', text: '멈추기', 'data-tip': `${who} 에게 브라우저 조작을 그만두라고 알립니다`, onclick: set('stopped') })]
     : b.mode === 'user' ? [el('i', { class: 'ring' }), ti('내가 조작 중 · Claude 는 기다림'), el('button', { text: 'Claude 에게 돌려주기', onclick: set(null) })]
     : b.mode === 'stopped' ? [el('i', { class: 'dot' }), ti('Claude 의 조작을 멈췄습니다'), el('button', { text: '다시 허용', onclick: set(null) })] : []));
 }

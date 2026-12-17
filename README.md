@@ -295,6 +295,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   groups accounts by site with a status dot, role chips, 매번 묻기 edged in yellow, and per account 고치기 (name · role · note ·
   new password · SSO sites · ID visible) with its own log, and 복제. The pane's 「저장할까요?」 is a card with a named box each and
   checks the name against the password as you type.
+- **Codex 에서 ccm-show · ccm-browser** — with the browser feature on, both skills are also written to `~/.codex/skills` (where
+  ccm-send's Codex copy lives): the commands name the session by `CODEX_THREAD_ID` when there is no `CLAUDE_CODE_SESSION_ID`,
+  which is the id the Codex tab is listed under, so its own pane opens. No `open` guard there (Codex has no settings.json hooks);
+  the SKILL.md says to view a `shot` with view_image, and that inside Codex's sandbox the socket is refused (EPERM), so the
+  command asks to run outside it — the error says so too. The pane's bar and the 브라우저 button say 「Codex 가 조작 중」.
 - **ccm-show** — a session shows a file it made (a mockup PNG, an HTML page) in the 브라우저 pane of the CCM the user is
   looking at, which may be on another PC where `open` shows nothing: `ccm-show <file> [files it uses…]` opens the first file in
   a new tab of that session's pane (a notification when the session is off screen; not the pane's remembered address).

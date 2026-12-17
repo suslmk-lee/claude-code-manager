@@ -3,7 +3,7 @@
 // looking at — which may run on another PC, where `open` would show nothing. Everything that can show it listens in
 // ~/.ccm-host/show/: the host of each CCM connected over ssh (src/host.js, pc-*.sock: it sends the file up that line) and the
 // CCM on this PC (src/browserctl.js, app-*.sock: a link to its team socket). The command asks them all; the session is known
-// by CLAUDE_CODE_SESSION_ID. Run as `<node> ccmshow.js <file> [file…]` by the wrapper next to the skill.
+// by CLAUDE_CODE_SESSION_ID (Claude Code) or CODEX_THREAD_ID (Codex: ~/.codex/skills, same command). Run as `<node> ccmshow.js <file> [file…]` by the wrapper next to the skill.
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
@@ -30,14 +30,15 @@ description: 만든 파일(시안 PNG · HTML · SVG · PDF, 문서 PPTX · DOCX
 - 시안이 여러 개면 파일마다 한 번씩 부릅니다 (탭이 하나씩 생김).
 - 보낸 뒤에는 무엇을 띄웠는지 사용자에게 짧게 말합니다. 실패하면 파일 경로를 알려 줍니다.
 `;
-// the skill's folder: SKILL.md, the wrapper (sh) whose command line `run` runs this file, and the open guard
-function install(dir, name, run) {
+// the skill's folder: SKILL.md, the wrapper (sh) whose command line `run` runs this file, and the open guard.
+// codexNote: the folder is Codex's (~/.codex/skills) — that note goes at the end, and no guard (Codex has no settings.json hooks)
+function install(dir, name, run, codexNote) {
   fs.mkdirSync(dir, { recursive: true });
   const bin = path.join(dir, 'ccm-show');
   fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`);
   fs.chmodSync(bin, 0o755);
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), SKILL(name, bin));
-  guard(dir, true);
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), SKILL(name, bin) + (codexNote || ''));
+  if (!codexNote) guard(dir, true);
 }
 // Sessions kept `open`-ing what they had just shown (a mockup in Preview, a page in a browser) despite the skill's text: a
 // second window the user did not want. A PreToolUse hook (Bash) in the profile's settings.json stops a command that opens a
@@ -86,8 +87,8 @@ async function main() {
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
   const args = process.argv.slice(2);
   if (!args.length || /^(-h|--help|help)$/.test(args[0])) done('ccm-show <파일> [같이 보낼 파일…]  —  파일을 사용자가 보고 있는 CCM 의 브라우저 칸에 띄웁니다', 0);
-  const me = process.env.CLAUDE_CODE_SESSION_ID;
-  if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code 세션에서만 쓸 수 있습니다.', 1);
+  const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID; // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
+  if (!me) done('세션 id (CLAUDE_CODE_SESSION_ID · CODEX_THREAD_ID) 가 없습니다. CCM 에서 보는 Claude Code · Codex 세션에서만 쓸 수 있습니다.', 1);
   const files = args.map((f) => path.resolve(f));
   let size = 0;
   for (const f of files) {
@@ -101,6 +102,7 @@ async function main() {
   const rs = (await Promise.all(socks.map((s) => ask(s, { me, fn: 'show', args: { files } })))).filter(Boolean);
   const ok = rs.filter((r) => !r.error);
   if (ok.length) done(ok.map((r) => r.text).join('\n'), 0);
+  if (!rs.length && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인합니다).', 1);
   done(rs[0]?.error || 'CCM 에 닿지 않습니다. 이 세션을 보는 CCM 이 켜져 있지 않습니다 (다른 PC 의 CCM 이면 이 PC 에 연결되어 있어야 하고, 이 PC 의 CCM 이면 설정 › 실험 기능에서 「브라우저 조작」이 켜져 있어야 합니다).', 1);
 }
 
