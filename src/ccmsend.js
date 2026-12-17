@@ -28,7 +28,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   - \`--codex\` · \`--agy\`: 사용자가 Codex · Antigravity(agy) 에 맡기라고 했을 때. CCM 창에 그 CLI 의 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만). 이어서 보낼 때는 답에 나온 짧은 id 를 씁니다 (그 CLI 가 대화 이름을 따로 정함).
 
 받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
-받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 이름이 겹치면 짧은 id 로 보냅니다.
+받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 꺼진 백그라운드 세션은 보내면 CCM 이 다시 켜서 전합니다. list 의 「쉬는 중」 은 그 세션이 지금 일하지 않는다는 뜻입니다 — 회신을 기다리는데 쉬는 중이면 회신 없이 끝난 것입니다. 이름이 겹치면 짧은 id 로 보냅니다.
 사용자가 보내라고 한 것만 보내고, 보낸 뒤에는 누구에게 무엇을 보냈는지 사용자에게 짧게 말합니다.
 
 ## 받았을 때
@@ -243,10 +243,15 @@ function uninstall({ profiles, name }) {
 const REPLY = (short) => `\n(결과를 돌려줄 때는 ccm-send 스킬로 \`ccm-send ${short} (회신) <결과 요약>\` 을 실행합니다 — 답글에 (회신) 만 쓰면 보낸 세션에 가지 않습니다)`;
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
-function resolve(all, me, { to, text, list, cwd, model, cli }) {
-  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : s.kind === 'agy' ? ' (agy)' : ' (터미널)'} — ${s.cwd || ''}`;
-  const open = all.filter((s) => s.live && s.sessionId !== me);
-  if (list) return { text: open.map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션만 받습니다)' };
+// A stopped background session (its worker gone: a restart, a crash) still takes messages: sendFromSession wakes it (respawn)
+// first. Before, it left the list and senders took it for lost (12/17). The list shows those of the last 3 days
+const asleep = (s) => !s.live && s.kind === 'background';
+// what the session is doing, so a sender waiting for a (회신) can tell a session still working from one that stopped without one
+const doing = (s) => (!s.live ? '꺼짐 · 보내면 다시 켜서 전함' : s.job?.needs || s.state === 'blocked' ? '답 기다림' : s.status === 'busy' ? '일하는 중' : '쉬는 중');
+function resolve(all, me, { to, text, list, cwd, model, cli }, now = Date.now()) {
+  const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : s.kind === 'agy' ? ' (agy)' : ' (터미널)'} · ${doing(s)} — ${s.cwd || ''}`;
+  const open = all.filter((s) => (s.live || asleep(s)) && s.sessionId !== me);
+  if (list) return { text: open.filter((s) => s.live || now - (s.lastActivity || 0) < 3 * 864e5).map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션과 꺼진 백그라운드 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || !body) return { error: '받을 세션과 메시지가 필요합니다.' };
   const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}${/^\(회신\)/.test(body) ? '' : REPLY(short)}`;

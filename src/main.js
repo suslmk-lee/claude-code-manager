@@ -437,8 +437,14 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli }) {
     return { text: r.sent };
   }
   if (t.kind !== 'background') return { text: ccmsend.posted(r.sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, r.text]) : ccmsend.post(t.sessionId, r.text)) }; // no attach: its inbox, on its PC
-  await sendToSession({ short: t.short, cwd: t.cwd, text: r.text, profile: t.profile });
-  return { text: r.sent };
+  if (!t.live) { // stopped background session: back where it was (respawn, the phone's 켜기), then sent like the rest
+    const w = await data.agentAction('respawn', t.short, t.profile).catch((e) => ({ ok: false, output: e.message }));
+    if (!w.ok) return { error: `${t.name} 는 꺼져 있고 다시 켜지 못해 보내지 않았습니다: ${w.output}` };
+  }
+  for (let i = 0; ; i++) { // a worker just respawned may refuse attach for a moment
+    try { await sendToSession({ short: t.short, cwd: t.cwd, text: r.text, profile: t.profile }); break; } catch (e) { if (t.live || i >= 4) return { error: `${t.name} 에 메시지를 넣지 못했습니다 (보내지 않음): ${e.message}` }; await sleep(2000); }
+  }
+  return { text: t.live ? r.sent : `${r.sent} · 꺼져 있어 다시 켜고 보냄` };
 }
 // ccm-send new --codex · --agy: Codex · agy have no background sessions, so a tab like the 새 세션 dialog's opens in the window
 // (beside the others, the screen stays where it is) and its terminal starts the CLI with the first message. The conversation

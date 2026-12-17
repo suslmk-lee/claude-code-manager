@@ -155,14 +155,16 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.equal(settings(profiles[1]).hooks.SessionStart.length, 1);
   // who `to` names: any running session but the sender (a terminal one by inbox), a 원격 PC's by name, short id or name@PC
   const S = (sessionId, short, name, o = {}) => ({ sessionId, short, name, live: true, kind: 'background', cwd: '/w', profile: 'default', ...o });
-  const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' })];
+  const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' }),
+    S('s-7', 'ffff6666', 'nap', { live: false, lastActivity: Date.now() - 3600e3 }), S('s-8', 'abab7777', 'gone', { live: false, kind: 'interactive' }), S('s-9', 'cdcd8888', 'busy', { status: 'busy' })];
   const r = ccmsend.resolve(all, 'me-1', { to: '@ CCM', text: ' 알림 고쳐 ' });
   assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate (aaaa1111) → CCM] 알림 고쳐\n(결과를 돌려줄 때는 ccm-send 스킬로 `ccm-send aaaa1111 (회신) <결과 요약>` 을 실행합니다 — 답글에 (회신) 만 쓰면 보낸 세션에 가지 않습니다)');
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM', text: '(회신) 고쳤습니다' }).text, '[mate (aaaa1111) → CCM] (회신) 고쳤습니다'); // a reply asks for none assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM@MAC_M1', text: 'x' }).target.short, 'c502e4a2');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x' }).error, /여럿입니다[^]*bbbb2222[^]*cccc3333/);
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'cccc3333', text: 'x' }).target.name, 'dup');
-  assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /꺼져 있어/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).target.live, false); // a stopped background session: main wakes it, then sends
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'gone', text: 'x' }).error, /꺼져 있어/); // a closed terminal one: nothing to wake
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).target.kind, 'interactive');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'mate', text: 'x' }).error, /세션이 없습니다/); // not to itself
   // ccm-send new: a session to start on the sender's PC and profile, its first message headed like any other
@@ -177,7 +179,8 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'codex' }).error, /CCM 이 켜진 PC/);
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 CLI/);
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
-  assert.doesNotMatch(l, /mate|off/); assert.match(l, /eeee5555 {2}term \(터미널\)/);
+  assert.doesNotMatch(l, /mate|off|gone/); assert.match(l, /eeee5555 {2}term \(터미널\) · 쉬는 중/); // off :: stopped over 3 days ago, still reachable by name
+  assert.match(l, /ffff6666 {2}nap · 꺼짐 · 보내면 다시 켜서 전함/); assert.match(l, /cdcd8888 {2}busy · 일하는 중/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: false }), /아직 받을 준비가 안 됐습니다/);
 });

@@ -310,7 +310,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **ccm-send** — a session sends a message to another session this CCM shows, a 원격 PC's included (Claude Code's own
   session messaging sees only its own PC): `ccm-send list` · `ccm-send <name | short id | name@PC> <message>` (no message:
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
-  (`ccmsend.resolve`: running sessions, not the sender; a name shared by several asks for the short id) and puts
+  (`ccmsend.resolve`: running sessions and stopped background ones, not the sender; a name shared by several asks for the short
+  id; `list` adds what each is doing — 일하는 중 · 쉬는 중 · 답 기다림 — and background sessions stopped in the last 3 days as
+  「꺼짐 · 보내면 다시 켜서 전함」: a message to one respawns it first, so a restart that took its worker no longer loses it) and puts
   `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
   session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
   host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,
