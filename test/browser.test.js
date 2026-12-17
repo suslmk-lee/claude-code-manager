@@ -169,6 +169,12 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.deepEqual(n.create, { cwd: '/w/api', name: 'api', profile: '@MAC_M1' }); assert.equal(n.text, '[CCM (c502e4a2) → api] 로그인 만들어');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x', cwd: '/w' }).error, /이미 실행 중/);
   assert.ok(ccmsend.resolve(all, 's-2', { to: 'dup', text: 'x', cwd: '/w' }).create); // that name runs on another PC only
+  // --model: a value only (never an option of its own); --codex · --agy: a tab in this CCM's window, no profile, not from a 원격 PC
+  assert.deepEqual(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', model: 'claude-sonnet-5-5' }).create, { cwd: '/w', name: 'api', profile: '@MAC_M1', model: 'claude-sonnet-5-5' });
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', model: '--dangerously-skip-permissions' }).error, /모델 이름이 올바르지 않습니다/);
+  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'agy', model: 'gemini-3-pro' }).create, { cwd: '/w', name: 'api', profile: undefined, model: 'gemini-3-pro', cli: 'agy' });
+  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'codex' }).error, /CCM 이 켜진 PC/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 CLI/);
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
   assert.doesNotMatch(l, /mate|off/); assert.match(l, /eeee5555 {2}term \(터미널\)/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);

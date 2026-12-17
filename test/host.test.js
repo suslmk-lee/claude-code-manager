@@ -65,6 +65,12 @@ test('원격 PC host: ccm-show sends the files up as an event', { skip: process.
     assert.deepEqual([msg.me, msg.args], ['sess-9', { to: '@ mate', text: '알림 고쳐' }]);
     p.stdin.write(JSON.stringify({ id: 7, fn: 'msgDone', args: [msg.id, { text: '보냄: mate (aaaa1111)' }] }) + '\n');
     assert.deepEqual(await sent, { code: 0, out: '보냄: mate (aaaa1111)\n' });
+    // ccm-send new from here: its folder (on this PC) and options go up too, or the CCM takes the name for a session to send to
+    const made = new Promise((res) => { const c = spawn(send, ['new', '--model', 'opus', work, 'api', '로그인'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
+    let nw; for (const t0 = Date.now(); !(nw = evs.find((e) => e.ev === 'msg' && e.args.cwd)) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(nw.args, { to: 'api', text: '로그인', cwd: work, model: 'opus' });
+    p.stdin.write(JSON.stringify({ id: 8, fn: 'msgDone', args: [nw.id, { text: '만듦' }] }) + '\n');
+    assert.equal(await made, 0);
     // this PC's own CCM takes them away (its own copy over ours, removed with its hook when its features go off): the host puts them back
     const settings = path.join(dir, '.claude', 'settings.json'), hooked = () => fs.existsSync(settings) && fs.readFileSync(settings, 'utf8').includes('ccm-inbox');
     fs.writeFileSync(settings, '{}'); fs.rmSync(path.dirname(send), { recursive: true }); fs.rmSync(path.dirname(bin), { recursive: true });

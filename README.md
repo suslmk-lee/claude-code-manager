@@ -313,6 +313,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must
   exist): main.js calls `data.newSession` on the sender's PC and profile with the first message headed like any other, so the new
   session works in the background, shows in the list, takes further messages by name and answers with `(회신)` when done.
+  Options before the folder: `--model <m>` (Claude `--model`, Codex `-m`, agy `--model`; a value only, never starting with
+  `-`), and `--codex` / `--agy` for a job the user gives to Codex or Antigravity: those have no background sessions, so
+  `newCliFromSession` asks the window's `ccmNewCli` for the same tab as the 새 세션 dialog's (`cliLocal`), added without
+  taking the screen, its terminal started at once; the answer names the conversation (the codex · agy under that tab's pty,
+  within 30 s; a folder the CLI does not trust yet waits on its question) by short id, which further messages use (the CLI
+  names it itself). Only from a session on the PC whose CCM window it is. A 원격 PC's session's `new` reaches the CCM too:
+  host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,

@@ -418,9 +418,10 @@ team.init(app.getPath('userData'), {
   msg: (me, args) => sendFromSession(me, args),
 });
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
-async function sendFromSession(me, { to, text, list, cwd }) {
+async function sendFromSession(me, { to, text, list, cwd, model, cli }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine), me, { to, text, list, cwd }); // 원격 PC 의 Codex · agy 는 받을 길이 없다 (그 PC 에 훅이 없음)
+  const r = ccmsend.resolve((await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine), me, { to, text, list, cwd, model, cli }); // 원격 PC 의 Codex · agy 는 받을 길이 없다 (그 PC 에 훅이 없음)
+  if (r.create?.cli) return newCliFromSession(r.create, r.text);
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output}` };
@@ -437,6 +438,23 @@ async function sendFromSession(me, { to, text, list, cwd }) {
   if (t.kind !== 'background') return { text: ccmsend.posted(r.sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, r.text]) : ccmsend.post(t.sessionId, r.text)) }; // no attach: its inbox, on its PC
   await sendToSession({ short: t.short, cwd: t.cwd, text: r.text, profile: t.profile });
   return { text: r.sent };
+}
+// ccm-send new --codex · --agy: Codex · agy have no background sessions, so a tab like the 새 세션 dialog's opens in the window
+// (beside the others, the screen stays where it is) and its terminal starts the CLI with the first message. The conversation
+// id comes once the CLI writes it: the codex · agy whose process runs under that tab's pty. Further messages go to that pty
+async function newCliFromSession({ cli, cwd, name, model }, prompt) {
+  const label = cli === 'codex' ? 'Codex' : 'agy';
+  if (!(cli === 'codex' ? codex : agy).bin()) return { error: `이 PC 에 ${label} CLI 가 없습니다.` };
+  if (!win || win.isDestroyed()) return { error: `CCM 창이 닫혀 있어 ${label} 탭을 열 수 없습니다.` };
+  const ptyId = await win.webContents.executeJavaScript(`ccmNewCli(${JSON.stringify({ cli, cwd, name, prompt, model })})`).catch(() => null);
+  if (!ptyId) return { error: `${label} 탭을 열지 못했습니다.` };
+  for (const t0 = Date.now(); Date.now() - t0 < 30000 && ptys.has(ptyId); await sleep(1000)) {
+    for (const s of (await (cli === 'codex' ? codex : agy).listSessions().catch(() => [])).filter((x) => x.live && x.pid)) {
+      if ((await cliPty(s.pid, cli)) === ptyId) return { text: `만듦: ${name} (${label} · ${s.short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${s.short} <지시>` };
+    }
+  }
+  return ptys.has(ptyId) ? { text: `만듦: ${name} (${label}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화 id 가 나오지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리고 있을 수 있음). 사용자에게 그 탭을 보라고 알리고, 시작되면 ccm-send list 로 찾아 보내세요.` }
+    : { error: `${label} 탭의 CLI 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.` };
 }
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');

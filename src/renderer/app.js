@@ -1365,18 +1365,11 @@ dlg.onclose = async () => {
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
-  if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js cliPty)
-    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
-  }
+  if (mode === 'codex' || mode === 'agy') { const local = cliLocal(mode, { cwd, name, prompt, model: mode === 'codex' ? opts.model : '', codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
   if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
     const id = crypto.randomUUID();
     let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent, addDirs }); } catch (e) { return alert(e.message); }
     const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name: name || `${baseName(cwd)} (SAMANDA)`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
-    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
-  }
-  if (mode === 'agy') { // 이 탭에서 agy 를 띄운다 :: 첫 입력으로 대화가 생기면 목록의 agy 대화로 합쳐짐 (adoptCliTabs)
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'agy', profile: 'agy', name: name || `${baseName(cwd)} (agy)`, cwd, args: prompt ? ['-i', prompt] : [] };
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session
@@ -1408,6 +1401,26 @@ dlg.onclose = async () => {
   S.tab = 'terminal';
   openSession(local.sessionId);
 };
+
+// a Codex · agy tab (the 새 세션 dialog's, ccm-send new --codex · --agy): a terminal that runs the CLI in cwd. Codex: --no-daemon
+// so this tab's codex holds the conversation itself (main.js cliPty), YOLO unless the dialog was set to ask. Its conversation,
+// once there, takes the tab over (adoptCliTabs)
+function cliLocal(cli, { cwd, name, prompt, model, codexYolo }) {
+  const args = cli === 'codex' ? ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(model ? ['-m', model] : []), ...(prompt ? [prompt] : [])]
+    : [...(model ? ['--model', model] : []), ...(prompt ? ['-i', prompt] : [])];
+  return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${cli === 'codex' ? 'Codex' : 'agy'})`, cwd, args };
+}
+// ccm-send new --codex · --agy (main.js newCliFromSession): that tab added beside the others without taking the screen, its
+// terminal started at once (sized when first shown). → its pty id
+async function ccmNewCli({ cli, cwd, name, prompt, model }) {
+  let codexYolo; try { codexYolo = JSON.parse(localStorage.getItem('newSessionOpts') || '{}').codexYolo; } catch { /* default */ }
+  const s = cliLocal(cli, { cwd, name, prompt, model, codexYolo });
+  S.local.push(s); S.tabs.push(s.sessionId);
+  S.terms.set(s.sessionId, createTerm(s));
+  await attach(s);
+  renderSessionList(); renderTabs();
+  return S.terms.get(s.sessionId)?.ptyId || null;
+}
 
 // ---------- right-click menu on a session row or tab ----------
 const ctx = $('#ctx');
