@@ -155,22 +155,61 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.equal(settings(profiles[1]).hooks.SessionStart.length, 1);
   // who `to` names: any running session but the sender (a terminal one by inbox), a 원격 PC's by name, short id or name@PC
   const S = (sessionId, short, name, o = {}) => ({ sessionId, short, name, live: true, kind: 'background', cwd: '/w', profile: 'default', ...o });
-  const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' })];
+  const all = [S('me-1', 'aaaa1111', 'mate'), S('s-2', 'c502e4a2', 'CCM', { machine: 'MAC_M1', profile: '@MAC_M1' }), S('s-3', 'bbbb2222', 'dup'), S('s-4', 'cccc3333', 'dup'), S('s-5', 'dddd4444', 'off', { live: false }), S('s-6', 'eeee5555', 'term', { kind: 'interactive' }),
+    S('s-7', 'ffff6666', 'nap', { live: false, lastActivity: Date.now() - 3600e3 }), S('s-8', 'abab7777', 'gone', { live: false, kind: 'interactive' }), S('s-9', 'cdcd8888', 'busy', { status: 'busy' })];
   const r = ccmsend.resolve(all, 'me-1', { to: '@ CCM', text: ' 알림 고쳐 ' });
-  assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate (aaaa1111) → CCM] 알림 고쳐'); assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
+  assert.equal(r.target.short, 'c502e4a2'); assert.equal(r.text, '[mate (aaaa1111) → CCM] 알림 고쳐\n(결과를 돌려줄 때는 ccm-send 스킬로 `ccm-send aaaa1111 (회신) <결과 요약>` 을 실행합니다 — 답글에 (회신) 만 쓰면 보낸 세션에 가지 않습니다)');
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM', text: '(회신) 고쳤습니다' }).text, '[mate (aaaa1111) → CCM] (회신) 고쳤습니다'); // a reply asks for none assert.equal(r.sent, '보냄: CCM @MAC_M1 (c502e4a2)');
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'CCM@MAC_M1', text: 'x' }).target.short, 'c502e4a2');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x' }).error, /여럿입니다[^]*bbbb2222[^]*cccc3333/);
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'cccc3333', text: 'x' }).target.name, 'dup');
-  assert.match(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).error, /꺼져 있어/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'off', text: 'x' }).target.live, false); // a stopped background session: main wakes it, then sends
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'gone', text: 'x' }).error, /꺼져 있어/); // a closed terminal one: nothing to wake
   assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: 'x' }).target.kind, 'interactive');
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'mate', text: 'x' }).error, /세션이 없습니다/); // not to itself
   // ccm-send new: a session to start on the sender's PC and profile, its first message headed like any other
   const n = ccmsend.resolve(all, 's-2', { to: 'api', text: '로그인 만들어', cwd: '/w/api' });
-  assert.deepEqual(n.create, { cwd: '/w/api', name: 'api', profile: '@MAC_M1' }); assert.equal(n.text, '[CCM (c502e4a2) → api] 로그인 만들어');
+  assert.deepEqual(n.create, { cwd: '/w/api', name: 'api', profile: '@MAC_M1' }); assert.match(n.text, /^\[CCM \(c502e4a2\) → api\] 로그인 만들어\n\(결과를 돌려줄 때는 ccm-send 스킬로 `ccm-send c502e4a2 \(회신\)/);
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x', cwd: '/w' }).error, /이미 실행 중/);
   assert.ok(ccmsend.resolve(all, 's-2', { to: 'dup', text: 'x', cwd: '/w' }).create); // that name runs on another PC only
+  // --model: a value only (never an option of its own); --codex · --agy: a tab in this CCM's window, no profile, not from a 원격 PC
+  assert.deepEqual(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', model: 'claude-sonnet-5-5' }).create, { cwd: '/w', name: 'api', profile: '@MAC_M1', model: 'claude-sonnet-5-5' });
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', model: '--dangerously-skip-permissions' }).error, /모델 이름이 올바르지 않습니다/);
+  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'agy', model: 'gemini-3-pro' }).create, { cwd: '/w', name: 'api', profile: undefined, model: 'gemini-3-pro', cli: 'agy' });
+  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'codex' }).error, /CCM 이 켜진 PC/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 CLI/);
+  // --samanda: Claude Code on the samanda profile, a tab in this CCM's window (not from a 원격 PC); one that ended takes messages (wakes)
+  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda', model: 'SAMANDA-V3' }).create, { cwd: '/w', name: 'api', profile: 'samanda', samanda: true, model: 'SAMANDA-V3' });
+  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda' }).error, /SAMANDA 새 세션은 CCM 이 켜진 PC/);
+  const ended = [...all, { sessionId: 'sam-1', short: 'aaaa9999', name: 'sam', kind: 'interactive', live: false, wakes: true, lastActivity: Date.now(), cwd: '/w' }];
+  assert.equal(ccmsend.resolve(ended, 'me-1', { to: 'sam', text: '이어서' }).target.short, 'aaaa9999');
+  assert.match(ccmsend.resolve(ended, 'me-1', { list: true }).text, /aaaa9999 {2}sam \(터미널\) · 꺼짐 · 보내면 다시 켜서 전함/);
   const l = ccmsend.resolve(all, 'me-1', { list: true }).text;
-  assert.doesNotMatch(l, /mate|off/); assert.match(l, /eeee5555 {2}term \(터미널\)/);
+  assert.doesNotMatch(l, /mate|off|gone/); assert.match(l, /eeee5555 {2}term \(터미널\) · 쉬는 중/); // off :: stopped over 3 days ago, still reachable by name
+  assert.match(l, /ffff6666 {2}nap · 꺼짐 · 보내면 다시 켜서 전함/); assert.match(l, /cdcd8888 {2}busy · 일하는 중/);
+  // stop · close: a running session named like a message's target; who may is main's check (owners). (알림) asks for no reply
+  const st = ccmsend.resolve(all, 'me-1', { act: 'stop', to: 'term', text: '다른 모델로 넘어감' });
+  assert.deepEqual([st.target.short, st.act, st.reason, st.from], ['eeee5555', 'stop', '다른 모델로 넘어감', { sessionId: 'me-1', short: 'aaaa1111', name: 'mate' }]);
+  assert.equal(ccmsend.resolve(all, 'me-1', { act: 'close', to: 'cccc3333' }).act, 'close'); // no reason: fine
+  assert.match(ccmsend.resolve(all, 'me-1', { act: 'stop', to: 'off' }).error, /이미 꺼져/);
+  assert.match(ccmsend.resolve(all, 'me-1', { act: 'kill', to: 'term' }).error, /모르는 명령/);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '(알림) 막힘' }).text, '[mate (aaaa1111) → term] (알림) 막힘');
+  assert.deepEqual(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w' }).from, { sessionId: 's-2', short: 'c502e4a2', name: 'CCM' });
+  assert.equal(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w' }).machine, 'MAC_M1'); // made on the sender's PC: its record says so
+  // list carries main's mark (safeguards · a stop) after the state
+  const marked = all.map((x) => (x.short === 'cdcd8888' ? { ...x, mark: ccmsend.markOf({ refusals: 2, fallback: { from: 'claude-opus-5-5', to: 'claude-opus-4-8' }, stopped: { auto: true, act: 'stop', reason: '안전장치 → claude-opus-4-8' } }) } : x));
+  assert.match(ccmsend.resolve(marked, 'me-1', { list: true }).text, /cdcd8888 {2}busy · 일하는 중 · 안전장치로 끊김 2번 · 모델 바뀜 \(claude-opus-5-5 → claude-opus-4-8\) · CCM 이 자동으로 멈춤: 안전장치 → claude-opus-4-8/);
+  assert.equal(ccmsend.markOf({ stopped: { by: 'Akashiq (2)', act: 'close', reason: '' } }), 'Akashiq (2) 가 끝냄');
+  assert.equal(ccmsend.markOf(undefined), '');
+  // remove (보관): any not yet archived, live or not; an archived one leaves list but still takes a message (main takes it out)
+  assert.equal(ccmsend.resolve(all, 'me-1', { act: 'remove', to: 'off', text: '끝남' }).target.short, 'dddd4444');
+  const arch = all.map((x) => (x.short === 'ffff6666' ? { ...x, archived: { by: 'mate', at: 1 } } : x));
+  assert.match(ccmsend.resolve(arch, 'me-1', { act: 'remove', to: 'nap' }).error, /이미 보관했습니다/);
+  assert.doesNotMatch(ccmsend.resolve(arch, 'me-1', { list: true }).text, /ffff6666/);
+  assert.equal(ccmsend.resolve(arch, 'me-1', { to: 'nap', text: '하나 더' }).target.short, 'ffff6666');
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '(회신) 끝' }).reply, true);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '다음 일' }).reply, false);
+  assert.equal(ccmsend.markOf({ stopped: { by: 'mate', act: 'remove' } }), 'mate 가 보관');
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: false }), /아직 받을 준비가 안 됐습니다/);
 });
@@ -307,4 +346,56 @@ test('ccm-show: an Office document opens as its Quick Look preview (all pages, n
   assert.match(deck, /src="Attachment\d+\.pdf\.png"/);
   if (['PowerPoint', 'Word', 'Excel'].some((a) => fs.existsSync(`/Applications/Microsoft ${a}.app/Contents/Resources/applicationfontmetadata.json`)))
     assert.match(deck, /@font-face \{ font-family: "Calibri"; src: url\("file:\/\/\/Applications\/Microsoft[^"]*\/DFonts\/Calibri\.ttf"\); font-weight: 400; font-style: normal; \}/);
+});
+
+test('ccm-send: safeguard events from transcript lines (fields, not notice text) and the owners record', () => {
+  const ccmsend = require('../src/ccmsend');
+  const L = (o) => JSON.stringify(o);
+  const lines = [
+    L({ type: 'assistant', message: { model: 'claude-opus-5-5', stop_reason: 'refusal', content: [] } }),
+    L({ type: 'system', subtype: 'informational', level: 'notice', content: 'safeguards stopped this response' }),
+    L({ type: 'system', subtype: 'model_refusal_fallback', level: 'warning', trigger: 'refusal', scope: 'session', originalModel: 'claude-opus-5-5', fallbackModel: 'claude-opus-4-8', apiRefusalCategory: 'cyber' }),
+    L({ type: 'assistant', message: { model: 'claude-opus-4-8', stop_reason: 'tool_use', content: [{ type: 'text', text: 'the word refusal in an answer' }] } }),
+    L({ type: 'user', message: { content: 'stop_reason refusal model_refusal_fallback' } }),
+    '{ broken refusal',
+  ].join('\n');
+  assert.deepEqual(ccmsend.safeguards(lines), [{ kind: 'refusal', model: 'claude-opus-5-5' }, { kind: 'fallback', from: 'claude-opus-5-5', to: 'claude-opus-4-8', category: 'cyber' }]);
+  assert.deepEqual(ccmsend.safeguards(''), []);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmo-')), 'ccmsend-owners.json'), now = Date.now();
+  assert.deepEqual(ccmsend.owners(file), {}); // none yet
+  const o = { [ccmsend.ownKey({ short: 'f3cb3828' })]: { owner: { sessionId: 'd75d359b-x' }, child: 'f3cb3828', created: now }, ':old00000': { created: now - 15 * 864e5 } };
+  ccmsend.saveOwners(file, o, now);
+  assert.deepEqual(Object.keys(ccmsend.owners(file)), [':f3cb3828']); // over 14 days: gone
+  assert.equal(ccmsend.ownKey({ machine: 'MAC_M1', short: 'abcd1234' }), 'MAC_M1:abcd1234');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test('ccm-send: the folder-trust question — Enter only once Yes is the chosen line (agy: Yes first; Claude Code in a repo: No first)', () => {
+  const ccmsend = require('../src/ccmsend');
+  const agy = [' Do you trust the contents of this project?', ' > Yes, I trust this folder', '   No, exit', ' ↑/↓ Navigate · enter Confirm'];
+  assert.equal(ccmsend.trustPick(agy), 'yes');
+  const claude = [' Quick safety check: Is this a project you created or one you trust?', ' ❯ No, exit', '   Yes, I trust this folder and its repository', ' enter to confirm · esc to cancel'];
+  assert.equal(ccmsend.trustPick(claude), 'down');
+  assert.equal(ccmsend.trustPick([' ❯ 1. Yes, I trust this folder', '   2. No, exit']), 'yes');
+  assert.equal(ccmsend.trustPick(['   Yes, I trust this folder', ' › No, exit']), 'up');
+  assert.equal(ccmsend.trustPick(['   Yes, I trust this folder', '   No, exit']), null); // no choice drawn yet: nothing pressed
+  assert.equal(ccmsend.trustPick([' > hello', ' Welcome to the Antigravity CLI']), null);
+  assert.equal(ccmsend.trustPick(null), null);
+});
+test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not working · waiting · on screen', () => {
+  const ccmsend = require('../src/ccmsend'), H = 3600e3, now = 100 * H;
+  const S = (short, o = {}) => ({ sessionId: `id-${short}`, short, name: short, live: true, kind: 'background', lastActivity: now - 30 * H, ...o });
+  const all = [S('aaaa0001'), S('aaaa0002', { status: 'busy' }), S('aaaa0003', { state: 'blocked' }), S('aaaa0004'), S('aaaa0005', { lastActivity: now - 2 * H }), S('aaaa0006'), S('aaaa0007'), S('aaaa0008', { machine: 'MAC_M1' })];
+  const E = (child, o = {}) => ({ owner: { sessionId: 'maker' }, child, machine: '', created: 0, repliedAt: now - 25 * H, ...o });
+  const o = { a1: E('aaaa0001'), a2: E('aaaa0002'), a3: E('aaaa0003'), a4: E('aaaa0004', { repliedAt: undefined }), a5: E('aaaa0005'), a6: E('aaaa0006', { lastSentAt: now - 3 * H }), a7: E('aaaa0007', { archived: { at: 1 } }), a8: E('aaaa0008', { machine: 'MAC_M1' }), a9: E('aaaa0001') };
+  const due = (opt) => ccmsend.sweepDue(o, all, { now, ...opt }).map(({ t }) => t.short);
+  // 1 · 8 (a 원격 PC's) · 9 (same session, second record) :: 2 working, 3 waiting, 4 never answered, 5 active 2h ago, 6 sent to 3h ago, 7 archived
+  assert.deepEqual(due({ hours: 24 }), ['aaaa0001', 'aaaa0008', 'aaaa0001']);
+  assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), ['aaaa0008']); // the tab on the user's screen is left alone
+  assert.deepEqual(due({ hours: 0 }), []); // 끔
+  assert.deepEqual(due({ hours: 72 }), []);
+  // an archived record outlives the 14 days: the session stays hidden until the user deletes it
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmo-')), 'o.json');
+  ccmsend.saveOwners(file, { ':x1': { created: 0, archived: { at: 1 } }, ':x2': { created: 0 } }, 30 * 864e5);
+  assert.deepEqual(Object.keys(ccmsend.owners(file)), [':x1']);
 });

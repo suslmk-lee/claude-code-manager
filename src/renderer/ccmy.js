@@ -156,7 +156,7 @@ function ccmyAutoOff(id, why) {
   ccmyRing(); ccmyPeek(`이어서 진행 끝 :: ${a.name}`); ccmyRender(); ccmyThreadRender();
 }
 function ccmyAutoStart(s) {
-  if (api.dev) { CCMY.msgs.push({ who: 'note', text: '개발용 앱(DEV)에서는 자동 전송을 막았습니다 :: 이어서 진행은 설치된 앱에서 켜세요' }); ccmyToggle(true); return ccmyThreadRender(); }
+  if (api.dev && !api.devAuto) { CCMY.msgs.push({ who: 'note', text: '개발용 앱(DEV)에서는 자동 전송을 막았습니다 :: 이어서 진행은 설치된 앱에서 켜세요' }); ccmyToggle(true); return ccmyThreadRender(); }
   const goal = el('textarea', { rows: '3', placeholder: '예: KSHQ-140 구현을 테스트 통과까지 끝낸다' });
   const max = el('input', { type: 'number', min: '1', max: '30', step: '1', value: String(ccmyAutoMax()) }), hours = el('input', { type: 'number', min: '0.25', max: '24', step: '0.25', value: String(ccmyAutoHours()) });
   const dlg = el('dialog', { class: 'glass', onclose: () => { const g = goal.value.trim(); dlg.remove(); if (dlg.returnValue !== 'ok' || !g) return;
@@ -345,6 +345,7 @@ function ccmyLeadAsk(id, question) {
   const l = CCMY.links.get(id); if (!l) return false;
   const cap = `조율 · 사용자 확인 필요 · ${l.sides[0].name} ↔ ${l.sides[1].name}`;
   CCMY.msgs.push({ who: 'bot', text: question, cap, kind: 'needs', sessionId: l.sides[0].sessionId, at: Date.now() });
+  CCMY.briefs = [...CCMY.briefs, `${cap} (협업 ${id}) :: ${String(question).replace(/\s+/g, ' ').slice(0, 400)}`].slice(-5); // the chat sees it, so the user can answer there
   ccmyRing(); ccmyPeek(cap, 12000); ccmyAway(cap, question); ccmyThreadRender();
   return true;
 }

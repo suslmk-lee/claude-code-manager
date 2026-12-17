@@ -955,6 +955,13 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PERMISSION_MODES = ['auto', 'acceptEdits', 'plan', 'manual', 'dontAsk', 'bypassPermissions'];
 // Flags shared by `claude --bg` and the interactive fallback. Values are passed as argv (no shell), so the
 // only thing to refuse is something that would parse as another flag.
+// Claude Code's folder trust (its question on a folder's first run), as the profile's .claude.json keeps it (the default profile's
+// sits beside ~/.claude): that folder, or with up one above it as Claude Code itself counts it
+function trusts(dir, { profile: id = 'default', up = false } = {}) {
+  const file = id === 'default' ? CLAUDE_JSON : path.join(profile(id).dir, '.claude.json');
+  let p; try { p = JSON.parse(fs.readFileSync(file, 'utf8')).projects || {}; } catch { return false; }
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) { if (p[d]?.hasTrustDialogAccepted) return true; if (!up || d === path.dirname(d)) return false; }
+}
 function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools, addDirs } = {}) {
   const clean = (v) => { v = String(v || '').trim(); if (v.startsWith('-')) throw new Error(`bad value: ${v}`); return v; };
   const args = [];
@@ -986,5 +993,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

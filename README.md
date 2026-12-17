@@ -226,12 +226,19 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   both (`read_session`, `check_repo`) and gives the next piece of work with `direct` — no confirmation, within a
   directive count (12), a time limit, the usage limit, only to a running idle session, never on the forbidden list —
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
+  The forbidden-word check (조율 · 이어서 진행, `forbidden`) skips a word under a "not" — 「머지 · 푸시는 하지 마세요」 stalled the
+  first run, and sessions that end every reply 「푸시는 하지 않았습니다」 made 이어서 진행 refuse every time — only that span:
+  「배포는 안 했습니다. 배포할까요?」 still stops. Every automatic send carries `SAFE_NOTE` (don't merge · push · deploy · delete,
+  ask instead), so a bare 「진행할까요?」 that meant such work comes back as a plain question. A `lead_ask` question also goes to the chat's 최근 알림, so the
+  user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
   협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`).
 - **업무 건** (실험 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
-  its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group),
+  its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;
+  a clone that was in the workspace before the rule — outside `repos`, `biz` and dot folders, three levels deep — is found by its
+  origin and joined too, left out of the `repos/` checks),
   joined with the sessions that started in those folders (deepest folder wins, as in the folder view). The file stays the
   one source of truth (the workmap skill and Claude sessions edit it too): `src/workmap.js` reads it and runs the same seven
   checks as the skill's check.py — 문서 매핑 없음 · 문서 폴더 없음 · 문서 폴더 안 저장소 · 원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음 ·
@@ -244,7 +251,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   CCMy registers new work from a sentence ("…회의 및 시연을 준비할 거다. 폴더 만들고 세션 시작하자"): `read_workmap`, then
   `register_work` — a sub-item under a matching row (its folder inside that row's 문서 folder, its row right after it) or a
   new item (`biz/<구분>/<folder>`, at the end of that table), subfolders CCMy picks for the job, an optional code folder
-  (`clone` into `repos/<remote path>`, reused if already there with that origin · `local` = `sandbox/<folder>` with `git init`,
+  (`clone` into `repos/<remote path>`, reused if already there with that origin or if a clone with that origin is elsewhere in the workspace · `local` = `sandbox/<folder>` with `git init`,
   noted in 비고) and an optional new session in the 문서 folder with the code folder added. The confirm card shows the plan as a
   flow (item → folders · WORKMAP line · session) and lets the user change 구분 · 자리 · 코드 · names · the first prompt or drop a
   subfolder; every change is re-planned by `src/workmap.js` (an existing folder or item blocks the buttons), and what was changed
@@ -279,6 +286,20 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Off screen there is no cursor and no wait. All of it fades 15 s after the last command.
   A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
   driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
+  **브라우저 계정** (`src/vault.js`, 설정 › 브라우저) — test accounts per site (origin, https or localhost) for `ccm-browser
+  accounts [--json]` · `login [label or role]`: the app types the ID/password itself, the session sees the name, the role and
+  the last login's outcome (and the ID only where the user ticked it). Passwords are encrypted with safeStorage. A name or role
+  holding the account's password is refused on save; one saved before is marked in settings and hidden from sessions. `login`
+  records its outcome on the account: still on the password form 6 s after submitting = 「거절된 듯」, so the next session does
+  not try again. An account can list other sites whose login goes to its origin (SSO): `accounts` there shows it. Settings
+  groups accounts by site with a status dot, role chips, 매번 묻기 edged in yellow, and per account 고치기 (name · role · note ·
+  new password · SSO sites · ID visible) with its own log, and 복제. The pane's 「저장할까요?」 is a card with a named box each and
+  checks the name against the password as you type.
+- **Codex 에서 ccm-show · ccm-browser** — with the browser feature on, both skills are also written to `~/.codex/skills` (where
+  ccm-send's Codex copy lives): the commands name the session by `CODEX_THREAD_ID` when there is no `CLAUDE_CODE_SESSION_ID`,
+  which is the id the Codex tab is listed under, so its own pane opens. No `open` guard there (Codex has no settings.json hooks);
+  the SKILL.md says to view a `shot` with view_image, and that inside Codex's sandbox the socket is refused (EPERM), so the
+  command asks to run outside it — the error says so too. The pane's bar and the 브라우저 button say 「Codex 가 조작 중」.
 - **ccm-show** — a session shows a file it made (a mockup PNG, an HTML page) in the 브라우저 pane of the CCM the user is
   looking at, which may be on another PC where `open` shows nothing: `ccm-show <file> [files it uses…]` opens the first file in
   a new tab of that session's pane (a notification when the session is off screen; not the pane's remembered address).
@@ -287,6 +308,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   paths relative to the first file so an HTML's images work), and `app-ccm-show.sock`, a link to this PC's team socket while
   브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
   call; not on Windows. The same name shown again (the file made anew) reloads its tab instead of adding one.
+  Shown only there: sessions kept also `open`-ing the mockup (a Preview or browser window more) despite the skill's text, so
+  the skill comes with a PreToolUse hook (Bash) in the profile's `settings.json` (`ccmshow.guard`, script `open-guard` beside
+  it): while a CCM listens in `~/.ccm-host/show/`, a command that `open`s a local PNG · JPG · GIF · WebP · SVG · HTML · PDF ·
+  PPTX · DOCX · XLSX is stopped (exit 2) and Claude is told to use `ccm-show`. URLs and `open -R` pass; taking the skill away
+  (브라우저 조작 off) takes the hook out too.
   Office documents (PPTX · DOCX · XLSX) open as a preview made by the viewing CCM (`browserctl.viewable`: macOS Quick Look,
   `qlmanage -p -o`, its HTML with images beside it, titled after the document, slides fit to the pane's width) — view only;
   so the session does not `open` PowerPoint · Word · Excel windows. Closer to Office: the shapes Quick Look draws as PDF
@@ -296,7 +322,24 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **ccm-send** — a session sends a message to another session this CCM shows, a 원격 PC's included (Claude Code's own
   session messaging sees only its own PC): `ccm-send list` · `ccm-send <name | short id | name@PC> <message>` (no message:
   stdin). `src/ccmsend.js` goes over the team socket (fn `msg`); main.js picks the session among this PC's and the 원격 PCs'
-  (`ccmsend.resolve`: running sessions, not the sender; a name shared by several asks for the short id) and puts
+  (`ccmsend.resolve`: running sessions and stopped background ones, not the sender; a name shared by several asks for the short
+  id; `list` adds what each is doing — 일하는 중 · 쉬는 중 · 답 기다림 — and background sessions stopped in the last 3 days as
+  「꺼짐 · 보내면 다시 켜서 전함」: a message to one respawns it first, so a restart that took its worker no longer loses it;
+  `ccm-send stop | close <session> [reason]` — only by the session that made it with `new` (CCM records who made what in
+  `<userData>/ccmsend-owners.json`): stop is an Esc into it (background through attach, a CCM tab, a Codex · agy tab), close
+  ends its process (`claude stop`, or the terminal's Claude by pid); no confirm, a Mac notification and a line in
+  `ccmsend-stops.log`, and the next message to it says who stopped it and why. 안전장치 감시: every 10 s CCM reads on in the
+  transcripts of this PC's sessions made by `new` — an assistant `stop_reason: "refusal"` (it stopped) tells the maker; a system
+  `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 실험 기능, 기본 켬), the
+  maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it.
+  A session made by `new` is told apart from the user's own: its tab has a violet → teal line on top and a `↳`; in the session
+  list it sits under its maker on a tree line (the maker shows `sub N`), or keeps its place with `↳` when the maker is not listed.
+  보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —
+  every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 실험 기능: 끔 ·
+  6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. It ends (Codex · agy with their tab), its
+  tab closes (remove: even the one on screen), and it leaves the list, ccm-send list, 폰 원격 and CCMy (`archived` in
+  ccmsend-owners.json, kept past the 14 days); the transcript stays. 세션 목록 › 보관함 lists them with 꺼내기 and 완전 삭제 (the
+  user's only way to delete a transcript, as before); a message to one takes it out, wakes it and says who archived it) and puts
   `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
   session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
   host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,
@@ -305,9 +348,31 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   turn it is in; it takes its empty inbox away when the session is gone. It runs only for terminal and background sessions
   (`"entrypoint":"cli"` in the session's pid file): `claude -p` and SDK sessions wait for their hooks and would hang. A session started before the hook gets it on restart
   (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  Every message but a `(회신)` also carries that line itself (`REPLY`), and the skill's description names receiving one: sessions
+  that never loaded the skill wrote "(회신) …" as a plain answer, which reaches nobody.
   `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must
   exist): main.js calls `data.newSession` on the sender's PC and profile with the first message headed like any other, so the new
-  session works in the background, shows in the list, takes further messages by name and answers with `(회신)` when done.
+  session works in the background, gets a tab in that CCM beside the others (`ccmAddTab`: the screen stays where it is; before,
+  it showed only in the list), takes further messages by name and answers with `(회신)` when done.
+  Options before the folder: `--model <m>` (Claude `--model`, Codex `-m`, agy `--model`; a value only, never starting with
+  `-`), and `--codex` / `--agy` for a job the user gives to Codex or Antigravity: those have no background sessions, so
+  `newCliFromSession` asks the window's `ccmNewCli` for the same tab as the 새 세션 dialog's (`cliLocal`), added without
+  taking the screen, its terminal started at once; the answer names the conversation (the codex · agy under that tab's pty,
+  within 30 s; a folder the CLI does not trust yet waits on its question) by short id, which further messages use (the CLI
+  names it itself). Only from a session on the PC whose CCM window it is. `--samanda` (12/17): the 새 세션 › SAMANDA tab
+  (`claude-samanda --session-id <id given by main>`, no daemon) through the window's `ccmSamandaTab`, recorded at once; it ends
+  with CCM, and a message to it then opens the tab again with `--resume <id> -- <message>` (`wakes`: list shows it as 꺼짐 ·
+  보내면 다시 켜서 전함). auto mode's server-side check does not pass the SAMANDA gateway, so every command the session runs
+  waits for the user's approval in its tab — except ccm-send itself: both opening and reopening pass `--allowedTools` with the
+  skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
+  allowed and no settings file is touched.
+  폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
+  default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
+  folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
+  and answer the question; else a Mac notification and a dialog ask the user, the maker hears the outcome as an `(알림)` and its
+  `new` returns at once. Answering reads the tab's screen (`ccmPtyScreen`) until 「Yes, I trust this folder…」 is the chosen line
+  (`ccmsend.trustPick`, arrows to move there), then Enter — nothing is pressed otherwise; the tool records the trust itself. A 원격 PC's session's `new` reaches the CCM too:
+  host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
   too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
@@ -486,7 +551,8 @@ owns (new, or resumed non-live ones) — a live background session keeps its sin
 | `src/preload.js` | the `window.api` bridge |
 | `src/renderer/` | vanilla HTML/CSS/JS + xterm.js, no bundler |
 
-Dev aid: `CCM_SCREENSHOT=out.png CCM_VIEW='tab=terminal&sel=<short id>' npm start` captures a screenshot and quits (`view=memory` for the memory page, `flyout=1` to open the session menu).
+Dev aid: `CCM_DEV_AUTO=1 npm start` lets the dev copy send on its own (이어서 진행 · 연결 · 협업 · 조율) while keeping its own
+folders — `CCM_DEV=0` would run it as the installed app, its folders and skills included. `CCM_SCREENSHOT=out.png CCM_VIEW='tab=terminal&sel=<short id>' npm start` captures a screenshot and quits (`view=memory` for the memory page, `flyout=1` to open the session menu).
 
 Sessions spawned by the app (terminal, chat, CLI calls) get a cleaned environment: the markers a parent
 Claude Code session leaves in its children's env (`CLAUDE_CODE_CHILD_SESSION`, session id, messaging

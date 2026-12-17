@@ -28,3 +28,16 @@ test('live: 예전 백그라운드 기록이 뒤에 와도 실행 중인 터미�
   assert.equal(s.live, true);
   assert.equal(s.kind, 'interactive');
 });
+
+test('folder trust: Claude Code counts a folder or one above it (up); another profile keeps its own .claude.json', () => {
+  const j = path.join(tmp, 'trust-claude.json');
+  fs.writeFileSync(j, JSON.stringify({ projects: { '/w': { hasTrustDialogAccepted: true }, '/w/x/y': { hasTrustDialogAccepted: false }, '/v': {} } }));
+  data.setClaudeJson(j);
+  try {
+    assert.equal(data.trusts('/w'), true);
+    assert.equal(data.trusts('/w/x/y'), false); // that folder only
+    assert.equal(data.trusts('/w/x/y', { up: true }), true); // /w above it
+    assert.equal(data.trusts('/v/a', { up: true }), false);
+    assert.equal(data.trusts('/w', { profile: 'default', up: true }), true);
+  } finally { data.setClaudeJson(path.join(tmp, 'dot-claude.json')); }
+});

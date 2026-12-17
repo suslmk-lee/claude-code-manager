@@ -141,6 +141,8 @@ const waiting = new Map();
 let msgN = 0;
 function relayMsg(q) {
   const a = q.args || {}, args = a.list ? { list: true } : { to: String(a.to ?? ''), text: String(a.text ?? '') };
+  for (const k of ['cwd', 'model', 'cli']) if (!a.list && a[k]) args[k] = String(a[k]); // ccm-send new: its folder (on this PC) and options; without cwd the CCM took the name for a session to send to
+  if (!a.list && ['stop', 'close', 'remove'].includes(a.act)) args.act = a.act; // ccm-send stop · close (text = the reason)
   return new Promise((resolve) => {
     const id = ++msgN, t = setTimeout(() => { waiting.delete(id); resolve({ error: '다른 PC 의 CCM 이 1분 안에 답하지 않았습니다.' }); }, 60000);
     waiting.set(id, (r) => { clearTimeout(t); resolve(r && typeof r === 'object' ? r : { error: 'CCM 의 답을 읽지 못했습니다.' }); });
@@ -187,6 +189,7 @@ function showServer() {
     if (want('ccm-show')) try { ccmshow.install(path.join(d, 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`); } catch { /* a profile we cannot write */ }
     if (want('ccm-send')) ccmsend.installPc([p]);
   };
+  if (fs.existsSync(path.dirname(ccmsend.CODEX_SKILLS()))) try { ccmshow.install(path.join(ccmsend.CODEX_SKILLS(), 'ccm-show'), 'ccm-show', `exec ${sq(process.execPath)} ${sq(path.join(__dirname, 'ccmshow.js'))}`, ccmsend.CODEX_NOTE); } catch { /* Codex only goes without */ }
   for (const p of data.profiles()) {
     put(p, true);
     // this PC's own CCM can take them away (its copy written over ours, removed when its features go off): back at once

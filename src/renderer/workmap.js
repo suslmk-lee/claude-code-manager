@@ -37,17 +37,19 @@ async function loadWorkmap() {
 
 // a session belongs to the deepest 문서 · 소스 folder it started in (the same rule as the folder view's cards); another PC's are left out
 function wmJoin(items) {
-  const homes = items.flatMap((x) => [...x.docDirs, ...x.srcDirs].map((d) => ({ d, x }))).sort((a, b) => b.d.length - a.d.length);
+  const homes = items.flatMap((x) => [...x.docDirs, ...x.srcDirs, ...x.repos.map((r) => r.path)].map((d) => ({ d, x }))).sort((a, b) => b.d.length - a.d.length);
   const by = new Map(items.map((x) => [wmKey(x), []]));
   for (const s of S.sessions) { if (s.machine) continue; const h = sessionHome(s), m = h && homes.find((o) => under(h, o.d)); if (m) by.get(wmKey(m.x)).push(s); }
   for (const ss of by.values()) ss.sort((a, b) => (b.live - a.live) || (b.lastActivity || 0) - (a.lastActivity || 0));
   return by;
 }
 const wmHas = (x, d) => x.repos.some((r) => under(r.path, d)); // a source folder that is on this PC
+// the source folders to start in: each source's folder, or for a group/* whose group folder is not under repos/, its clones elsewhere
+const wmSrcs = (x) => x.srcDirs.flatMap((d, i) => (wmHas(x, d) ? [d] : x.repos.filter((r) => r.src === i).map((r) => r.path)));
 // where a new session starts: where this item's sessions started before (한 건은 늘 같은 위치에서 — 기록 · 메모리가 나뉘지 않게),
 // else its 문서 폴더 with the sources added, else its source folder
 function wmDefault(x, ss) {
-  const srcs = x.srcDirs.filter((d) => wmHas(x, d));
+  const srcs = wmSrcs(x);
   if (ss[0]) { const h = sessionHome(ss[0]); return { cwd: h, addDirs: x.docDirs.some((d) => under(h, d)) ? srcs : [] }; }
   if (x.docDirs[0]) return { cwd: x.docDirs[0], addDirs: srcs };
   return srcs[0] ? { cwd: srcs[0], addDirs: srcs.slice(1) } : null;
@@ -149,16 +151,16 @@ function wmChecks(d) {
 
 function wmDrawer(x, ss) {
   const close = () => { WM.sel = null; renderWorkmap(); };
-  const [cls, label] = wmState(x, ss), srcs = x.srcDirs.filter((d) => wmHas(x, d)), live = ss.filter((s) => s.live).length;
+  const [cls, label] = wmState(x, ss), srcs = wmSrcs(x), live = ss.filter((s) => s.live).length;
   const need = x.sources.filter((s) => !s.endsWith('/*')).length;
   const sec = (title, right, ...rows) => el('div', { class: 'wm-ds' }, el('h4', {}, title, right ? el('small', { text: right }) : null), ...rows);
   const tile = (l, v, sub, c = '') => el('div', { class: 'wm-tile' }, el('label', { text: l }), el('b', { class: c, text: v }), sub ? el('small', { text: sub }) : null);
   const sessRows = ss.slice(0, 8).map((s) => sessionRow(s));
   const srcRows = x.sources.flatMap((s, i) => {
-    const mine = x.repos.filter((r) => under(r.path, x.srcDirs[i]));
-    if (!mine.length) return [el('div', { class: 'wm-li' }, el('span', { class: 'wm-sq' }, wmIco('git')), el('div', { class: 'm' }, el('b', { text: s }), el('small', { text: s.endsWith('/*') ? '이 그룹의 저장소가 이 PC 에 없습니다' : `repos/${s} 로 받으면 이어집니다` })), el('span', { class: 'wm-st warn', text: 'clone 없음' }))];
+    const mine = x.repos.filter((r) => r.src === i);
+    if (!mine.length) return [el('div', { class: 'wm-li' }, el('span', { class: 'wm-sq' }, wmIco('git')), el('div', { class: 'm' }, el('b', { text: s }), el('small', { text: s.endsWith('/*') ? '이 그룹의 저장소가 이 PC 에 없습니다' : `repos/${s} 로 받거나 워크스페이스 안에 그 저장소의 clone 이 있으면 이어집니다` })), el('span', { class: 'wm-st warn', text: 'clone 없음' }))];
     return mine.map((r) => el('div', { class: 'wm-li' }, el('span', { class: 'wm-sq' }, wmIco('git')),
-      el('div', { class: 'm' }, el('b', { text: r.rel.split('/').slice(1).join('/') }), gitMark(el('small', { text: '' }), r.path)),
+      el('div', { class: 'm' }, el('b', { text: r.loose ? r.rel : r.rel.split('/').slice(1).join('/') }), gitMark(el('small', { text: '' }), r.path)),
       el('button', { class: 'wm-pill xs', 'data-tip': r.path, onclick: () => wmStart({ cwd: r.path }) }, '여기서')));
   });
   const docRows = x.docDirs.map((dir, i) => el('div', { class: 'wm-li' }, el('span', { class: 'wm-sq' }, wmIco('dir')), el('div', { class: 'm' }, el('b', { class: 'mono', text: x.docs[i] }), el('small', { text: shortPath(dir) })),
@@ -190,7 +192,7 @@ function wmCreateCard(d) {
   return el('div', { class: 'wm-create' },
     el('span', { class: 'wm-av big' }, wmIco('doc')),
     el('h2', { text: 'WORKMAP.md 가 없습니다' }),
-    el('p', { text: `업무 건은 ${shortPath(d.root)}/WORKMAP.md 의 표 한 줄입니다. 업무마다 문서 폴더 (biz/<구분>/<건>) 와 소스 저장소 (repos/<원격 경로>) 를 잇고, 그 폴더들에서 돈 세션을 한 카드로 모아 봅니다. 이 파일 하나가 원본이라 Claude 세션 (workmap 스킬) 과 CCM 이 함께 씁니다.` }),
+    el('p', { text: `업무 건은 ${shortPath(d.root)}/WORKMAP.md 의 표 한 줄입니다. 업무마다 문서 폴더 (biz/<구분>/<건>) 와 소스 저장소 (repos/<원격 경로>, 또는 워크스페이스 안에 이미 받아 둔 clone — origin 주소로 찾음) 를 잇고, 그 폴더들에서 돈 세션을 한 카드로 모아 봅니다. 이 파일 하나가 원본이라 Claude 세션 (workmap 스킬) 과 CCM 이 함께 씁니다.` }),
     el('div', { class: 'wm-steps' }, el('h5', { text: '만들기를 누르면' }),
       el('div', { class: 'wm-step' }, el('i', { text: '1' }), `${shortPath(d.root)}/WORKMAP.md 를 같은 형식으로 만듭니다 · 고객 · 협력사 · 제품 · 사내 · 소스만 있는 것 표와 예외 목록`),
       el('div', { class: 'wm-step' }, el('i', { text: '2' }), d.seed ? `이미 있는 biz/<구분>/<건> 폴더 ${fmtN(d.seed)}개를 문서 줄로 적습니다 (소스는 "-")` : 'biz/ 아래 업무 폴더가 아직 없어 표는 비어 있습니다'),

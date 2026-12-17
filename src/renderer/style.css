@@ -450,6 +450,12 @@ td.num { text-align:right; }
 .flyout-bar { padding:6px 12px 4px; display:flex; gap:10px; align-items:center; }
 .flyout-bar input { flex:1; }
 #btn-cleanup { flex:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } #btn-cleanup svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#btn-archive { flex:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } #btn-archive[hidden] { display:none; } #btn-archive svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+/* 보관함 (app.js renderArchive) */
+#dlg-archive { width:min(680px, 92vw); } #archive-body { max-height:56vh; overflow:auto; margin:6px 0 4px; display:flex; flex-direction:column; gap:6px; }
+.ar-it { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 12px; align-items:center; padding:8px 12px; border:1px solid var(--line); border-radius:10px; font-size:12.5px; }
+.ar-it .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ar-it .f { grid-column:1; color:var(--dim); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ar-it .acts { grid-column:2; grid-row:1 / span 3; display:flex; gap:6px; }
 /* 세션 정리 창 (app.js renderCleanup): 이유별 묶음 · 펼치면 한 줄씩 */
 #dlg-cleanup { width:min(640px, 92vw); } #cleanup-body { max-height:56vh; overflow:auto; margin:6px 0 4px; }
 .cl-grp { margin-top:8px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
@@ -1246,14 +1252,31 @@ html #br-toolbar .br-zoom .pct { all:unset; box-sizing:border-box; min-width:44p
 html #br-toolbar .br-zoom .pct.one { color:var(--dim); } html #br-toolbar .br-zoom .pct:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); }
 html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; height:28px; padding:0; } html #br-tabs button.icon svg { width:15px; height:15px; }
 /* 브라우저 계정 :: 「저장할까요?」 over the page (browser.js offerSave) */
-.br-save { position:absolute; left:8px; right:8px; top:8px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border:1px solid var(--line2); border-radius:10px; background:var(--raised); color:var(--fg); box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:12.5px; }
-.br-save input { width:150px; }
-.br-save .hint { flex-basis:100%; color:var(--bad); }
-.br-save .hint:empty { display:none; }
-/* 설정 › 브라우저 계정 :: the account text takes the room, the policy select · password · buttons stay their own size */
-.acct-row > span:nth-child(2) { min-width:0; }
-.acct-row select { width:auto; flex:none; }
+.br-save { position:absolute; right:12px; top:12px; z-index:3; width:min(420px, calc(100% - 24px)); box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--line2); border-radius:12px; background:var(--raised); color:var(--fg); box-shadow:0 10px 30px rgba(0,0,0,.3); font-size:12.5px; }
+.br-save .hd { display:flex; flex-direction:column; gap:2px; } .br-save .hd b { font-size:14px; } .br-save .hd .site { color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.br-save p { margin:0; }
+.br-save .fields { display:flex; flex-direction:column; gap:10px; }
+.br-field { display:flex; flex-direction:column; gap:4px; } .br-field .nm { font-size:11.5px; color:var(--dim); } .br-field .tip { font-size:11px; color:var(--dim); }
+.br-field input, .br-field select { width:100%; box-sizing:border-box; }
+.br-save .err, .acct-edit .err { color:var(--bad); font-size:11.5px; } .br-save .err:empty, .acct-edit .err:empty { display:none; }
+.br-save .acts { display:flex; align-items:center; justify-content:flex-end; gap:6px; } .br-save .acts .err { margin-right:auto; }
+/* 설정 › 브라우저 계정 :: by site; each account a card (매번 묻기 = warn edge, 이름에 비밀번호 = bad edge), the editor opens under it */
+.acct-site { display:flex; flex-direction:column; gap:6px; margin:10px 0 14px; }
+.acct-site-hd { display:flex; align-items:baseline; gap:8px; font-size:12px; color:var(--dim); } .acct-site-hd b { color:var(--fg); font-size:13px; }
+.acct { border:1px solid var(--line); border-left:3px solid var(--line); border-radius:10px; } .acct.ask { border-left-color:var(--warn); } .acct.suspect { border-color:color-mix(in srgb, var(--bad) 60%, var(--line)); border-left-color:var(--bad); }
+.acct-row { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:13px; }
+.acct-row .dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--line2); } .acct-row .dot.ok { background:var(--ok); } .acct-row .dot.bad { background:var(--bad); } .acct-row .dot.wait { background:var(--warn); }
+.acct-row .who { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+.acct-row .chip { padding:0 7px; border-radius:7px; font-size:11px; line-height:1.7; background:color-mix(in srgb, var(--acc) 16%, transparent); color:color-mix(in srgb, var(--acc) 70%, var(--fg)); }
+.acct-row .chip.bad { background:color-mix(in srgb, var(--bad) 20%, transparent); color:var(--bad); font-weight:700; }
+.acct-row .id { color:var(--dim); font-size:11.5px; overflow-wrap:anywhere; } .acct-row > .id { flex:none; }
+.acct-row select { width:auto; flex:none; } .acct-row button { flex:none; }
 .acct-row .acct-pw { flex:none; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acct-edit { display:flex; flex-direction:column; gap:10px; padding:10px 12px 12px 26px; border-top:1px solid var(--line); }
+.acct-edit .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.acct-edit .acts { display:flex; align-items:center; justify-content:flex-end; gap:6px; } .acct-edit .acts .err { margin-right:auto; }
+.acct-log { display:flex; flex-direction:column; gap:2px; font-size:11.5px; color:var(--dim); } .acct-log .nm { color:var(--fg); }
+.acct-warn { color:var(--bad); } .acct-warn:empty { display:none; }
 /* the 브라우저 button while Claude works the pane in the background (app.js brButton): a turning ring and what it is doing */
 #addr-acts button.br-bg { display:inline-flex; align-items:center; gap:6px; border-color:color-mix(in srgb, #8fa8ff 45%, var(--line)); }
 #addr-acts button.br-bg .ring { box-sizing:border-box; flex:none; width:11px; height:11px; border-radius:50%; border:2px solid color-mix(in srgb, var(--fg) 18%, transparent); border-top-color:#8fa8ff; border-right-color:#b59cff; animation:ccm-spin .9s linear infinite; }
@@ -1393,3 +1416,11 @@ html #ccmy .wmr .ccmy-acts button.p { margin-left:auto; } html #ccmy .wmr .ccmy-
 .wmr-root { margin:10px 0 0; padding:6px 10px; border-radius:10px; background:var(--panel); color:var(--dim); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 .wmr-root b { font-weight:600; } .wmr-root .wm-ico { display:inline-block; width:12px; height:12px; vertical-align:-2px; margin-right:5px; }
 .wmr-root.new { color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); } /* 빈 PC: 워크스페이스 · WORKMAP.md 를 같이 만든다 */
+/* 다른 세션이 ccm-send new 로 만든 세션 (app.js subTwig · sessionRow tree): 탭 위의 보라 → 청록 선과 ↳, 목록은 만든 세션 밑에 트리로 */
+:root { --sub:#9d8cff; --sub2:#4cc9d6; }
+svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; margin:-1px 6px 0 0; cursor:help; }
+.tab svg.twig { margin:0 -2px 0 0; }
+.tab.sub, html #tabs .tab.tab.sub { background-image:linear-gradient(90deg, var(--sub), var(--sub2)); background-size:calc(100% - 20px) 2px; background-position:10px 0; background-repeat:no-repeat; }
+.sess svg.tree { width:18px; height:30px; flex:none; margin:-14px 4px -8px 0; vertical-align:middle; overflow:visible; cursor:help; }
+.sess svg.tree path { fill:none; stroke:color-mix(in srgb, var(--sub) 70%, var(--line)); stroke-width:1.5; stroke-linecap:round; }
+.sess .subs { font-size:10.5px; font-weight:600; color:var(--sub); border:1px solid color-mix(in srgb, var(--sub) 45%, transparent); border-radius:999px; padding:0 7px; line-height:15px; margin-left:7px; vertical-align:1px; cursor:help; }

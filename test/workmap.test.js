@@ -54,6 +54,27 @@ test('read: rows by section, the seven checks, repos joined to their rows', asyn
   assert.deepEqual(r.items[1].problems.map((p) => p.kind).sort(), ['missingDoc', 'notCloned']);
 });
 
+test('clones made before the repos/ rule (anywhere in the workspace) join their rows by origin, without repos/ check noise; register reuses them', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-'));
+  mk(root, 'WORKMAP.md', [
+    '## 제품 (product)', '', '| 건 | 문서 | 소스 | 비고 |', '|---|---|---|---|',
+    '| CCM | - | `github.com/me/ccm` | |', '| 클러스터 | - | `git.x.io/infra/*` | |', '| 받을 것 | - | `git.x.io/infra/none` | |', '',
+  ].join('\n'));
+  repo(root, 'claude-code-manager', 'git@github.com:me/ccm.git'); // straight under the workspace
+  repo(root, 'k8s/cluster1-config', 'https://git.x.io/infra/c1.git'); repo(root, 'k8s/c2', 'https://git.x.io/infra/c2.git');
+  repo(root, 'game', null); repo(root, 'misc/other', 'https://git.x.io/stray/o.git'); // no origin · in no row: not a problem outside repos/
+  repo(root, 'a/b/c/too-deep', 'https://git.x.io/infra/deep.git'); // deeper than three levels: not looked at
+  repo(root, '.hidden/x', 'https://git.x.io/infra/hid.git');
+  const r = await wm.read(root);
+  const [ccm, grp, none] = r.items;
+  assert.deepEqual(ccm.repos, [{ path: path.join(root, 'claude-code-manager'), rel: 'claude-code-manager', src: 0, loose: true }]);
+  assert.equal(ccm.srcDirs[0], path.join(root, 'claude-code-manager')); // sessions started there join this card
+  assert.deepEqual(grp.repos.map((x) => x.rel).sort(), ['k8s/c2', 'k8s/cluster1-config']);
+  assert.equal(none.srcDirs[0], path.join(root, 'repos', 'git.x.io', 'infra', 'none')); // not on this PC: where the rule puts it
+  assert.deepEqual(r.problems.map((p) => `${p.kind} ${p.path}`), ['notCloned git.x.io/infra/none']);
+  const pl = await wm.plan(root, { name: '새 건', folder: 'new-one', category: 'product', code: 'clone', url: 'https://github.com/me/ccm.git' });
+  assert.deepEqual(pl.code, { kind: 'clone', rel: 'claude-code-manager', remote: 'github.com/me/ccm', reuse: true }); // not a second clone
+});
 test('create: no WORKMAP.md → one in the same format, existing biz folders written in, never over an existing file', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-'));
   assert.deepEqual(await wm.read(root), { root, file: path.join(root, 'WORKMAP.md'), exists: false, seed: 0 });

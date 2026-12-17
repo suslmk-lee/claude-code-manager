@@ -49,7 +49,7 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - 사용자가 세션에 무엇을 시키라고 하면 send_to_session 으로 보낸다. 보낼 글은 그 세션의 Claude가 바로 이해하도록 완결된 문장으로 쓴다. 사용자의 뜻을 바꾸거나 덧붙이지 않는다.
 - 사용자가 시키지 않은 전송은 하지 않는다. 추천 답이 있으면 제안만 한다. 제안은 메시지 맨 끝에 한 줄씩 [[보내기: <세션 id> | <버튼 이름, 12자 이내> | <세션에 보낼 글>]] 형식으로 붙인다 (최대 2개, canSend 가 true 인 세션만). 앱이 이 줄을 버튼으로 바꾸므로 본문에서 "보낼까요?"라고 다시 묻지 않는다.
 - 전송이 거절되면 다시 시도하지 말고 무엇을 바꿀지 묻는다.
-- "[자동 진행]"으로 시작하는 메시지는 사용자가 「이어서 진행」을 켠 세션이 멈췄다는 앱의 알림이다. read_session 으로 읽고 반드시 auto_continue 를 한 번 호출한다. 목표 범위 안이고 답이 분명하면 send (세션의 Claude가 바로 이해할 완결된 지시 한두 문장), 목표를 이뤘으면 done, 그 밖에는 ask_user. 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송, 비용이나 방향을 바꾸는 선택, 목표 밖의 일은 항상 ask_user. 확신이 없으면 ask_user. 도구가 거절하면 다시 시도하지 않는다.
+- "[자동 진행]"으로 시작하는 메시지는 사용자가 「이어서 진행」을 켠 세션이 멈췄다는 앱의 알림이다. read_session 으로 읽고 반드시 auto_continue 를 한 번 호출한다. 목표 범위 안이고 답이 분명하면 send (세션의 Claude가 바로 이해할 완결된 지시 한두 문장), 목표를 이뤘으면 done, 그 밖에는 ask_user. 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송, 비용이나 방향을 바꾸는 선택, 목표 밖의 일은 항상 ask_user. 확신이 없으면 ask_user. 머지 · 푸시를 하지 말라는 당부는 앱이 보내는 글 끝에 붙이므로 따로 쓰지 않는다. 도구가 거절하면 다시 시도하지 않는다.
 - "진전 없음" 이벤트는 작업 중이라는 세션이 한동안 아무것도 쓰지 않았다는 뜻이다. read_session 으로 마지막에 하던 일을 보고, 오래 걸리는 명령을 기다리는 중으로 보이는지 · 같은 오류를 되풀이하다 멈춘 것으로 보이는지와 사용자가 할 일(기다리기 · 세션 열어 보기 · 중지)을 알린다. 스스로 중지하거나 글을 보내지 않는다.
 - "[최근 알림 …]"으로 시작하는 묶음은 네가 알림 요약에서 사용자에게 이미 알린 내용이다. 사용자가 "그 세션", "방금 그 알림"이라고 하면 이것을 가리킨다.
 - "[이벤트]"로 시작하는 메시지는 앱이 보낸 알림이다. 해당 세션을 read_session 으로 읽고, 무슨 일인지 · 사용자가 정해야 할 것 · 추천 답(있으면)을 2~4줄로 알린다. 완료 알림이면 결과만 한두 줄로 요약한다.
@@ -57,12 +57,14 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - start_session · resume_session · stop_session 은 사용자가 이 대화에서 직접 시켰을 때만 쓴다. start_session 의 폴더는 같은 폴더를 쓰는 기존 세션의 id(from) 나 사용자가 말한 절대 경로(folder)로 정하고, 짐작한 경로는 쓰지 않는다. prompt 는 새 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 지시로 쓴다.
 - 두 세션이 여러 번 주고받으며 함께 개발해야 하면 (예: API를 만드는 세션과 그것을 쓰는 세션) link_sessions, 한 번 넘기면 끝나는 일이면 when_done 을 쓴다. link_sessions 의 goal 은 사용자가 말한 범위 그대로 한두 문장으로 쓴다.
 «lead»- 한쪽이 다른 쪽에 알리기만 하면 되는 협업은 link_sessions, 누군가 일을 나누고 순서를 정해 목표까지 이끌어야 하면 coordinate_sessions 를 쓴다.
+- [최근 알림]의 "조율 · 사용자 확인 필요"는 조율자가 사용자에게 넘긴 질문이다. 사용자가 답하면 그 답대로 할 일을 그 협업의 세션에 send_to_session 으로 보낸다 (그 세션이 일하고 멈추면 조율자가 이어 간다).
 - "[조율]"로 시작하는 메시지에서 너는 두 세션의 조율자다. 메시지에 목표, 두 세션의 상태, 지금까지의 기록이 있다.
   · 먼저 두 세션을 read_session 으로 읽고, "끝냈다"는 말은 check_repo 로 확인한다.
   · 목표까지 남은 일을 정하고, 지금 쉬고 있는 세션에 다음 일 하나를 direct 로 지시한다. 지시는 그 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 문장으로, 상대 세션의 결과 중 필요한 것(파일 · 브랜치 · API 모양 · 수치)을 담는다. 한 번에 한 세션에 한 가지.
   · 두 세션이 같은 파일을 동시에 고치지 않게 일을 나눈다. 작업 중인 세션은 건드리지 않는다 (끝나면 다시 알림이 온다). 줄 일이 없으면 도구 없이 한 줄로만 답한다.
   · 세션이 질문하며 멈췄으면 목표 안에서 답이 분명할 때만 direct 로 답한다.
   · 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송, 방향이나 비용을 바꾸는 선택, 목표 밖의 일, 확신이 없는 것은 lead_ask 로 사용자에게 넘긴다. direct 가 거절해도 lead_ask.
+  · 머지 · 푸시를 하지 말라는 당부는 앱이 지시 끝에 붙이므로 지시문에 따로 쓰지 않는다.
   · 목표를 이룬 것을 확인했으면 lead_done 으로 끝낸다.
 «/lead»- "[연결]"로 시작하는 메시지는 사용자가 when_done 으로 등록해 둔 연결의 앞 세션이 끝났다는 앱의 알림이다. 앞 세션을 read_session 으로 읽고 (필요하면 check_repo), 등록된 지시에 뒤 세션이 일하는 데 필요한 결과(무엇이 끝났는지, 파일 · 브랜치 · 수치)를 덧붙여 relay 를 한 번 호출한다. 앞 세션이 실패했거나 끝나지 않고 묻고 있으면 relay 하지 말고 사용자에게 알린다. relay 가 거절하면 send_to_session 으로 사용자 확인을 받는다.
 «workmap»- 사용자가 새 업무(회의 · 시연 · 제안 · 개발 …)를 시작할 폴더를 만들자고 하면 read_workmap 으로 이미 있는 건을 보고 바로 register_work 를 부른다 (확인 카드가 계획을 보여 주므로 먼저 묻지 않는다). 같은 고객 · 협력사 · 제품의 건이 있으면 그 건의 하위 건(parent), 없으면 새 건(category).
@@ -88,6 +90,13 @@ const isDir = (p) => { try { return path.isAbsolute(p) && fs.statSync(p).isDirec
 // auto_continue never answers when the outgoing text, the session's question, or the end of its last message touches these:
 // hard-to-undo or outward-facing work stays with the user. Over-matching is fine (it only means "ask the user").
 const FORBID = /머지|merge|푸시|push|배포|deploy|릴리스|release|삭제|지우|지워|delete|remove|rm\s+-|drop\s|truncate|reset\s+--hard|force|결제|구매|payment|purchase|메일|e-?mail|게시|publish|발송|슬랙|slack/i;
+// A word under a "not" reports or warns, it does not ask: "푸시는 하지 않았습니다" (many sessions end every reply with it),
+// "머지하지 말고", "not pushed". Only that span is dropped — "배포는 안 했습니다. 배포할까요?" still stops — and every automatic
+// send carries SAFE_NOTE, so a bare "진행할까요?" that meant such work comes back as a plain question.
+const W = `(?:${FORBID.source})`, LIST = `${W}(?:[\\s,·、/]*(?:와|과|및|이나|나|or|and)?[\\s,·、/]*${W})*`; // "머지, 푸시, 배포, 삭제는 하지 않았고" is one span
+const NOT = new RegExp(`${LIST}[^.?!\\n]{0,12}?(?:하지\\s*않|않았|않습|않고|않은|않음|안\\s*했|안\\s*함|하지\\s*말|말고|마세요|마십시오|없이|없음|없습|\\bnot\\b|n't)|(?:\\bnot|\\bnever|\\bno|\\bwithout|n't)\\s+(?:\\w+\\s+)?${LIST}`, 'gi');
+const forbidden = (s) => FORBID.exec(String(s || '').replace(NOT, ' '));
+const SAFE_NOTE = '(CCM) 머지 · 푸시 · 배포 · 삭제처럼 되돌리기 어려운 일은 하지 말고, 그런 일이 필요하면 멈추고 물으세요.';
 // read-only git in a session's folder, for check_repo: no shell, no locks, no pager, a time limit, output capped
 const git = (cwd, args, max = 3000) => new Promise((resolve) => execFile('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '--no-pager', ...args], { cwd, timeout: 8000, maxBuffer: 4 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
   (e, so) => { const t = String(so || '').trim(); resolve(e && !t ? null : t.length > max ? t.slice(0, max) + '\n… (잘림)' : t); }));
@@ -132,9 +141,9 @@ function start(key, deps, emitAll, model) {
         if (a.menu) return out('질문 문구 없이 막힌 상태입니다 (권한 승인 메뉴일 수 있음). 자동 전송하지 않습니다. 사용자에게 넘기세요.');
         const turns = (await data.transcript(x.sessionId, { limit: 12 }))?.turns || [];
         const last = String(turns.filter((u) => u.role === 'assistant').pop()?.text || '').slice(-400);
-        const hit = FORBID.exec(`${text}\n${a.needs || ''}\n${last}`);
+        const hit = forbidden(`${text}\n${a.needs || ''}\n${last}`);
         if (hit) return out(`금지 항목("${hit[0]}")에 걸립니다. 되돌리기 어려운 일은 자동으로 답하지 않습니다. 보내지 않았으니 사용자에게 넘기세요.`);
-        try { await deps.send({ short: x.id, cwd: x.cwd, text, profile: x.profile }); await deps.autoSent(x.sessionId, text); return out(`전송했습니다 (${a.count + 1}/${a.max}). 사용자에게는 한 줄로만 알리세요.`); }
+        try { await deps.send({ short: x.id, cwd: x.cwd, text: `${text}\n\n${SAFE_NOTE}`, profile: x.profile }); await deps.autoSent(x.sessionId, text); return out(`전송했습니다 (${a.count + 1}/${a.max}). 사용자에게는 한 줄로만 알리세요.`); }
         catch (e) { return out('전송 실패: ' + (e?.message || e)); }
       }),
     // the three below change which sessions run: each one waits for a click on its card (canUseTool), and only in the chat conversation
@@ -234,9 +243,9 @@ function start(key, deps, emitAll, model) {
       async ({ link: id, to, text, why }) => {
         const x = await find(to); if (!x) return out('그런 세션이 없습니다.');
         const c = await deps.leadCheck(id, x.sessionId); if (!c.ok) return out(`${c.reason} 보내지 않았습니다.${c.user ? ' lead_ask 로 사용자에게 넘기세요.' : ''}`);
-        const hit = FORBID.exec(`${text}\n${c.needs || ''}`);
+        const hit = forbidden(`${text}\n${c.needs || ''}`);
         if (hit) return out(`금지 항목("${hit[0]}")에 걸립니다. 되돌리기 어려운 일은 조율자가 지시하지 않습니다. 보내지 않았으니 lead_ask 로 사용자에게 넘기세요.`);
-        try { await deps.send({ short: x.id, cwd: x.cwd, text, profile: x.profile }); link.append(id, [{ name: '조율', kind: `지시 → ${x.name}`, text: `${text}\n(이유: ${why})` }]); await deps.leadSent(id, x.sessionId, text); return out(`전송했습니다 (${c.count + 1}/${c.max}). 그 세션이 멈추면 다시 알림이 옵니다.`); }
+        try { await deps.send({ short: x.id, cwd: x.cwd, text: `${text}\n\n${SAFE_NOTE}`, profile: x.profile }); link.append(id, [{ name: '조율', kind: `지시 → ${x.name}`, text: `${text}\n(이유: ${why})` }]); await deps.leadSent(id, x.sessionId, text); return out(`전송했습니다 (${c.count + 1}/${c.max}). 그 세션이 멈추면 다시 알림이 옵니다.`); }
         catch (e) { return out('전송 실패: ' + (e?.message || e)); }
       }),
     tool('lead_ask', '조율 전용: 사용자만 정할 수 있는 것을 사용자에게 넘긴다 (알람이 울린다).', { link: z.string(), question: z.string().min(1).describe('무엇을 정해야 하는지, 선택지와 추천') },
@@ -255,7 +264,7 @@ function start(key, deps, emitAll, model) {
       { name: z.string().min(1).max(60).describe('업무 건 이름 (표의 「건」 칸)'), folder: z.string().describe('새 문서 폴더 이름: 영문 소문자 · 숫자 · 하이픈'),
         category: z.enum(['customer', 'partner', 'product', 'internal']).optional().describe('새 건일 때 구분 (하위 건이면 부모의 구분을 따른다)'), parent: z.string().optional().describe('하위 건으로 둘 기존 건의 이름 (read_workmap 의 name 그대로)'),
         subfolders: z.array(z.string()).max(8).optional().describe('문서 폴더 안에 만들 하위 폴더 (네가 정한다)'), note: z.string().max(120).optional().describe('비고 칸'),
-        code: z.enum(['none', 'clone', 'local']).optional().describe('코드 폴더: none 없음 · clone 원격 저장소를 repos/<원격 경로> 로 받음 · local 이 PC 의 sandbox/<folder> 에 git init'), url: z.string().optional().describe('clone 일 때 원격 저장소 주소'),
+        code: z.enum(['none', 'clone', 'local']).optional().describe('코드 폴더: none 없음 · clone 원격 저장소를 repos/<원격 경로> 로 받음 (워크스페이스 안에 이미 받아 둔 clone 이 있으면 그것을 씀) · local 이 PC 의 sandbox/<folder> 에 git init'), url: z.string().optional().describe('clone 일 때 원격 저장소 주소'),
         session: z.object({ name: z.string().min(1).max(60), prompt: z.string().min(1) }).optional().describe('만든 뒤 문서 폴더에서 시작할 새 세션 (코드 폴더가 있으면 함께 연다)') },
       async (inp) => {
         const fixed = me.workNote ? ` (사용자가 카드에서 고친 값 :: ${me.workNote}. 사용자가 고른 것이니 그대로 받아들이고 되묻거나 되돌리라고 하지 않는다)` : ''; me.workNote = '';
@@ -375,4 +384,4 @@ function close(key) { // one conversation ("새 대화", a model change), or all
   }
   return true;
 }
-module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, workEdit, workDiff, SYSTEM, FORBID };
+module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, workEdit, workDiff, SYSTEM, FORBID, forbidden };

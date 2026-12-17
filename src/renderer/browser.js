@@ -42,19 +42,26 @@ async function offerSave(t, c) {
   const r = await api.vaultCheck(c).catch(() => null);
   if (!r || r.state === 'same' || r.state === 'skip') return;
   t.w.querySelector('.br-save')?.remove();
-  const msg = el('span', { class: 'hint' }), close = () => bar.remove();
-  const user = el('input', { value: c.user, placeholder: 'ID', autocomplete: 'off', spellcheck: 'false' });
-  const label = el('input', { placeholder: '라벨 (예: 관리자 · 일반)', maxlength: '40', autocomplete: 'off' });
+  const close = () => bar.remove(), upd = r.state === 'update';
+  // each box has its name above it (a bare box beside the ID read as the password box: passwords landed in labels, 12/17)
+  const field = (name, input, tip) => { const err = el('span', { class: 'err' }); return { input, err, box: el('label', { class: 'br-field' }, el('span', { class: 'nm', text: name }), input, tip ? el('span', { class: 'tip', text: tip }) : null, err) }; };
+  const user = field('ID', el('input', { value: c.user, autocomplete: 'off', spellcheck: 'false' }));
+  const label = field('이 계정을 부를 이름 — 세션(AI)에게 보입니다', el('input', { placeholder: '예: 프로젝트 편집자 · 조직 관리자', maxlength: '40', autocomplete: 'off' }), '비밀번호는 넣지 마세요. 역할이나 사람 이름을 적습니다');
+  const policy = field('넣을 때', el('select', {}, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), el('option', { value: 'auto', text: '자동으로 넣기' }), el('option', { value: 'ask', text: '매번 나에게 묻기' })));
+  const msg = el('span', { class: 'err' });
+  const leak = () => !!c.pw && !!label.input.value && (c.pw.length >= 4 ? label.input.value.includes(c.pw) : label.input.value === c.pw); // same rule as vault.leaks
+  label.input.addEventListener('input', () => { label.err.textContent = leak() ? '비밀번호와 같은 글이 들어 있습니다. 이름만 적어 주세요' : ''; });
   const save = async () => {
-    try { await api.vaultSave(r.state === 'update' ? { id: r.id, pw: c.pw } : { url: c.url, user: user.value, label: label.value, pw: c.pw }); close(); }
+    if (!upd && leak()) return label.input.focus();
+    try { await api.vaultSave(upd ? { id: r.id, pw: c.pw } : { url: c.url, user: user.input.value, label: label.input.value, policy: policy.input.value || undefined, pw: c.pw }); close(); }
     catch (e) { msg.textContent = String(e.message).replace(/^.*?Error: /, ''); }
   };
   const bar = el('div', { class: 'br-save' },
-    ...(r.state === 'update' ? [el('span', { text: `${r.origin} · "${r.label}" 의 비밀번호가 바뀌었습니다. 저장한 값을 바꿀까요?` })]
-      : [el('span', { text: `${r.origin} 계정을 저장할까요?` }), user, label]),
-    el('button', { class: 'primary', text: r.state === 'update' ? '바꾸기' : '저장', onclick: save }), el('button', { text: '안 함', onclick: close }), msg);
+    el('div', { class: 'hd' }, el('b', { text: upd ? '저장한 비밀번호가 바뀌었습니다' : '이 계정을 저장할까요?' }), el('span', { class: 'site', text: r.origin.replace(/^https:\/\//, '') })),
+    upd ? el('p', { text: `"${r.label}" 계정의 비밀번호를 방금 넣은 것으로 바꿀까요?` }) : el('div', { class: 'fields' }, user.box, label.box, policy.box),
+    el('div', { class: 'acts' }, msg, el('button', { text: '안 함', onclick: close }), el('button', { class: 'primary', text: upd ? '바꾸기' : '저장', onclick: save })));
   t.w.append(bar);
-  (r.state === 'update' ? bar.querySelector('button') : c.user ? label : user).focus();
+  (upd ? bar.querySelector('.primary') : c.user ? label.input : user.input).focus();
 }
 
 function brNewTab(b, url, bg) {
@@ -235,10 +242,11 @@ function renderAgent(b) {
   if (!bar) { bar = el('div', { id: 'br-ctl' }); views.append(bar); }
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
   const ti = (s) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: s }));
+  const who = isCodex(b.s) ? 'Codex' : 'Claude'; // the session driving it (ccm-browser from a Codex tab too)
   bar.hidden = !on && !b.mode; bar.className = b.mode || '';
-  bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti('Claude 가 조작 중'), el('span', { class: 'act', text: b.agent.what }),
-    el('button', { text: '직접 하기', 'data-tip': '내가 잠시 조작합니다. 그동안 Claude 의 명령은 기다리게 합니다', onclick: set('user') }),
-    el('button', { class: 'stop', text: '멈추기', 'data-tip': 'Claude 에게 브라우저 조작을 그만두라고 알립니다', onclick: set('stopped') })]
+  bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti(`${who} 가 조작 중`), el('span', { class: 'act', text: b.agent.what }),
+    el('button', { text: '직접 하기', 'data-tip': `내가 잠시 조작합니다. 그동안 ${who} 의 명령은 기다리게 합니다`, onclick: set('user') }),
+    el('button', { class: 'stop', text: '멈추기', 'data-tip': `${who} 에게 브라우저 조작을 그만두라고 알립니다`, onclick: set('stopped') })]
     : b.mode === 'user' ? [el('i', { class: 'ring' }), ti('내가 조작 중 · Claude 는 기다림'), el('button', { text: 'Claude 에게 돌려주기', onclick: set(null) })]
     : b.mode === 'stopped' ? [el('i', { class: 'dot' }), ti('Claude 의 조작을 멈췄습니다'), el('button', { text: '다시 허용', onclick: set(null) })] : []));
 }

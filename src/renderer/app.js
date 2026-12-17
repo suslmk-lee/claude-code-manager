@@ -38,7 +38,7 @@ const shortPath = (p = '') => {
 };
 
 const S = {
-  view: 'sessions', sessions: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
+  view: 'sessions', sessions: [], archived: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -103,6 +103,7 @@ async function adoptCliTabs() {
 async function loadSessions() {
   const before = S.sessions, panesBefore = panesOn();
   [S.sessions, S.cliVersion, S.profiles, S.teams] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles), api.teamList().catch(() => S.teams)]);
+  S.archived = S.sessions.filter((s) => s.archived); S.sessions = S.sessions.filter((s) => !s.archived); // 보관 (ccm-send new 로 만든 세션): 보관함에만, 탭은 아래에서 빠짐
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
     S.booted = true;
@@ -278,7 +279,7 @@ function renderTabs() {
   const els = shown.map((s) => {
     const st = activity(s), g = gOf(s.sessionId);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
@@ -287,6 +288,7 @@ function renderTabs() {
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
       ondrop: (e) => { if (g && takes(g)) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
+      subTwig(s),
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
@@ -546,21 +548,30 @@ function renderSessionList() {
   list.replaceChildren();
   const group = (title, arr) => {
     if (!arr.length) return;
-    list.append(el('div', { class: 'group-title', text: `${title} (${arr.length})` }));
-    for (const s of arr) { const r = sessionRow(s); r.style.setProperty('--i', list.childElementCount); list.append(r); } // stagger index
+    const rows = [], add = (s, depth = 0, last = false) => { // a maker's sessions follow it, whatever their own group
+      const k = depth < 4 ? kids.get(s.sessionId) || [] : [];
+      rows.push(sessionRow(s, { depth, last, subs: k.length }));
+      k.forEach((c, i) => add(c, depth + 1, i === k.length - 1));
+    };
+    for (const s of arr) add(s);
+    list.append(el('div', { class: 'group-title', text: `${title} (${rows.length})` }));
+    for (const r of rows) { r.style.setProperty('--i', list.childElementCount); list.append(r); } // stagger index
   };
   const bucket = (s) => s.pinned ? 'pinned' : needsInput(s) ? 'needs'
     : activity(s) === 'working' ? 'working' : s.job ? 'done' : 'other';
   const by = {};
   const q = (S.sessFilter || '').toLowerCase();
   const match = (s) => !q || `${s.name} ${s.cwd} ${s.profile || ''} ${s.state || ''} ${s.status || ''} ${s.job?.needs || s.job?.detail || ''}`.toLowerCase().includes(q);
-  for (const s of S.sessions) if (match(s)) (by[bucket(s)] ||= []).push(s);
+  const shown = S.sessions.filter(match), ids = new Set(shown.map((s) => s.sessionId)), kids = new Map(); // maker → the sessions it made (ccm-send new), in the list
+  for (const s of shown) if (s.madeById && s.madeById !== s.sessionId && ids.has(s.madeById)) { if (!kids.has(s.madeById)) kids.set(s.madeById, []); kids.get(s.madeById).push(s); }
+  const nested = new Set([...kids.values()].flat().map((s) => s.sessionId));
+  for (const s of shown) if (!nested.has(s.sessionId)) (by[bucket(s)] ||= []).push(s); // a maker missing from the list (ended, filtered): its sessions stay where they are, with ↳
   group('핀', by.pinned || []);
   group('입력 대기', by.needs || []);
   group('작업 중', by.working || []);
   group('완료', by.done || []);
   group('트랜스크립트만', by.other || []);
-  renderCleanupBtn();
+  renderCleanupBtn(); renderArchiveBtn();
 }
 // a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
 const GIT = new Map(); // cwd → last answer (null: not a repository)
@@ -592,14 +603,19 @@ const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude';
 // Mate 팀앱 「Claude 작업」 탭이 실행한 세션 (data.js mate): 이어 쓸 수는 있지만 여기서 쓴 내용은 Mate 화면에 안 나옴
 const MATE_NOTE = 'Mate 팀앱 「Claude 작업」 탭이 실행한 세션입니다. 여기서 이어 쓴 내용은 Mate 화면에 보이지 않으니, 같은 세션에 Mate 와 동시에 지시하지 마세요.';
 const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate', 'data-tip': MATE_NOTE }) : null;
+// 다른 세션이 ccm-send new 로 만든 세션 (main.js withOwners 의 madeBy · madeById): 사용자가 만든 것과 구별. 탭 위의 보라 선 · ↳, 목록은 만든 세션 밑 트리
+const subTip = (s) => `${s.madeBy} 가 하위 일을 맡기려고 만든 세션 (ccm-send new)\n일이 끝나면 보관될 수 있습니다 · 오른쪽 클릭 › 보관`;
+const subTwig = (s) => { if (!s.madeBy) return null; const i = svgIcon(ICON.twig); i.classList.add('twig'); i.dataset.tip = subTip(s); return i; };
+const SUBTREE = { mid: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/><path d="M5 12v18"/>', last: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/>' };
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' })
   : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
-function sessionRow(s) {
+function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth · last · subs: the tree of sessions made by ccm-send new (renderSessionList)
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
-  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
-    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+  const tree = depth ? (() => { const t = document.createElement('span'); t.innerHTML = `<svg class="tree" viewBox="0 0 18 30" style="margin-left:${(depth - 1) * 16}px">${last ? SUBTREE.last : SUBTREE.mid}</svg>`; t.firstChild.dataset.tip = subTip(s); return t.firstChild; })() : subTwig(s);
+  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : '') + (depth ? ' child' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
+    el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 ccm-send new 로 만든 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
       s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
@@ -1017,6 +1033,8 @@ async function openShell(s, focus = true) {
 }
 // Bottom panel (VS Code style): one shell per session tab, shown under whatever sub-tab is open; hiding keeps the pty.
 const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
+  twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
+  box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
   shell: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10l3 2-3 2M12.5 15H17"/>',
   first: '<path d="M5 5v14M19 12H9M13 7l-5 5 5 5"/>', x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   attach: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
@@ -1365,18 +1383,11 @@ dlg.onclose = async () => {
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
-  if (mode === 'codex') { // 이 탭에서 codex 를 띄운다 :: 대화가 생기면 목록에 Codex 세션으로 따로 잡힘
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'codex', profile: 'codex', name: name || `${baseName(cwd)} (Codex)`, cwd, args: ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(opts.model ? ['-m', opts.model] : []), ...(prompt ? [prompt] : [])] }; // --no-daemon :: 이 탭의 codex 가 대화를 직접 쥠 (main.js cliPty)
-    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
-  }
+  if (mode === 'codex' || mode === 'agy') { const local = cliLocal(mode, { cwd, name, prompt, model: mode === 'codex' ? opts.model : '', codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
   if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
     const id = crypto.randomUUID();
     let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent, addDirs }); } catch (e) { return alert(e.message); }
     const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name: name || `${baseName(cwd)} (SAMANDA)`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
-    S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
-  }
-  if (mode === 'agy') { // 이 탭에서 agy 를 띄운다 :: 첫 입력으로 대화가 생기면 목록의 agy 대화로 합쳐짐 (adoptCliTabs)
-    const local = { sessionId: 'local-' + Date.now(), local: true, provider: 'agy', profile: 'agy', name: name || `${baseName(cwd)} (agy)`, cwd, args: prompt ? ['-i', prompt] : [] };
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session
@@ -1408,6 +1419,56 @@ dlg.onclose = async () => {
   S.tab = 'terminal';
   openSession(local.sessionId);
 };
+
+// a Codex · agy tab (the 새 세션 dialog's, ccm-send new --codex · --agy): a terminal that runs the CLI in cwd. Codex: --no-daemon
+// so this tab's codex holds the conversation itself (main.js cliPty), YOLO unless the dialog was set to ask. Its conversation,
+// once there, takes the tab over (adoptCliTabs)
+function cliLocal(cli, { cwd, name, prompt, model, codexYolo }) {
+  const args = cli === 'codex' ? ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(model ? ['-m', model] : []), ...(prompt ? [prompt] : [])]
+    : [...(model ? ['--model', model] : []), ...(prompt ? ['-i', prompt] : [])];
+  return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${cli === 'codex' ? 'Codex' : 'agy'})`, cwd, args };
+}
+// ccm-send new --codex · --agy (main.js newCliFromSession): that tab added beside the others without taking the screen, its
+// terminal started at once (sized when first shown). → its pty id
+async function ccmNewCli({ cli, cwd, name, prompt, model }) {
+  let codexYolo; try { codexYolo = JSON.parse(localStorage.getItem('newSessionOpts') || '{}').codexYolo; } catch { /* default */ }
+  const s = cliLocal(cli, { cwd, name, prompt, model, codexYolo });
+  S.local.push(s); S.tabs.push(s.sessionId);
+  S.terms.set(s.sessionId, createTerm(s));
+  await attach(s);
+  renderSessionList(); renderTabs();
+  return S.terms.get(s.sessionId)?.ptyId || null;
+}
+
+// ccm-send new --samanda · a message to one that ended (main.js samandaTab): claude-samanda in a tab beside the others, the screen
+// staying where it is — the 새 세션 › SAMANDA tab, with the id main gave. A tab still there for it (ended) is replaced. → its pty id
+async function ccmSamandaTab({ id, cwd, name, args }) {
+  const old = S.terms.get(id); if (old) { if (old.ptyId) api.ptyKill(old.ptyId); old.term.dispose(); S.terms.delete(id); }
+  const s = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name, cwd, args };
+  S.local = S.local.filter((x) => x.sessionId !== id); S.local.push(s); if (!S.tabs.includes(id)) S.tabs.push(id);
+  S.terms.set(id, createTerm(s));
+  await attach(s);
+  renderSessionList(); renderTabs(); if (S.sel === id) renderDetail();
+  return S.terms.get(id)?.ptyId || null;
+}
+// main.js confirmTrust: the lines on screen of the tab whose terminal is that pty (a tab not shown still keeps its screen)
+function ccmPtyScreen(ptyId) {
+  const t = [...S.terms.values()].find((x) => x.ptyId === ptyId); if (!t) return null;
+  const b = t.term.buffer.active, out = [];
+  for (let i = b.baseY; i < b.baseY + t.term.rows; i++) out.push(b.getLine(i)?.translateToString(true) || '');
+  return out;
+}
+// ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
+// staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
+async function ccmAddTab(short, profile) {
+  for (let i = 0; i < 8; i++) {
+    await loadSessions();
+    const hits = S.sessions.filter((x) => x.short === short), s = hits.find((x) => x.profile === profile) || hits[0];
+    if (s) { if (!S.tabs.includes(s.sessionId)) { S.tabs.push(s.sessionId); renderTabs(); } return true; }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
 
 // ---------- right-click menu on a session row or tab ----------
 const ctx = $('#ctx');
@@ -1460,6 +1521,7 @@ function showCtx(e, s) {
     bg && s.live ? ctxItem(ICON.stop, '중지', () => act('stop', s)) : termRun(s) && !(t?.ptyId && t.direct) ? ctxItem(ICON.stop, '터미널 세션 끝내기', () => endTerminal(s, false)) : null, // a tab's own Claude: 끝내기 above
     bg ? ctxItem(ICON.reload, '재시작', () => act('respawn', s), 'respawn') : null,
     ctxSep(), close,
+    s.madeBy ? ctxItem(ICON.box, '보관', () => api.ccmsendArchive(s.sessionId).then(loadSessions, (x) => alert(String(x.message).replace(/^.*?Error: /, ''))), `${s.madeBy} 가 만든 세션 · 끝내고 목록에서 뺌 · 기록은 유지`) : null,
     s.local || (s.live && !bg) ? null : ctxItem(ICON.trash, bg ? '세션 삭제…' : '트랜스크립트 삭제…', () => deleteFlow(s), bg ? '대화 기록은 유지' : null, 'danger'),
     bg && s.file && !s.local ? ctxItem(ICON.trash, '완전 삭제…', () => deleteFlow(s, { purge: true }), '세션 + 대화 기록', 'danger') : null,
   ];
@@ -1567,6 +1629,26 @@ function renderCleanup() {
   $('#cleanup-sum').textContent = picked.length ? `선택 ${picked.length}개 · ${size(picked)}` : '';
   const ok = $('#cleanup-ok'); ok.disabled = !picked.length; ok.textContent = picked.length ? `${picked.length}개 삭제` : '삭제';
 }
+// ---------- 보관함 (ccm-send new 로 만든 세션을 보관한 것, main.js archive): 꺼내기 · 완전 삭제 ----------
+function renderArchiveBtn() {
+  const b = $('#btn-archive'), n = S.archived.length;
+  b.hidden = !n; b.replaceChildren(svgIcon(ICON.box), '보관함', n ? el('span', { class: 'pill', text: String(n) }) : '');
+  if ($('#dlg-archive').open) renderArchive();
+}
+function renderArchive() {
+  const list = [...S.archived].sort((a, b) => (b.archived.at || 0) - (a.archived.at || 0));
+  $('#archive-body').replaceChildren(...(list.length ? list.map((s) => el('div', { class: 'ar-it' },
+    el('span', { class: 'nm' }, el('b', { text: s.name }), profileBadge(s)),
+    el('span', { class: 'f', text: `${s.madeBy} 가 만듦 · ${shortPath(sessionDir(s) || '')}` }),
+    el('span', { class: 'f', text: `${fmtAgo(s.archived.at)} · ${s.archived.auto ? 'CCM 자동 정리' : s.archived.by}${s.archived.reason ? ` — ${s.archived.reason}` : ''}` }),
+    el('span', { class: 'acts' },
+      el('button', { type: 'button', text: '꺼내기', 'data-tip': '세션 목록으로 돌려놓음 (켜지는 않음)', onclick: () => api.ccmsendUnarchive(s.sessionId).then(loadSessions) }),
+      s.provider === 'codex' || s.provider === 'agy' ? null : el('button', { type: 'button', class: 'danger', text: '완전 삭제', onclick: () => deleteFlow(s, { purge: s.kind === 'background' }) }))))
+    : [el('p', { class: 'msg', text: '보관한 세션이 없습니다' })]));
+}
+$('#btn-archive').onclick = () => { renderArchive(); $('#dlg-archive').showModal(); };
+// main.js archive :: a session just archived leaves the tabs (even the one on screen) and the list
+function ccmArchived(id) { if (S.tabs.includes(id)) closeTab(id); return loadSessions(); }
 // background: claude rm (out of the daemon's list) and its transcript; others: the transcript. Then the list reloads, so the
 // deleted sessions leave every view at once (list · tabs · workspace · stats)
 async function runCleanup() {
@@ -1719,7 +1801,7 @@ document.addEventListener('keydown', (e) => {
 // the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
 function brButton(s) {
   const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
-  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `Claude 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
+  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `${isCodex(s) ? 'Codex' : 'Claude'} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
     ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
 }
 
