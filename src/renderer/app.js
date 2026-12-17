@@ -291,6 +291,7 @@ function renderTabs() {
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
+      madeBadge(s, true),
       isAway(s) ? null : isCodex(s) ? el('span', { class: 'pbadge codex', text: 'C', 'data-tip': 'Codex CLI 세션' }) : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'A', 'data-tip': 'Antigravity CLI 대화' }) : profileBadge(s), // 탭은 좁아 Codex 는 한 글자 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
@@ -593,6 +594,8 @@ const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude';
 // Mate 팀앱 「Claude 작업」 탭이 실행한 세션 (data.js mate): 이어 쓸 수는 있지만 여기서 쓴 내용은 Mate 화면에 안 나옴
 const MATE_NOTE = 'Mate 팀앱 「Claude 작업」 탭이 실행한 세션입니다. 여기서 이어 쓴 내용은 Mate 화면에 보이지 않으니, 같은 세션에 Mate 와 동시에 지시하지 마세요.';
 const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate', 'data-tip': MATE_NOTE }) : null;
+// 다른 세션이 ccm-send new 로 만든 세션 (main.js withOwners 의 madeBy): 사용자가 만든 것과 구별. 탭은 좁아 ↳ 만
+const madeBadge = (s, short) => s.madeBy ? el('span', { class: 'pbadge made', text: short ? '↳' : `↳ ${s.madeBy}`, 'data-tip': `${s.madeBy} 가 하위 일을 맡기려고 만든 세션 (ccm-send new)\n일이 끝나면 보관될 수 있습니다 · 오른쪽 클릭 › 보관` }) : null;
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' })
   : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
@@ -600,7 +603,7 @@ function sessionRow(s) {
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
-    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    el('span', { class: 'name' }, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, madeBadge(s), mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
       s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
