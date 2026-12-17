@@ -614,12 +614,19 @@ async function newCliFromSession({ cli, cwd, name, model }, prompt, own = () => 
   const ptyId = await win.webContents.executeJavaScript(`ccmNewCli(${JSON.stringify({ cli, cwd, name, prompt, model })})`).catch(() => null);
   if (!ptyId) return { error: `${label} 탭을 열지 못했습니다.` };
   for (const t0 = Date.now(); Date.now() - t0 < 30000 && ptys.has(ptyId); await sleep(1000)) {
-    for (const s of (await (cli === 'codex' ? codex : agy).listSessions().catch(() => [])).filter((x) => x.live && x.pid)) {
-      if ((await cliPty(s.pid, cli)) === ptyId) { own(s.short, { cli }); return { text: `만듦: ${name} (${label} · ${s.short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${s.short} <지시>` }; }
-    }
+    const s = await cliConv(ptyId, cli);
+    if (s) { own(s.short, { cli }); return { text: `만듦: ${name} (${label} · ${s.short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${s.short} <지시>` }; }
   }
-  return ptys.has(ptyId) ? { text: `만듦: ${name} (${label}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화 id 가 나오지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리고 있을 수 있음). 사용자에게 그 탭을 보라고 알리고, 시작되면 ccm-send list 로 찾아 보내세요.` }
-    : { error: `${label} 탭의 CLI 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.` };
+  if (!ptys.has(ptyId)) return { error: `${label} 탭의 CLI 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.` };
+  // a slow start or a question in the tab (a folder to trust…) can take past 30 s: the record (who made it → the tab's ↳,
+  // stop · remove) still comes once the conversation shows, as long as the tab lives (30 min at most). Before, it never came
+  (async () => { for (const t0 = Date.now(); Date.now() - t0 < 1800e3 && ptys.has(ptyId); await sleep(10000)) { const s = await cliConv(ptyId, cli); if (s) { own(s.short, { cli }); reloadWin(); return; } } })().catch(() => {});
+  return { text: `만듦: ${name} (${label}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화 id 가 나오지 않았습니다 (${label} 가 아직 첫 답을 쓰는 중이거나, 처음 여는 폴더라 신뢰할지 묻는 등 그 탭에서 답을 기다리는 중). 대화가 나오면 CCM 이 이 세션이 만든 것으로 기록합니다. 이어서 보낼 때는 ccm-send list 에서 그 짧은 id 를 찾아 쓰세요` };
+}
+// the Codex · agy conversation whose CLI runs under this window's pty, once it shows in that CLI's list
+async function cliConv(ptyId, cli) {
+  for (const s of (await (cli === 'codex' ? codex : agy).listSessions().catch(() => [])).filter((x) => x.live && x.pid)) if ((await cliPty(s.pid, cli)) === ptyId) return s;
+  return null;
 }
 // ccm-send new --samanda (12/17) :: the 새 세션 › SAMANDA tab — claude-samanda in a terminal tab of this window, no daemon (that
 // profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends with CCM and a
