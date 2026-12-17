@@ -45,14 +45,14 @@ function parse(text) {
 }
 
 const dirs = async (d) => (await fsp.readdir(d, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
-async function findRepos(dir) { // .git (폴더든 파일이든) 이 있으면 그 아래로는 안 내려감 (중첩 clone 무시)
+async function findRepos(dir, depth = Infinity) { // .git (폴더든 파일이든) 이 있으면 그 아래로는 안 내려감 (중첩 clone 무시)
   const out = [];
-  const walk = async (d) => {
+  const walk = async (d, n) => {
     const ents = await fsp.readdir(d, { withFileTypes: true }).catch(() => []);
     if (ents.some((e) => e.name === '.git')) { out.push(d); return; }
-    await Promise.all(ents.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)).map((e) => walk(path.join(d, e.name))));
+    if (n < depth) await Promise.all(ents.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)).map((e) => walk(path.join(d, e.name), n + 1)));
   };
-  await walk(dir);
+  await walk(dir, 0);
   return out.sort();
 }
 async function origin(repo) { // .git/config 를 직접 읽음 (저장소 백여 개에 git 을 띄우지 않으려고). 정규화한 값만 돌려줌
@@ -69,6 +69,15 @@ async function origin(repo) { // .git/config 를 직접 읽음 (저장소 백여
   } catch { return ''; }
 }
 
+// 소스 clone: 규칙 자리 repos/<원격 경로> 와, 규칙 전부터 워크스페이스에 있던 clone (repos · biz · 숨김 폴더 밖, 세 단계까지 —
+// loose). loose 는 origin 주소로만 표의 소스와 잇고 repos/ 규칙 점검 (원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음) 에서는 빠진다.
+async function scan(root) {
+  const base = path.join(root, 'repos'), rel = (from, p) => nfc(path.relative(from, p).split(path.sep).join('/'));
+  const loose = (await Promise.all((await dirs(root)).filter((d) => d !== 'repos' && d !== 'biz').map((d) => findRepos(path.join(root, d), 2)))).flat();
+  return Promise.all([...(await findRepos(base)).map((p) => [p, rel(base, p), false]), ...loose.map((p) => [p, rel(root, p), true])]
+    .map(async ([p, r, l]) => ({ path: p, rel: r, remote: await origin(p), ...(l ? { loose: true } : {}) })));
+}
+
 // 점검 (check.py 와 같은 규칙): 문서 매핑 없음 · 문서 폴더 없음 · 문서 폴더 안 저장소 · 원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음 · clone 없음
 async function check(root, { items, exceptions }, repos) {
   const out = [], exc = new Set(exceptions.map((e) => e.path)), docs = new Set(items.flatMap((x) => x.docs));
@@ -79,13 +88,14 @@ async function check(root, { items, exceptions }, repos) {
   for (const r of await findRepos(biz)) { const p = rel(r); if (!exc.has(p)) out.push({ kind: 'repoInDocs', path: p }); }
   const srcs = items.flatMap((x) => x.sources);
   for (const r of repos) {
+    if (r.loose) continue;
     const p = `repos/${r.rel}`;
     if (exc.has(p)) continue;
     if (!r.remote) { out.push({ kind: 'noRemote', path: p }); continue; }
     if (low(r.remote) !== low(r.rel)) out.push({ kind: 'pathMismatch', path: p, remote: r.remote });
     if (!srcs.some((s) => (s.endsWith('/*') ? low(r.remote).startsWith(low(s.slice(0, -1))) : low(s) === low(r.remote)))) out.push({ kind: 'unmappedSource', path: p, remote: r.remote });
   }
-  const have = new Set(repos.map((r) => low(r.rel)));
+  const have = new Set(repos.flatMap((r) => (r.loose ? [r.remote] : [r.rel, r.remote])).filter(Boolean).map(low));
   for (const x of items) for (const s of x.sources) if (!s.endsWith('/*') && !have.has(low(s))) out.push({ kind: 'notCloned', path: s, item: x.name });
   return out;
 }
@@ -119,16 +129,21 @@ async function read(root) {
   let text;
   try { text = await fsp.readFile(file, 'utf8'); } catch { return { root, file, exists: false, seed: (await seedRows(root)).length }; }
   const parsed = parse(text);
-  const repos = await Promise.all((await findRepos(path.join(root, 'repos'))).map(async (p) => ({ path: p, rel: nfc(path.relative(path.join(root, 'repos'), p).split(path.sep).join('/')), remote: await origin(p) })));
+  const repos = await scan(root);
   const problems = await check(root, parsed, repos);
   const low = (s) => s.toLowerCase();
-  const items = parsed.items.map((x) => ({
-    ...x,
-    docDirs: x.docs.map((d) => path.join(root, ...d.split('/'))),
-    srcDirs: x.sources.map((s) => path.join(root, 'repos', ...s.replace(/\/\*$/, '').split('/'))), // 그룹/* 은 그 그룹 폴더 (여러 저장소 = 상위 그룹 폴더에서 시작)
-    repos: repos.filter((r) => x.sources.some((s) => { const k = low(r.remote || r.rel); return s.endsWith('/*') ? k.startsWith(low(s.slice(0, -1))) : k === low(s); })).map((r) => ({ path: r.path, rel: r.rel })),
-    problems: problems.filter((p) => p.item === x.name),
-  }));
+  const hit = (s, r) => { const k = low(r.loose ? r.remote : r.remote || r.rel); return !!k && (s.endsWith('/*') ? k.startsWith(low(s.slice(0, -1))) : k === low(s)); };
+  const items = parsed.items.map((x) => {
+    const found = x.sources.map((s) => repos.filter((r) => hit(s, r)));
+    return {
+      ...x,
+      docDirs: x.docs.map((d) => path.join(root, ...d.split('/'))),
+      // 그룹/* 은 그 그룹 폴더 (여러 저장소 = 상위 그룹 폴더에서 시작), 하나짜리는 받아 둔 곳 (repos/ 가 먼저, 없으면 loose), 없으면 규칙 자리
+      srcDirs: x.sources.map((s, i) => (!s.endsWith('/*') && found[i][0] ? (found[i].find((r) => !r.loose) || found[i][0]).path : path.join(root, 'repos', ...s.replace(/\/\*$/, '').split('/')))),
+      repos: found.flatMap((rs, i) => rs.map((r) => ({ path: r.path, rel: r.rel, src: i, ...(r.loose ? { loose: true } : {}) }))).filter((r, i, a) => a.findIndex((o) => o.path === r.path) === i),
+      problems: problems.filter((p) => p.item === x.name),
+    };
+  });
   return { root, file, exists: true, items, exceptions: parsed.exceptions, problems, repoCount: repos.length };
 }
 
@@ -204,7 +219,7 @@ async function plan(root, p = {}) {
     if (fs.existsSync(abs(root, code.rel))) { // 규칙대로 이미 받아 둔 저장소면 그대로 쓴다
       if ((await origin(abs(root, code.rel))).toLowerCase() !== remote.toLowerCase()) return fail(`${code.rel} 에 그 저장소가 아닌 것이 있습니다.`);
       code.reuse = true;
-    }
+    } else { const had = (await scan(root)).find((r) => r.loose && r.remote.toLowerCase() === remote.toLowerCase()); if (had) Object.assign(code, { rel: had.rel, reuse: true }); } // 규칙 전부터 다른 자리에 받아 둔 clone 도 그대로
   }
   const note = [cell(p.note), code?.kind === 'local' ? `코드 \`${code.rel}\` (원격 없음)` : ''].filter(Boolean).join(' · ');
   const row = `| ${name} | \`${doc}\` | ${code?.remote ? `\`${code.remote}\`` : '-'} | ${note} |`;

@@ -264,7 +264,7 @@ function start(key, deps, emitAll, model) {
       { name: z.string().min(1).max(60).describe('업무 건 이름 (표의 「건」 칸)'), folder: z.string().describe('새 문서 폴더 이름: 영문 소문자 · 숫자 · 하이픈'),
         category: z.enum(['customer', 'partner', 'product', 'internal']).optional().describe('새 건일 때 구분 (하위 건이면 부모의 구분을 따른다)'), parent: z.string().optional().describe('하위 건으로 둘 기존 건의 이름 (read_workmap 의 name 그대로)'),
         subfolders: z.array(z.string()).max(8).optional().describe('문서 폴더 안에 만들 하위 폴더 (네가 정한다)'), note: z.string().max(120).optional().describe('비고 칸'),
-        code: z.enum(['none', 'clone', 'local']).optional().describe('코드 폴더: none 없음 · clone 원격 저장소를 repos/<원격 경로> 로 받음 · local 이 PC 의 sandbox/<folder> 에 git init'), url: z.string().optional().describe('clone 일 때 원격 저장소 주소'),
+        code: z.enum(['none', 'clone', 'local']).optional().describe('코드 폴더: none 없음 · clone 원격 저장소를 repos/<원격 경로> 로 받음 (워크스페이스 안에 이미 받아 둔 clone 이 있으면 그것을 씀) · local 이 PC 의 sandbox/<folder> 에 git init'), url: z.string().optional().describe('clone 일 때 원격 저장소 주소'),
         session: z.object({ name: z.string().min(1).max(60), prompt: z.string().min(1) }).optional().describe('만든 뒤 문서 폴더에서 시작할 새 세션 (코드 폴더가 있으면 함께 연다)') },
       async (inp) => {
         const fixed = me.workNote ? ` (사용자가 카드에서 고친 값 :: ${me.workNote}. 사용자가 고른 것이니 그대로 받아들이고 되묻거나 되돌리라고 하지 않는다)` : ''; me.workNote = '';

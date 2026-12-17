@@ -236,7 +236,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
   협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`).
 - **업무 건** (실험 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
-  its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group),
+  its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;
+  a clone that was in the workspace before the rule — outside `repos`, `biz` and dot folders, three levels deep — is found by its
+  origin and joined too, left out of the `repos/` checks),
   joined with the sessions that started in those folders (deepest folder wins, as in the folder view). The file stays the
   one source of truth (the workmap skill and Claude sessions edit it too): `src/workmap.js` reads it and runs the same seven
   checks as the skill's check.py — 문서 매핑 없음 · 문서 폴더 없음 · 문서 폴더 안 저장소 · 원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음 ·
@@ -249,7 +251,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   CCMy registers new work from a sentence ("…회의 및 시연을 준비할 거다. 폴더 만들고 세션 시작하자"): `read_workmap`, then
   `register_work` — a sub-item under a matching row (its folder inside that row's 문서 folder, its row right after it) or a
   new item (`biz/<구분>/<folder>`, at the end of that table), subfolders CCMy picks for the job, an optional code folder
-  (`clone` into `repos/<remote path>`, reused if already there with that origin · `local` = `sandbox/<folder>` with `git init`,
+  (`clone` into `repos/<remote path>`, reused if already there with that origin or if a clone with that origin is elsewhere in the workspace · `local` = `sandbox/<folder>` with `git init`,
   noted in 비고) and an optional new session in the 문서 folder with the code folder added. The confirm card shows the plan as a
   flow (item → folders · WORKMAP line · session) and lets the user change 구분 · 자리 · 코드 · names · the first prompt or drop a
   subfolder; every change is re-planned by `src/workmap.js` (an existing folder or item blocks the buttons), and what was changed
