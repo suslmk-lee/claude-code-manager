@@ -7,6 +7,13 @@ test('auto_continue forbidden list: hard-to-undo and outward-facing work is neve
   for (const t of ['테스트부터 돌릴까요?', '다음 단계(설치 팩 재생성)를 진행할까요?', '네, 진행해 주세요', '함수 이름을 바꿀까요'])
     assert.ok(!FORBID.test(t), t);
 });
+test('a word under a "not" is a report or a caution, not a request: only that span is skipped (이어서 진행 stopped on every reply that ended 「푸시는 하지 않았습니다」)', () => {
+  const { forbidden } = require('../src/ccmy');
+  for (const t of ['푸시는 하지 않았습니다. 다음 단계를 진행할까요?', 'step2 를 하세요. 머지 · 푸시는 하지 마세요.', '푸시하지 않고 커밋만 했습니다', '머지, 푸시, 배포, 삭제는 하지 않았고, 회신도 하지 않았습니다.\n\n푸시는 하지 않았습니다. 다음 단계를 진행할까요?', 'merge, push or deploy: not done', 'Committed locally, not pushed. Continue?', "I haven't pushed anything yet."])
+    assert.equal(forbidden(t), null, t);
+  for (const t of ['푸시할까요? 머지는 안 했습니다', '배포는 아직 안 했습니다. 배포할까요?', '푸시는 하지 않고 배포까지 진행할까요?', 'MR 3건을 머지할까요?', 'Should I push now? Not merged yet.'])
+    assert.ok(forbidden(t), t);
+});
 test('journal reply: three labelled lines → 한 일 / 남은 일 / 막힌 점, "없음" is empty, a bare line is 한 일', () => {
   assert.deepEqual(journalParse('한 일: 로그인 오류 수정\n남은 일: 배포 확인\n막힌 점: 없음'), { did: '로그인 오류 수정', left: '배포 확인', blocked: '' });
   assert.deepEqual(journalParse('README 정리'), { did: 'README 정리', left: '', blocked: '' });

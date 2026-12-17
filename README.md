@@ -226,8 +226,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   both (`read_session`, `check_repo`) and gives the next piece of work with `direct` — no confirmation, within a
   directive count (12), a time limit, the usage limit, only to a running idle session, never on the forbidden list —
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
-  The coordinator writes no forbidden word itself — a 「머지 · 푸시는 하지 마세요」 tripped the check and stalled the run — the
-  app appends that caution to each directive (`LEAD_NOTE`). A `lead_ask` question also goes to the chat's 최근 알림, so the
+  The forbidden-word check (조율 · 이어서 진행, `forbidden`) skips a word under a "not" — 「머지 · 푸시는 하지 마세요」 stalled the
+  first run, and sessions that end every reply 「푸시는 하지 않았습니다」 made 이어서 진행 refuse every time — only that span:
+  「배포는 안 했습니다. 배포할까요?」 still stops. Every automatic send carries `SAFE_NOTE` (don't merge · push · deploy · delete,
+  ask instead), so a bare 「진행할까요?」 that meant such work comes back as a plain question. A `lead_ask` question also goes to the chat's 최근 알림, so the
   user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
