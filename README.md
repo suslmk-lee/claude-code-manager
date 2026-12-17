@@ -287,6 +287,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   paths relative to the first file so an HTML's images work), and `app-ccm-show.sock`, a link to this PC's team socket while
   브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
   call; not on Windows. The same name shown again (the file made anew) reloads its tab instead of adding one.
+  Shown only there: sessions kept also `open`-ing the mockup (a Preview or browser window more) despite the skill's text, so
+  the skill comes with a PreToolUse hook (Bash) in the profile's `settings.json` (`ccmshow.guard`, script `open-guard` beside
+  it): while a CCM listens in `~/.ccm-host/show/`, a command that `open`s a local PNG · JPG · GIF · WebP · SVG · HTML · PDF ·
+  PPTX · DOCX · XLSX is stopped (exit 2) and Claude is told to use `ccm-show`. URLs and `open -R` pass; taking the skill away
+  (브라우저 조작 off) takes the hook out too.
   Office documents (PPTX · DOCX · XLSX) open as a preview made by the viewing CCM (`browserctl.viewable`: macOS Quick Look,
   `qlmanage -p -o`, its HTML with images beside it, titled after the document, slides fit to the pane's width) — view only;
   so the session does not `open` PowerPoint · Word · Excel windows. Closer to Office: the shapes Quick Look draws as PDF

@@ -30,13 +30,44 @@ description: 만든 파일(시안 PNG · HTML · SVG · PDF, 문서 PPTX · DOCX
 - 시안이 여러 개면 파일마다 한 번씩 부릅니다 (탭이 하나씩 생김).
 - 보낸 뒤에는 무엇을 띄웠는지 사용자에게 짧게 말합니다. 실패하면 파일 경로를 알려 줍니다.
 `;
-// the skill's folder: SKILL.md and the wrapper (sh) whose command line `run` runs this file
+// the skill's folder: SKILL.md, the wrapper (sh) whose command line `run` runs this file, and the open guard
 function install(dir, name, run) {
   fs.mkdirSync(dir, { recursive: true });
   const bin = path.join(dir, 'ccm-show');
   fs.writeFileSync(bin, `#!/bin/sh\n${run} "$@"\n`);
   fs.chmodSync(bin, 0o755);
   fs.writeFileSync(path.join(dir, 'SKILL.md'), SKILL(name, bin));
+  guard(dir, true);
+}
+// Sessions kept `open`-ing what they had just shown (a mockup in Preview, a page in a browser) despite the skill's text: a
+// second window the user did not want. A PreToolUse hook (Bash) in the profile's settings.json stops a command that opens a
+// local file of a kind ccm-show shows, and tells Claude to use the skill. Only while a CCM listens (*.sock in SOCKS): without
+// one, open is the only way. URLs and `open -R` (reveal in Finder) pass
+const GUARD = (bin) => String.raw`#!/bin/sh
+# ccm-show :: CCM 이 넣은 PreToolUse 훅 (Bash). 사용자는 CCM 브라우저 칸에서 보므로, 시안 · 문서를 open 으로 또 띄우는 명령을 막는다
+ls "$HOME"/.ccm-host/show/*.sock >/dev/null 2>&1 || exit 0
+grep -Eio '("command" *: *"|\\n|[;&|(]) *open +[^;&|]*\.(png|jpe?g|gif|webp|svg|html?|pdf|pptx|docx|xlsx)([^a-z0-9]|$)' | grep -Evq '://| -R ' || exit 0
+echo "CCM :: 사용자는 CCM 브라우저 칸에서 봅니다. 시안 · 문서는 open 으로 열지 않습니다 (창이 하나 더 뜸). '${bin}' <파일> 로 띄우세요 — 이미 띄웠으면 그대로 두면 됩니다. open 을 빼고 다시 실행하세요." >&2
+exit 2
+`;
+const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+// our entry under hooks.PreToolUse in <profile>/settings.json (dir is <profile>/skills/<name>), added or taken out; the rest
+// of the file stays. A settings.json that does not parse is left alone. The command does nothing once the skill is gone
+function guard(dir, on) {
+  const f = path.join(dir, '..', '..', 'settings.json'), sh = path.join(dir, 'open-guard');
+  if (on) fs.writeFileSync(sh, GUARD(path.join(dir, 'ccm-show')));
+  let s = {};
+  try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT' || !on) return; }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+  const before = JSON.stringify(s), hooks = s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks) ? s.hooks : {};
+  const want = JSON.stringify({ matcher: 'Bash', hooks: [{ type: 'command', command: `f=${sq(sh)}; [ -f "$f" ] || exit 0; exec /bin/sh "$f"` }] });
+  const list = (Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : []).filter((e) => (on && JSON.stringify(e) === want) || !JSON.stringify(e).includes(sh));
+  if (on && !list.some((e) => JSON.stringify(e) === want)) list.push(JSON.parse(want));
+  if (list.length) hooks.PreToolUse = list; else delete hooks.PreToolUse;
+  if (Object.keys(hooks).length) s.hooks = hooks; else delete s.hooks;
+  if (JSON.stringify(s) === before) return;
+  fs.writeFileSync(f + '.ccm-tmp', JSON.stringify(s, null, 2) + '\n');
+  fs.renameSync(f + '.ccm-tmp', f);
 }
 
 // one listener: { text } · { error } · null when nothing is there (a CCM gone without cleaning up: its socket is removed)
@@ -74,4 +105,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { SOCKS, MAX, install };
+module.exports = { SOCKS, MAX, install, guard };
