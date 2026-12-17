@@ -391,4 +391,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { install, installPc, uninstall, hostOwned, CODEX_SKILLS, CODEX_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { install, installPc, uninstall, hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };

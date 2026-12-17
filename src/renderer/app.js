@@ -598,6 +598,7 @@ const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
 const isAgy = (s) => s?.provider === 'agy'; // Antigravity CLI 대화 (src/agy.js) :: 대화 · 통계 보기만 (1단계)
+const agentName = (s) => (isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude'); // who works in that session (browser pane: who drives it)
 const foreign = (s) => isCodex(s) || isAgy(s); // Claude 가 아닌 세션 :: CCMy · 메모리 · Claude 한도 · 채팅 없음
 const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude';
 // Mate 팀앱 「Claude 작업」 탭이 실행한 세션 (data.js mate): 이어 쓸 수는 있지만 여기서 쓴 내용은 Mate 화면에 안 나옴
@@ -1801,7 +1802,7 @@ document.addEventListener('keydown', (e) => {
 // the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
 function brButton(s) {
   const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
-  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `${isCodex(s) ? 'Codex' : 'Claude'} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
+  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `${agentName(s)} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
     ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
 }
 

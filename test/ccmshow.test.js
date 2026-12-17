@@ -32,7 +32,7 @@ test('ccm-show open guard: the hook in settings.json stops `open` of what ccm-sh
   fs.rmSync(home, { recursive: true });
 });
 
-test('ccm-show · ccm-browser from Codex: ccm-show installs under ~/.codex/skills without the hook, and both commands name the session by CODEX_THREAD_ID', async () => {
+test('ccm-show · ccm-browser from Codex · agy: ccm-show installs under ~/.codex/skills without the hook, and both commands name the session by CODEX_THREAD_ID', async () => {
   const net = require('net'), { execFile } = require('child_process');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-cx-')), dir = path.join(home, '.codex', 'skills', 'ccm-show');
   ccmshow.install(dir, 'ccm-show', 'exec true', '\n## Codex 에서\n샌드박스 밖 실행 승인\n');
@@ -49,6 +49,10 @@ test('ccm-show · ccm-browser from Codex: ccm-show installs under ~/.codex/skill
   assert.deepEqual(await run([path.join(__dirname, '..', 'src', 'ccmshow.js'), path.join(home, 'a.png')]), { code: 0, stdout: 'ok\n', stderr: '' });
   assert.equal((await run([path.join(__dirname, '..', 'src', 'ccmbrowser.js'), path.join(socks, 'app-t.sock'), 'info'])).stdout, 'ok\n');
   assert.deepEqual(got.map((q) => [q.me, q.fn]), [[env.CODEX_THREAD_ID, 'show'], [env.CODEX_THREAD_ID, 'browser']]);
+  const agy = { ...env, ANTIGRAVITY_CONVERSATION_ID: 'a9000000-0000-4000-8000-000000000002', ANTIGRAVITY_ROOT_CONVERSATION_ID: 'a9000000-0000-4000-8000-000000000001' }; // agy: the top conversation
+  delete agy.CODEX_THREAD_ID;
+  await new Promise((resolve) => execFile(process.execPath, [path.join(__dirname, '..', 'src', 'ccmshow.js'), path.join(home, 'a.png')], { env: agy }, resolve));
+  assert.equal(got.at(-1).me, agy.ANTIGRAVITY_ROOT_CONVERSATION_ID);
   srv.close();
   delete env.CODEX_THREAD_ID;
   assert.match((await run([path.join(__dirname, '..', 'src', 'ccmshow.js'), path.join(home, 'a.png')])).stderr, /CODEX_THREAD_ID/);

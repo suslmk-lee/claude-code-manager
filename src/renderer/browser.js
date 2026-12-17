@@ -242,7 +242,7 @@ function renderAgent(b) {
   if (!bar) { bar = el('div', { id: 'br-ctl' }); views.append(bar); }
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
   const ti = (s) => el('div', { class: 'ti' }, el('b', { text: b.s.name || '세션' }), el('span', { text: s }));
-  const who = isCodex(b.s) ? 'Codex' : 'Claude'; // the session driving it (ccm-browser from a Codex tab too)
+  const who = agentName(b.s); // the session driving it (ccm-browser from a Codex · agy tab too)
   bar.hidden = !on && !b.mode; bar.className = b.mode || '';
   bar.replaceChildren(...(on ? [el('i', { class: 'ring' }), ti(`${who} 가 조작 중`), el('span', { class: 'act', text: b.agent.what }),
     el('button', { text: '직접 하기', 'data-tip': `내가 잠시 조작합니다. 그동안 ${who} 의 명령은 기다리게 합니다`, onclick: set('user') }),

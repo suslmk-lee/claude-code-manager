@@ -10,7 +10,7 @@ const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const { webContents } = require('electron');
 const ccmshow = require('./ccmshow');
-const { hostOwned, CODEX_SKILLS, CODEX_NOTE } = require('./ccmsend');
+const { hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE } = require('./ccmsend');
 const vault = require('./vault');
 const FILLING = new Set(); // webContents ids where login is typing a password: js is refused there
 
@@ -446,9 +446,12 @@ function officeFonts(page) {
   return fl.filter((f) => /\.(ttf|otf)$/i.test(f.i)).flatMap((f) => f.ft.flatMap((t) => (t.g || []).filter((n, i) => i % 2 && names.has(n)).map((n) =>
     `@font-face { font-family: ${JSON.stringify(n)}; src: url(${JSON.stringify(pathToFileURL(path.join(res, 'DFonts', f.i)).href)}); font-weight: ${t.w}; font-style: ${t.sy === 2 ? 'italic' : 'normal'}; }`))).join('\n');
 }
-// Codex (~/.codex/skills, the same place as ccm-send's): the same two commands, the session known by CODEX_THREAD_ID
-const codexOn = () => process.platform !== 'win32' && fs.existsSync(path.dirname(CODEX_SKILLS()));
-const CODEX_SHOT = '- Codex 에서는 `shot` 이 저장한 PNG 를 view_image 로 봅니다 (위의 Read 대신).\n';
+// Codex (~/.codex/skills) · agy (~/.gemini/config/skills), the same places as ccm-send's: the same two commands, the session
+// known by CODEX_THREAD_ID · ANTIGRAVITY_*_ID. Only on a PC that has that CLI; unix sockets only (no Windows)
+const CLIS = () => process.platform === 'win32' ? [] : [
+  { dir: CODEX_SKILLS(), note: CODEX_NOTE, shot: '- Codex 에서는 `shot` 이 저장한 PNG 를 view_image 로 봅니다 (위의 Read 대신).\n' },
+  { dir: path.join(AGY_CONFIG(), 'skills'), note: AGY_NOTE, shot: '- agy 에서는 `shot` 이 저장한 PNG 를 파일 보기 도구로 엽니다 (위의 Read 대신).\n' },
+].filter((c) => fs.existsSync(path.dirname(c.dir)));
 function install(sock) {
   const js = path.join(deps.userData, 'ccm-browser.js');
   copyOut('ccmbrowser.js', js);
@@ -461,23 +464,23 @@ function install(sock) {
       try { fs.unlinkSync(showLink()); } catch { /* none yet */ }
       fs.symlinkSync(sock, showLink());
       for (const p of deps.profiles()) try { ccmshow.install(path.join(p.dir, 'skills', SHOW()), SHOW(), run); } catch { /* the others still get it */ }
-      if (codexOn()) try { ccmshow.install(path.join(CODEX_SKILLS(), SHOW()), SHOW(), run, CODEX_NOTE); } catch { /* Codex only goes without */ }
+      for (const c of CLIS()) try { ccmshow.install(path.join(c.dir, SHOW()), SHOW(), run, c.note); } catch { /* that CLI only goes without */ }
     } catch { /* ccm-show stays off; ccm-browser still works */ }
   }
-  for (const p of [...deps.profiles(), ...(codexOn() ? [{ codex: true }] : [])]) {
+  for (const p of [...deps.profiles(), ...CLIS().map((c) => ({ cli: c }))]) {
     try {
-      const d = p.codex ? path.join(CODEX_SKILLS(), NAME()) : path.join(p.dir, 'skills', NAME()), bin = path.join(d, win ? 'ccm-browser.cmd' : 'ccm-browser');
+      const d = p.cli ? path.join(p.cli.dir, NAME()) : path.join(p.dir, 'skills', NAME()), bin = path.join(d, win ? 'ccm-browser.cmd' : 'ccm-browser');
       fs.mkdirSync(d, { recursive: true });
       fs.writeFileSync(bin, win ? `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${process.execPath}" "${js}" "${sock}" %*\r\n`
         : `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)} "$@"\n`);
       if (!win) fs.chmodSync(bin, 0o755);
-      fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(bin) + (p.codex ? CODEX_SHOT + CODEX_NOTE : ''));
+      fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(bin) + (p.cli ? p.cli.shot + p.cli.note : ''));
     } catch { /* a profile folder we cannot write: the others still get it */ }
   }
 }
 function uninstall() {
   // a remote PC's host (src/host.js) also writes ccm-show here when another PC's CCM connects: that one stays
-  for (const p of [...deps.profiles(), { dir: path.dirname(CODEX_SKILLS()) }]) for (const n of [NAME(), SHOW()]) try { const d = path.join(p.dir, 'skills', n); if (!hostOwned(d, 'ccm-show')) { if (n === SHOW()) ccmshow.guard(d, false); fs.rmSync(d, { recursive: true, force: true }); } } catch { /* gone */ }
+  for (const p of [...deps.profiles(), { dir: path.dirname(CODEX_SKILLS()) }, { dir: AGY_CONFIG() }]) for (const n of [NAME(), SHOW()]) try { const d = path.join(p.dir, 'skills', n); if (!hostOwned(d, 'ccm-show')) { if (n === SHOW()) ccmshow.guard(d, false); fs.rmSync(d, { recursive: true, force: true }); } } catch { /* gone */ }
   try { fs.unlinkSync(showLink()); } catch { /* gone */ }
 }
 
