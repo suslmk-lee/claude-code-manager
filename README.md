@@ -350,8 +350,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   names it itself). Only from a session on the PC whose CCM window it is. `--samanda` (12/17): the 새 세션 › SAMANDA tab
   (`claude-samanda --session-id <id given by main>`, no daemon) through the window's `ccmSamandaTab`, recorded at once; it ends
   with CCM, and a message to it then opens the tab again with `--resume <id> -- <message>` (`wakes`: list shows it as 꺼짐 ·
-  보내면 다시 켜서 전함). Known limit: auto mode's server-side check does not pass the SAMANDA gateway, so every command the
-  session runs — its `(회신)` through ccm-send too — waits for the user's approval in its tab. A 원격 PC's session's `new` reaches the CCM too:
+  보내면 다시 켜서 전함). auto mode's server-side check does not pass the SAMANDA gateway, so every command the session runs
+  waits for the user's approval in its tab — except ccm-send itself: both opening and reopening pass `--allowedTools` with the
+  skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
+  allowed and no settings file is touched. A 원격 PC's session's `new` reaches the CCM too:
   host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends

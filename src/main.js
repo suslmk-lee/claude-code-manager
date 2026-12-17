@@ -467,7 +467,7 @@ async function deliver(t, text, sent) {
   }
   const sam = !t.live && owns()[ccmsend.ownKey(t)];
   if (sam?.samanda) { // a SAMANDA tab made by new that ended (CCM quit, close, 보관): its tab again, --resume with the message as the prompt
-    const id = await samandaTab({ id: t.sessionId, cwd: t.cwd, name: t.name, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: sam.model || undefined }), '--', text] });
+    const id = await samandaTab({ id: t.sessionId, cwd: t.cwd, name: t.name, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: sam.model || undefined, allowedTools: samandaAllow() }), '--', text] });
     return id ? { text: `${sent} · 꺼져 있어 SAMANDA 탭을 다시 열고 보냄` } : { error: `${t.name} 는 꺼져 있고 SAMANDA 탭을 다시 열지 못해 보내지 않았습니다 (CCM 창이 닫혀 있거나 claude-samanda 가 없음).` };
   }
   if (t.kind !== 'background') return { text: ccmsend.posted(sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, text]) : ccmsend.post(t.sessionId, text)) }; // no attach: its inbox, on its PC
@@ -624,11 +624,15 @@ async function newCliFromSession({ cli, cwd, name, model }, prompt, own = () => 
 // ccm-send new --samanda (12/17) :: the 새 세션 › SAMANDA tab — claude-samanda in a terminal tab of this window, no daemon (that
 // profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends with CCM and a
 // message to it then opens the tab again (deliver)
+// auto mode's server-side check does not pass the SAMANDA gateway, so every command waits for the user in the tab: ccm-send alone
+// (its (회신)) is allowed at launch — the skill's own command, quoted as the skill writes it or not; nothing else, settings untouched.
+// Both names: a profile may hold the DEV build's skill too, and the model picks either
+const samandaAllow = () => { const p = data.profiles().find((x) => x.id === 'samanda'); return p ? ['ccm-send', 'ccm-send-dev'].flatMap((n) => { const bin = path.join(p.dir, 'skills', n, 'ccm-send'); return [`Bash(${bin}:*)`, `Bash("${bin}":*)`]; }).join(',') : ''; };
 const samandaTab = (o) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmSamandaTab(${JSON.stringify(o)})`).catch(() => null) : Promise.resolve(null));
 async function newSamanda({ cwd, name, model }, prompt, own) {
   if (!data.profiles().some((p) => p.id === 'samanda')) return { error: '이 PC 에 SAMANDA 가 없습니다 (~/.claude-samanda · claude-samanda 설치 필요).' };
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 SAMANDA 탭을 열 수 없습니다.' };
-  let flags; try { flags = data.sessionFlags({ name, model }); } catch (e) { return { error: e.message }; }
+  let flags; try { flags = data.sessionFlags({ name, model, allowedTools: samandaAllow() }); } catch (e) { return { error: e.message }; }
   const id = require('crypto').randomUUID(), short = id.slice(0, 8);
   const ptyId = await samandaTab({ id, cwd, name, args: ['--session-id', id, ...flags, '--', prompt] });
   if (!ptyId) return { error: 'SAMANDA 탭을 열지 못했습니다.' };
