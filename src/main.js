@@ -425,7 +425,8 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli }) {
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output}` };
-    return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${c.id} <지시>` };
+    const tab = win && !win.isDestroyed() && await win.webContents.executeJavaScript(`ccmAddTab(${JSON.stringify(c.id)}, ${JSON.stringify(r.create.profile || 'default')})`).catch(() => false); // a tab in this CCM, beside the others (the user opened it by hand before)
+    return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다${tab ? ' · CCM 에 탭으로 열었습니다' : ''}. 이어서 보낼 때: ccm-send ${c.id} <지시>` };
   }
   if (!r.target) return r;
   const t = r.target;

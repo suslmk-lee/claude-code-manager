@@ -1422,6 +1422,18 @@ async function ccmNewCli({ cli, cwd, name, prompt, model }) {
   return S.terms.get(s.sessionId)?.ptyId || null;
 }
 
+// ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
+// staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
+async function ccmAddTab(short, profile) {
+  for (let i = 0; i < 8; i++) {
+    await loadSessions();
+    const hits = S.sessions.filter((x) => x.short === short), s = hits.find((x) => x.profile === profile) || hits[0];
+    if (s) { if (!S.tabs.includes(s.sessionId)) { S.tabs.push(s.sessionId); renderTabs(); } return true; }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
+
 // ---------- right-click menu on a session row or tab ----------
 const ctx = $('#ctx');
 function hideCtx() { ctx.classList.add('hidden'); }
