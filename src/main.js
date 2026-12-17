@@ -70,7 +70,7 @@ function createWindow() {
 // ---- read APIs ----
 ipcMain.handle('sessions:list', async () => { // 원격 PC 의 세션도 한 목록에 (전체 통계는 이 PC 것만)
   const [here, away] = await Promise.all([data.listSessions(), machines.listSessions()]);
-  return away.length ? [...here, ...away].sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity)) : here;
+  return withOwners(away.length ? [...here, ...away].sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity)) : here); // ccm-send 의 표시 (보관 · 만든 세션)
 });
 ipcMain.handle('session:stats', (_e, id) => data.sessionStats(id));
 ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
@@ -427,8 +427,7 @@ const notify = (title, body) => { try { new Notification({ title, body }).show()
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
 async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
-  const all = await allSessions();
-  for (const s of all) s.mark = ccmsend.markOf(owns()[ccmsend.ownKey(s)]); // list :: 안전장치 · 모델 바뀜 · 멈춤
+  const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act });
   if (r.act) return haltFromSession(r);
   const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra }; saveOwns(); };
@@ -441,13 +440,20 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
     return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다${tab ? ' · CCM 에 탭으로 열었습니다' : ''}. 이어서 보낼 때: ccm-send ${c.id} <지시> · 멈출 때: ccm-send stop ${c.id} [이유]` };
   }
   if (!r.target) return r;
-  const e = owns()[ccmsend.ownKey(r.target)];
+  const e = owns()[ccmsend.ownKey(r.target)], mineE = Object.values(owns()).find((x) => x.child === r.from.short && x.owner.sessionId === r.target.sessionId);
+  if (r.reply && mineE) { mineE.repliedAt = Date.now(); saveOwns(); } // a made session answered its maker: 자동 정리 counts from here
   let msg = r.text;
+  if (e) e.lastSentAt = Date.now();
   if (e?.stopped) { // the first message after a stop says who stopped it and why (the stopped session could not be told: its inbox wakes it)
-    msg = `(이 세션은 ${new Date(e.stopped.at).toLocaleString('ko-KR')} 에 ${e.stopped.auto ? 'CCM 이 자동으로' : `${e.stopped.by} 가`} ${e.stopped.act === 'close' ? '끝냈' : '멈췄'}습니다${e.stopped.reason ? ` — ${e.stopped.reason}` : ''}. 이 메시지로 다시 시작합니다)\n${msg}`;
-    delete e.stopped; saveOwns();
+    msg = `(이 세션은 ${new Date(e.stopped.at).toLocaleString('ko-KR')} 에 ${e.stopped.auto ? 'CCM 이 자동으로' : `${e.stopped.by} 가`} ${{ stop: '멈췄', close: '끝냈', remove: '보관했' }[e.stopped.act] || '멈췄'}습니다${e.stopped.reason ? ` — ${e.stopped.reason}` : ''}. 이 메시지로 다시 시작합니다)\n${msg}`;
+    delete e.stopped;
   }
-  return deliver(r.target, msg, r.sent);
+  const back = e?.archived; // 보관한 세션 :: 꺼내서 다시 켜고 전함
+  if (back) { delete e.archived; delete e.repliedAt; }
+  if (e) saveOwns();
+  const d = await deliver(r.target, msg, r.sent);
+  if (back) { reloadWin(); if (d.text) d.text += ' · 보관함에서 꺼냄'; }
+  return d;
 }
 // into a session as typed text: a background one through its attach (woken first if it stopped), a terminal one by its inbox,
 // a Codex · agy one into its CCM tab or inbox
@@ -472,7 +478,12 @@ async function deliver(t, text, sent) {
 // with the next message and a closed background session respawns when sent to; every one is a Mac notification and a log line
 async function haltFromSession({ target: t, act, reason, from }) {
   const e = owns()[ccmsend.ownKey(t)];
-  if (!e || e.owner.sessionId !== from.sessionId) return { error: `${t.name} (${t.short}) 는 이 세션이 ccm-send new 로 만든 세션이 아니라 ${act === 'close' ? '끝낼' : '멈출'} 수 없습니다. 필요하면 사용자에게 CCM 에서 해 달라고 하세요.` };
+  if (!e || e.owner.sessionId !== from.sessionId) return { error: `${t.name} (${t.short}) 는 이 세션이 ccm-send new 로 만든 세션이 아니라 ${{ stop: '멈출', close: '끝낼', remove: '보관할' }[act]} 수 없습니다. 필요하면 사용자에게 CCM 에서 해 달라고 하세요.` };
+  if (act === 'remove') {
+    const h = await archive(e, t, { by: from.name, reason });
+    return h.ok ? { text: `보관: ${t.name} (${t.short}) — 끝내고 CCM 목록 · 탭에서 뺐습니다. 대화 기록은 남아 있고 다시 보내면 꺼내서 켭니다. worktree 등 그 세션이 만든 것은 그대로입니다` }
+      : { error: `${t.name} 를 끝내지 못해 보관하지 않았습니다: ${h.note}` };
+  }
   const h = await halt(t, act);
   if (!h.ok) return { error: `${t.name} 를 ${act === 'close' ? '끝내지' : '멈추지'} 못했습니다: ${h.note}` };
   stopped(e, t, { act, reason, by: from.name });
@@ -495,10 +506,53 @@ async function halt(t, act) {
   } catch (x) { return { ok: false, note: String(x.message || x) }; }
 }
 function stopped(e, t, { act, reason, by, auto = false, quiet = false }) {
-  e.stopped = { act, reason: reason || '', by, auto, at: Date.now() }; saveOwns();
+  e.stopped = { act, reason: reason || '', by, auto, at: Date.now() };
+  if (act === 'remove') e.archived = { by, reason: reason || '', auto, at: e.stopped.at };
+  saveOwns();
   try { fs.appendFileSync(path.join(app.getPath('userData'), 'ccmsend-stops.log'), JSON.stringify({ t: new Date().toISOString(), act, session: t.short, name: t.name, by, auto, reason: reason || '' }) + '\n', { mode: 0o600 }); } catch { /* it still stopped */ }
-  if (!quiet) notify(`ccm-send :: ${t.name} ${act === 'close' ? '끝냄' : '멈춤'}`, `${auto ? 'CCM 이 자동으로' : `${by} 가`} — ${reason || '이유 없음'}`);
+  if (!quiet) notify(`ccm-send :: ${t.name} ${{ stop: '멈춤', close: '끝냄', remove: '보관' }[act]}`, `${auto ? 'CCM 이 자동으로' : `${by} 가`} — ${reason || '이유 없음'}`);
 }
+// 보관 (12/17, ccm-send new 로 만든 세션만) :: ended (a Codex · agy one ends with its tab), then out of the window's list and tabs —
+// even the one on screen (the auto sweep skips that one) — out of ccm-send list, 폰 원격 and CCMy. Its transcript stays;
+// a message to it takes it out again. { ok, note }
+async function archive(e, t, { by, reason, auto = false, quiet = false }) {
+  if (t.live && t.provider !== 'codex' && t.provider !== 'agy') { const h = await halt(t, 'close'); if (!h.ok) return h; }
+  stopped(e, t, { act: 'remove', reason, by, auto, quiet });
+  if (win && !win.isDestroyed()) await win.webContents.executeJavaScript(`ccmArchived(${JSON.stringify(t.sessionId)})`).catch(() => {});
+  return { ok: true };
+}
+const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };
+// what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
+function withOwners(list) {
+  const o = owns();
+  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  return list;
+}
+// 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)
+let archiveHours = 24, swept = 0;
+async function sweepArchive() {
+  if (!archiveHours || Date.now() - swept < 600000 || (!lab.enabled('team') && !lab.enabled('browser'))) return;
+  swept = Date.now();
+  if (!Object.values(owns()).some((e) => e.repliedAt && !e.archived)) return;
+  const sel = win && !win.isDestroyed() ? await win.webContents.executeJavaScript('S.sel').catch(() => null) : null;
+  let n = 0;
+  for (const { e, t } of ccmsend.sweepDue(owns(), await allSessions(), { hours: archiveHours, sel })) if ((await archive(e, t, { by: 'CCM', reason: `회신 뒤 ${archiveHours}시간 지시 없음`, auto: true, quiet: true })).ok) n++;
+  if (n) notify('ccm-send :: 끝난 세션 정리', `${n}개를 보관했습니다 (세션 목록 › 보관함)`);
+}
+ipcMain.handle('ccmsend:archiveHours', (_e, h) => { archiveHours = [0, 6, 12, 24, 72].includes(+h) ? +h : 24; return archiveHours; });
+// the user's 보관 · 꺼내기 (the window's menu and 보관함), for sessions made by ccm-send new
+ipcMain.handle('ccmsend:archive', async (_e, sessionId) => {
+  const t = (await allSessions()).find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
+  if (!e) throw new Error('ccm-send new 로 만든 세션이 아닙니다');
+  const h = await archive(e, t, { by: '사용자', quiet: true });
+  if (!h.ok) throw new Error(h.note);
+  return true;
+});
+ipcMain.handle('ccmsend:unarchive', async (_e, sessionId) => {
+  const t = (await allSessions()).find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
+  if (e?.archived) { delete e.archived; delete e.repliedAt; saveOwns(); }
+  return true;
+});
 // 안전장치 감시 (12/17) :: the transcripts of sessions made by ccm-send new on this PC, read on from where the last look ended.
 // An answer that stopped (refusal) → the maker is told; a switch to a fallback model → stopped here (설정, 기본 켬), the maker
 // told, a Mac notification. shortcut: a 원격 PC's sessions are not watched (their transcript is over there); add a host fn when needed
@@ -524,7 +578,7 @@ async function watchSafeguards() {
     }
   } finally { watching = false; }
 }
-setInterval(() => { watchSafeguards().catch(() => {}); }, 10000);
+setInterval(() => { watchSafeguards().catch(() => {}); sweepArchive().catch(() => {}); }, 10000);
 async function onSafeguard(e, ev) {
   const all = await allSessions().catch(() => []), t = all.find((s) => !s.machine && s.short === e.child), name = t?.name || e.name;
   let line, h = null;

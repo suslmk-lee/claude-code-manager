@@ -319,7 +319,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `ccmsend-stops.log`, and the next message to it says who stopped it and why. 안전장치 감시: every 10 s CCM reads on in the
   transcripts of this PC's sessions made by `new` — an assistant `stop_reason: "refusal"` (it stopped) tells the maker; a system
   `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 실험 기능, 기본 켬), the
-  maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it) and puts
+  maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it.
+  보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —
+  every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 실험 기능: 끔 ·
+  6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. It ends (Codex · agy with their tab), its
+  tab closes (remove: even the one on screen), and it leaves the list, ccm-send list, 폰 원격 and CCMy (`archived` in
+  ccmsend-owners.json, kept past the 14 days); the transcript stays. 세션 목록 › 보관함 lists them with 꺼내기 and 완전 삭제 (the
+  user's only way to delete a transcript, as before); a message to one takes it out, wakes it and says who archived it) and puts
   `[sender (short id) → receiver] message` in: a background session through its attach, the way CCMy and 폰 원격 do; a terminal
   session (no attach) in its inbox `~/.ccm-host/inbox/<session id>/` on the PC it runs on (`ccmsend.post`, on a 원격 PC through
   host fn `inbox`). The skill also puts one hook under Stop and SessionStart in each profile's `settings.json` (`asyncRewake`,

@@ -77,6 +77,11 @@ test('원격 PC host: ccm-show sends the files up as an event', { skip: process.
     assert.deepEqual(st.args, { to: 'f3cb3828', text: '다른 모델로 넘어감', act: 'stop' });
     p.stdin.write(JSON.stringify({ id: 9, fn: 'msgDone', args: [st.id, { text: '멈춤' }] }) + '\n');
     assert.equal(await halted, 0);
+    const kept = new Promise((res) => { const c = spawn(send, ['remove', 'f3cb3828'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
+    let rm; for (const t0 = Date.now(); !(rm = evs.find((e) => e.ev === 'msg' && e.args.act === 'remove')) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(rm.args, { to: 'f3cb3828', text: '', act: 'remove' });
+    p.stdin.write(JSON.stringify({ id: 10, fn: 'msgDone', args: [rm.id, { text: '보관' }] }) + '\n');
+    assert.equal(await kept, 0);
     // this PC's own CCM takes them away (its own copy over ours, removed with its hook when its features go off): the host puts them back
     const settings = path.join(dir, '.claude', 'settings.json'), hooked = () => fs.existsSync(settings) && fs.readFileSync(settings, 'utf8').includes('ccm-inbox');
     fs.writeFileSync(settings, '{}'); fs.rmSync(path.dirname(send), { recursive: true }); fs.rmSync(path.dirname(bin), { recursive: true });

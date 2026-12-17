@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('api', {
   focusWindow: () => ipcRenderer.send('win:focus'),
   zoomApp: (d) => ipcRenderer.send('win:zoom', d), // 1 · -1 · 0 (실제 크기)
   ccmsendAutoStop: (on) => ipcRenderer.invoke('ccmsend:autoStop', on), // ccm-send 안전장치 자동 멈춤 (main.js onSafeguard)
+  ccmsendArchiveHours: (h) => ipcRenderer.invoke('ccmsend:archiveHours', h), // 자동 정리 (main.js sweepArchive)
+  ccmsendArchive: (sessionId) => ipcRenderer.invoke('ccmsend:archive', sessionId), // 보관 · 꺼내기 (ccm-send new 로 만든 세션)
+  ccmsendUnarchive: (sessionId) => ipcRenderer.invoke('ccmsend:unarchive', sessionId),
   vaultList: () => ipcRenderer.invoke('vault:list'), // 브라우저 계정 (src/vault.js)
   vaultLog: () => ipcRenderer.invoke('vault:log'),
   vaultCheck: (c) => ipcRenderer.invoke('vault:check', c),

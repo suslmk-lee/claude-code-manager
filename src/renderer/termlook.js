@@ -43,6 +43,7 @@ const FONT_CANDIDATES = ['D2Coding', 'D2CodingLigature', 'NanumGothicCoding', 'J
 const LOOK = (() => { try { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off', ...JSON.parse(localStorage.getItem('termLook') || '{}') }; } catch { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off' }; } })();
 api.remoteSet(LOOK.remote === 'on').catch(() => {}); // 폰 원격 (src/remote.js) :: 켜 둔 채 재시작하면 바로 다시 붙는다
 api.ccmsendAutoStop(LOOK.sendAutoStop !== 'off').catch(() => {}); // ccm-send 가 만든 세션이 다른 모델로 넘어가면 멈춤 (기본 켬)
+api.ccmsendArchiveHours(LOOK.sendArchiveHours ?? 24).catch(() => {}); // 회신 뒤 이만큼 지시가 없으면 보관 (0 = 끔)
 // card style (surface): how cards, tiles, tabs and stat blocks are drawn — style.css keys every rule off html[data-surface]
 const SURFACES = [
   { id: 'glass', name: '리퀴드 글라스', hint: '반투명 유리 · 굴절 림 · 광택 · 색 번짐' },
@@ -400,7 +401,10 @@ function openLook(page) {
       api.labList().then(fill);
       const send = LAB_ON.has('team') || LAB_ON.has('browser') ? [el('div', { class: 'look-label', text: 'ccm-send' }),
         el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.sendAutoStop === 'off' ? null : '', onchange: (e) => { LOOK.sendAutoStop = e.target.checked ? 'on' : 'off'; applyLook(); api.ccmsendAutoStop(e.target.checked).catch(() => {}); } }), ' 막혀서 다른 모델로 넘어간 세션은 자동으로 멈춤'),
-        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션의 답이 안전장치에 막혀 Claude Code 가 다른 모델로 바꿔 계속하면, CCM 이 그 자리에서 멈추고 만든 세션과 이 Mac 에 알립니다. 이어 갈지는 만든 세션이나 사용자가 정합니다. 끄면 알림만 합니다.' })] : [];
+        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션의 답이 안전장치에 막혀 Claude Code 가 다른 모델로 바꿔 계속하면, CCM 이 그 자리에서 멈추고 만든 세션과 이 Mac 에 알립니다. 이어 갈지는 만든 세션이나 사용자가 정합니다. 끄면 알림만 합니다.' }),
+        el('label', { class: 'look-field' }, '회신 뒤 지시가 없으면 정리', el('select', { style: 'width:auto', onchange: (e) => { LOOK.sendArchiveHours = +e.target.value; applyLook(); api.ccmsendArchiveHours(+e.target.value).catch(() => {}); } },
+          ...[[0, '끔'], [6, '6시간'], [12, '12시간'], [24, '24시간 (기본)'], [72, '72시간']].map(([v, t]) => el('option', { value: v, text: t, selected: (LOOK.sendArchiveHours ?? 24) === v ? '' : null })))),
+        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션이 만든 세션에 (회신) 을 보낸 뒤 이 시간 동안 지시도 활동도 없으면 끝내고 보관합니다 (세션 목록 › 보관함). 일하는 중 · 답 기다림 · 지금 화면에 띄운 세션은 건너뜁니다. 대화 기록은 남고, 다시 보내면 꺼내서 켭니다.' })] : [];
       return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
         el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' }), ...send); }],
     ['keys', '단축키', keysPage],

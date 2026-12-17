@@ -27,7 +27,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   - \`--model\`: 사용자가 모델을 정했을 때 (예: \`claude-sonnet-5-5\` · \`opus\`, Codex · agy 는 그 CLI 의 모델 이름). 없으면 그 프로필 · CLI 의 기본 모델.
   - \`--codex\` · \`--agy\`: 사용자가 Codex · Antigravity(agy) 에 맡기라고 했을 때. CCM 창에 그 CLI 의 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만). 이어서 보낼 때는 답에 나온 짧은 id 를 씁니다 (그 CLI 가 대화 이름을 따로 정함).
 
-- 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 둘 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다.
+- 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 하루 동안 지시가 없을 때 CCM 이 보관합니다.
 
 받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
 받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 꺼진 백그라운드 세션은 보내면 CCM 이 다시 켜서 전합니다. list 의 「쉬는 중」 은 그 세션이 지금 일하지 않는다는 뜻입니다 — 회신을 기다리는데 쉬는 중이면 회신 없이 끝난 것입니다. 이름이 겹치면 짧은 id 로 보냅니다.
@@ -253,8 +253,8 @@ const asleep = (s) => !s.live && s.kind === 'background';
 const doing = (s) => (!s.live ? '꺼짐 · 보내면 다시 켜서 전함' : s.job?.needs || s.state === 'blocked' ? '답 기다림' : s.status === 'busy' ? '일하는 중' : '쉬는 중') + (s.mark ? ` · ${s.mark}` : '');
 function resolve(all, me, { to, text, list, cwd, model, cli, act }, now = Date.now()) {
   const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : s.kind === 'agy' ? ' (agy)' : ' (터미널)'} · ${doing(s)} — ${s.cwd || ''}`;
-  const open = all.filter((s) => (s.live || asleep(s)) && s.sessionId !== me);
-  if (list) return { text: open.filter((s) => s.live || now - (s.lastActivity || 0) < 3 * 864e5).map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션과 꺼진 백그라운드 세션만 받습니다)' };
+  const open = all.filter((s) => (s.live || asleep(s) || s.archived) && s.sessionId !== me); // archived (보관): main takes it out and wakes it
+  if (list) return { text: open.filter((s) => !s.archived && (s.live || now - (s.lastActivity || 0) < 3 * 864e5)).map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션과 꺼진 백그라운드 세션만 받습니다)' };
   const want = String(to || '').replace(/^@\s*/, '').trim(), body = String(text || '').trim();
   if (!want || (!body && !act)) return { error: '받을 세션과 메시지가 필요합니다.' };
   const mine = all.find((s) => s.sessionId === me), short = mine?.short || String(me).slice(0, 8), head = (name) => `[${mine?.name || short} (${short}) → ${name}] ${body}${/^\((회신|알림)\)/.test(body) ? '' : REPLY(short)}`;
@@ -269,9 +269,10 @@ function resolve(all, me, { to, text, list, cwd, model, cli, act }, now = Date.n
     return { create: { cwd, name: want, profile, ...(model && { model }), ...(cli && { cli }) }, text: head(want), from, machine: mine?.machine || '' };
   }
   const named = all.filter((s) => s.sessionId !== me && (s.short === want || s.name === want || (s.machine && `${s.name}@${s.machine}` === want)));
-  if (act) { // stop · close: a running session; main checks that the sender made it (owners)
-    if (act !== 'stop' && act !== 'close') return { error: `모르는 명령: ${act}` };
-    const on = named.filter((s) => s.live);
+  if (act) { // stop · close: a running session; remove: any not yet archived. main checks that the sender made it (owners)
+    if (!['stop', 'close', 'remove'].includes(act)) return { error: `모르는 명령: ${act}` };
+    if (act === 'remove' && named.length && named.every((s) => s.archived)) return { error: `${named[0].name}${at(named[0])} 는 이미 보관했습니다.` };
+    const on = named.filter((s) => (act === 'remove' ? !s.archived : s.live));
     if (!on.length) return { error: named.length ? `${named[0].name}${at(named[0])} 는 이미 꺼져 있습니다.` : `"${want}" 세션이 없습니다. ccm-send list 로 세션을 보세요.` };
     if (on.length > 1) return { error: `"${want}" 이름의 세션이 여럿입니다. 짧은 id 로 하세요:\n${on.map(line).join('\n')}` };
     return { target: on[0], act, reason: body.slice(0, 200), from };
@@ -280,20 +281,21 @@ function resolve(all, me, { to, text, list, cwd, model, cli, act }, now = Date.n
   if (!hits.length) return { error: named.length ? `${named[0].name}${at(named[0])} 는 꺼져 있어 받을 수 없습니다.` : `"${want}" 세션이 없습니다. ccm-send list 로 받을 수 있는 세션을 보세요.` };
   if (hits.length > 1) return { error: `"${want}" 이름의 세션이 여럿입니다. 짧은 id 나 이름@PC 로 보내세요:\n${hits.map(line).join('\n')}` };
   const t = hits[0];
-  return { target: t, text: head(t.name), sent: `보냄: ${t.name}${at(t)} (${t.short})` };
+  return { target: t, text: head(t.name), sent: `보냄: ${t.name}${at(t)} (${t.short})`, from, reply: /^\(회신\)/.test(body) };
 }
 // ccm-send new :: who made which session (12/17). stop · close are that session's, and the safeguard watch (main.js) reports to
 // it. <userData>/ccmsend-owners.json, keyed "<PC>:<short id>" ('' = this PC), kept 14 days
 const ownKey = (s) => `${s.machine || ''}:${s.short}`;
 function owners(file) { try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
 function saveOwners(file, o, now = Date.now()) {
-  for (const [k, v] of Object.entries(o)) if (now - (v.created || 0) > 14 * 864e5) delete o[k];
+  for (const [k, v] of Object.entries(o)) if (!v.archived && now - (v.created || 0) > 14 * 864e5) delete o[k]; // an archived one stays hidden until the user deletes it
   fs.writeFileSync(file, JSON.stringify(o, null, 1), { mode: 0o600 });
 }
+const DID = { stop: '멈춤', close: '끝냄', remove: '보관' };
 // what list adds after the state: refused answers, the fallback model, a stop. Plain words, no answer text
 function markOf(e) {
   if (!e) return '';
-  const st = e.stopped && `${e.stopped.auto ? 'CCM 이 자동으로' : `${e.stopped.by} 가`} ${e.stopped.act === 'close' ? '끝냄' : '멈춤'}${e.stopped.reason ? `: ${e.stopped.reason}` : ''}`;
+  const st = e.stopped && `${e.stopped.auto ? 'CCM 이 자동으로' : `${e.stopped.by} 가`} ${DID[e.stopped.act] || '멈춤'}${e.stopped.reason ? `: ${e.stopped.reason}` : ''}`;
   return [e.refusals && `안전장치로 끊김 ${e.refusals}번`, e.fallback && `모델 바뀜 (${e.fallback.from} → ${e.fallback.to})`, st].filter(Boolean).join(' · ');
 }
 // safeguard events in transcript lines (12/17, field names from real transcripts, not the notice text, which may change):
@@ -309,6 +311,19 @@ function safeguards(text) {
   }
   return out;
 }
+// 자동 정리 (12/17) :: sessions made by new that sent their maker a (회신) and then had no message in and no activity for
+// `hours`, and are not working, waiting for an answer or on the user's screen (sel). [{ e, t }] to archive
+function sweepDue(o, all, { hours, sel, now = Date.now() }) {
+  if (!hours) return [];
+  const out = [];
+  for (const e of Object.values(o)) {
+    if (!e.repliedAt || e.archived) continue;
+    const t = all.find((s) => (s.machine || '') === (e.machine || '') && s.short === e.child);
+    if (!t || t.sessionId === sel || t.status === 'busy' || t.state === 'blocked' || t.job?.needs) continue;
+    if (now - Math.max(e.repliedAt, e.lastSentAt || 0, t.lastActivity || 0) >= hours * 3600e3) out.push({ e, t });
+  }
+  return out;
+}
 // the answer for a message left in a terminal session's inbox (post's { waiting })
 const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
   : '그 세션은 아직 받을 준비가 안 됐습니다 (ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함 · CCM 에서 그 세션의 「여기서 이어서」). 준비되면 읽습니다'}`;
@@ -318,11 +333,11 @@ function main() {
   if (sock === '--agy-hook') { process.stdout.write(agyHook(fs.readFileSync(0, 'utf8')) + '\n'); return; }
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
-  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델>] [--codex | --agy] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)', 0);
+  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델>] [--codex | --agy] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
     || process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID || process.env.ANTIGRAVITY_CONVERSATION_ID; // agy :: 하위 에이전트면 목록에 있는 맨 위 대화로
   if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex · agy 세션에서만 쓸 수 있습니다.', 1);
-  const list = to === 'list' && !rest.length, fresh = to === 'new', act = (to === 'stop' || to === 'close') && to;
+  const list = to === 'list' && !rest.length, fresh = to === 'new', act = ['stop', 'close', 'remove'].includes(to) && to;
   if (act && !rest[0]) done(`ccm-send ${act} <세션 이름 또는 짧은 id> [이유]`, 1);
   let model = '', cli = ''; // ccm-send new 의 옵션 :: 폴더 앞에
   while (fresh && /^--/.test(rest[0] || '')) {
@@ -367,4 +382,4 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards };
+module.exports = { install, installPc, uninstall, hostOwned, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue };

@@ -142,7 +142,7 @@ let msgN = 0;
 function relayMsg(q) {
   const a = q.args || {}, args = a.list ? { list: true } : { to: String(a.to ?? ''), text: String(a.text ?? '') };
   for (const k of ['cwd', 'model', 'cli']) if (!a.list && a[k]) args[k] = String(a[k]); // ccm-send new: its folder (on this PC) and options; without cwd the CCM took the name for a session to send to
-  if (!a.list && (a.act === 'stop' || a.act === 'close')) args.act = a.act; // ccm-send stop · close (text = the reason)
+  if (!a.list && ['stop', 'close', 'remove'].includes(a.act)) args.act = a.act; // ccm-send stop · close (text = the reason)
   return new Promise((resolve) => {
     const id = ++msgN, t = setTimeout(() => { waiting.delete(id); resolve({ error: '다른 PC 의 CCM 이 1분 안에 답하지 않았습니다.' }); }, 60000);
     waiting.set(id, (r) => { clearTimeout(t); resolve(r && typeof r === 'object' ? r : { error: 'CCM 의 답을 읽지 못했습니다.' }); });

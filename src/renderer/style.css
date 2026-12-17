@@ -450,6 +450,12 @@ td.num { text-align:right; }
 .flyout-bar { padding:6px 12px 4px; display:flex; gap:10px; align-items:center; }
 .flyout-bar input { flex:1; }
 #btn-cleanup { flex:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } #btn-cleanup svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#btn-archive { flex:none; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } #btn-archive[hidden] { display:none; } #btn-archive svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+/* 보관함 (app.js renderArchive) */
+#dlg-archive { width:min(680px, 92vw); } #archive-body { max-height:56vh; overflow:auto; margin:6px 0 4px; display:flex; flex-direction:column; gap:6px; }
+.ar-it { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 12px; align-items:center; padding:8px 12px; border:1px solid var(--line); border-radius:10px; font-size:12.5px; }
+.ar-it .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ar-it .f { grid-column:1; color:var(--dim); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ar-it .acts { grid-column:2; grid-row:1 / span 3; display:flex; gap:6px; }
 /* 세션 정리 창 (app.js renderCleanup): 이유별 묶음 · 펼치면 한 줄씩 */
 #dlg-cleanup { width:min(640px, 92vw); } #cleanup-body { max-height:56vh; overflow:auto; margin:6px 0 4px; }
 .cl-grp { margin-top:8px; border:1px solid var(--line); border-radius:10px; overflow:hidden; }

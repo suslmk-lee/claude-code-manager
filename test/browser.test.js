@@ -195,6 +195,15 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.match(ccmsend.resolve(marked, 'me-1', { list: true }).text, /cdcd8888 {2}busy · 일하는 중 · 안전장치로 끊김 2번 · 모델 바뀜 \(claude-opus-5-5 → claude-opus-4-8\) · CCM 이 자동으로 멈춤: 안전장치 → claude-opus-4-8/);
   assert.equal(ccmsend.markOf({ stopped: { by: 'Akashiq (2)', act: 'close', reason: '' } }), 'Akashiq (2) 가 끝냄');
   assert.equal(ccmsend.markOf(undefined), '');
+  // remove (보관): any not yet archived, live or not; an archived one leaves list but still takes a message (main takes it out)
+  assert.equal(ccmsend.resolve(all, 'me-1', { act: 'remove', to: 'off', text: '끝남' }).target.short, 'dddd4444');
+  const arch = all.map((x) => (x.short === 'ffff6666' ? { ...x, archived: { by: 'mate', at: 1 } } : x));
+  assert.match(ccmsend.resolve(arch, 'me-1', { act: 'remove', to: 'nap' }).error, /이미 보관했습니다/);
+  assert.doesNotMatch(ccmsend.resolve(arch, 'me-1', { list: true }).text, /ffff6666/);
+  assert.equal(ccmsend.resolve(arch, 'me-1', { to: 'nap', text: '하나 더' }).target.short, 'ffff6666');
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '(회신) 끝' }).reply, true);
+  assert.equal(ccmsend.resolve(all, 'me-1', { to: 'term', text: '다음 일' }).reply, false);
+  assert.equal(ccmsend.markOf({ stopped: { by: 'mate', act: 'remove' } }), 'mate 가 보관');
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: true }), /우편함에 넣음 — 쉬고 있으면 바로/);
   assert.match(ccmsend.posted('보냄: term (eeee5555)', { waiting: false }), /아직 받을 준비가 안 됐습니다/);
 });
@@ -353,4 +362,22 @@ test('ccm-send: safeguard events from transcript lines (fields, not notice text)
   assert.deepEqual(Object.keys(ccmsend.owners(file)), [':f3cb3828']); // over 14 days: gone
   assert.equal(ccmsend.ownKey({ machine: 'MAC_M1', short: 'abcd1234' }), 'MAC_M1:abcd1234');
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not working · waiting · on screen', () => {
+  const ccmsend = require('../src/ccmsend'), H = 3600e3, now = 100 * H;
+  const S = (short, o = {}) => ({ sessionId: `id-${short}`, short, name: short, live: true, kind: 'background', lastActivity: now - 30 * H, ...o });
+  const all = [S('aaaa0001'), S('aaaa0002', { status: 'busy' }), S('aaaa0003', { state: 'blocked' }), S('aaaa0004'), S('aaaa0005', { lastActivity: now - 2 * H }), S('aaaa0006'), S('aaaa0007'), S('aaaa0008', { machine: 'MAC_M1' })];
+  const E = (child, o = {}) => ({ owner: { sessionId: 'maker' }, child, machine: '', created: 0, repliedAt: now - 25 * H, ...o });
+  const o = { a1: E('aaaa0001'), a2: E('aaaa0002'), a3: E('aaaa0003'), a4: E('aaaa0004', { repliedAt: undefined }), a5: E('aaaa0005'), a6: E('aaaa0006', { lastSentAt: now - 3 * H }), a7: E('aaaa0007', { archived: { at: 1 } }), a8: E('aaaa0008', { machine: 'MAC_M1' }), a9: E('aaaa0001') };
+  const due = (opt) => ccmsend.sweepDue(o, all, { now, ...opt }).map(({ t }) => t.short);
+  // 1 · 8 (a 원격 PC's) · 9 (same session, second record) :: 2 working, 3 waiting, 4 never answered, 5 active 2h ago, 6 sent to 3h ago, 7 archived
+  assert.deepEqual(due({ hours: 24 }), ['aaaa0001', 'aaaa0008', 'aaaa0001']);
+  assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), ['aaaa0008']); // the tab on the user's screen is left alone
+  assert.deepEqual(due({ hours: 0 }), []); // 끔
+  assert.deepEqual(due({ hours: 72 }), []);
+  // an archived record outlives the 14 days: the session stays hidden until the user deletes it
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccmo-')), 'o.json');
+  ccmsend.saveOwners(file, { ':x1': { created: 0, archived: { at: 1 } }, ':x2': { created: 0 } }, 30 * 864e5);
+  assert.deepEqual(Object.keys(ccmsend.owners(file)), [':x1']);
 });

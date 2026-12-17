@@ -38,7 +38,7 @@ const shortPath = (p = '') => {
 };
 
 const S = {
-  view: 'sessions', sessions: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
+  view: 'sessions', sessions: [], archived: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -103,6 +103,7 @@ async function adoptCliTabs() {
 async function loadSessions() {
   const before = S.sessions, panesBefore = panesOn();
   [S.sessions, S.cliVersion, S.profiles, S.teams] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles), api.teamList().catch(() => S.teams)]);
+  S.archived = S.sessions.filter((s) => s.archived); S.sessions = S.sessions.filter((s) => !s.archived); // 보관 (ccm-send new 로 만든 세션): 보관함에만, 탭은 아래에서 빠짐
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
     S.booted = true;
@@ -560,7 +561,7 @@ function renderSessionList() {
   group('작업 중', by.working || []);
   group('완료', by.done || []);
   group('트랜스크립트만', by.other || []);
-  renderCleanupBtn();
+  renderCleanupBtn(); renderArchiveBtn();
 }
 // a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
 const GIT = new Map(); // cwd → last answer (null: not a repository)
@@ -1017,6 +1018,7 @@ async function openShell(s, focus = true) {
 }
 // Bottom panel (VS Code style): one shell per session tab, shown under whatever sub-tab is open; hiding keeps the pty.
 const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
+  box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
   shell: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10l3 2-3 2M12.5 15H17"/>',
   first: '<path d="M5 5v14M19 12H9M13 7l-5 5 5 5"/>', x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   attach: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
@@ -1485,6 +1487,7 @@ function showCtx(e, s) {
     bg && s.live ? ctxItem(ICON.stop, '중지', () => act('stop', s)) : termRun(s) && !(t?.ptyId && t.direct) ? ctxItem(ICON.stop, '터미널 세션 끝내기', () => endTerminal(s, false)) : null, // a tab's own Claude: 끝내기 above
     bg ? ctxItem(ICON.reload, '재시작', () => act('respawn', s), 'respawn') : null,
     ctxSep(), close,
+    s.madeBy ? ctxItem(ICON.box, '보관', () => api.ccmsendArchive(s.sessionId).then(loadSessions, (x) => alert(String(x.message).replace(/^.*?Error: /, ''))), `${s.madeBy} 가 만든 세션 · 끝내고 목록에서 뺌 · 기록은 유지`) : null,
     s.local || (s.live && !bg) ? null : ctxItem(ICON.trash, bg ? '세션 삭제…' : '트랜스크립트 삭제…', () => deleteFlow(s), bg ? '대화 기록은 유지' : null, 'danger'),
     bg && s.file && !s.local ? ctxItem(ICON.trash, '완전 삭제…', () => deleteFlow(s, { purge: true }), '세션 + 대화 기록', 'danger') : null,
   ];
@@ -1592,6 +1595,26 @@ function renderCleanup() {
   $('#cleanup-sum').textContent = picked.length ? `선택 ${picked.length}개 · ${size(picked)}` : '';
   const ok = $('#cleanup-ok'); ok.disabled = !picked.length; ok.textContent = picked.length ? `${picked.length}개 삭제` : '삭제';
 }
+// ---------- 보관함 (ccm-send new 로 만든 세션을 보관한 것, main.js archive): 꺼내기 · 완전 삭제 ----------
+function renderArchiveBtn() {
+  const b = $('#btn-archive'), n = S.archived.length;
+  b.hidden = !n; b.replaceChildren(svgIcon(ICON.box), '보관함', n ? el('span', { class: 'pill', text: String(n) }) : '');
+  if ($('#dlg-archive').open) renderArchive();
+}
+function renderArchive() {
+  const list = [...S.archived].sort((a, b) => (b.archived.at || 0) - (a.archived.at || 0));
+  $('#archive-body').replaceChildren(...(list.length ? list.map((s) => el('div', { class: 'ar-it' },
+    el('span', { class: 'nm' }, el('b', { text: s.name }), profileBadge(s)),
+    el('span', { class: 'f', text: `${s.madeBy} 가 만듦 · ${shortPath(sessionDir(s) || '')}` }),
+    el('span', { class: 'f', text: `${fmtAgo(s.archived.at)} · ${s.archived.auto ? 'CCM 자동 정리' : s.archived.by}${s.archived.reason ? ` — ${s.archived.reason}` : ''}` }),
+    el('span', { class: 'acts' },
+      el('button', { type: 'button', text: '꺼내기', 'data-tip': '세션 목록으로 돌려놓음 (켜지는 않음)', onclick: () => api.ccmsendUnarchive(s.sessionId).then(loadSessions) }),
+      s.provider === 'codex' || s.provider === 'agy' ? null : el('button', { type: 'button', class: 'danger', text: '완전 삭제', onclick: () => deleteFlow(s, { purge: s.kind === 'background' }) }))))
+    : [el('p', { class: 'msg', text: '보관한 세션이 없습니다' })]));
+}
+$('#btn-archive').onclick = () => { renderArchive(); $('#dlg-archive').showModal(); };
+// main.js archive :: a session just archived leaves the tabs (even the one on screen) and the list
+function ccmArchived(id) { if (S.tabs.includes(id)) closeTab(id); return loadSessions(); }
 // background: claude rm (out of the daemon's list) and its transcript; others: the transcript. Then the list reloads, so the
 // deleted sessions leave every view at once (list · tabs · workspace · stats)
 async function runCleanup() {
