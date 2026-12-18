@@ -1,5 +1,5 @@
 'use strict';
-/* global ccmyGo, $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace */
+/* global ccmyGo, $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace, askConfirm */
 // 워크스페이스 › 업무 건 (실험 기능 'workmap', src/workmap.js): <루트>/WORKMAP.md 의 표 한 줄 = 카드 하나 — 문서 폴더 · 소스 저장소 ·
 // 비고, 그 폴더들에서 돈 세션. 카드를 누르면 오른쪽 상세 패널 (세션 · 소스 · 문서 · 점검, 세션 시작). WORKMAP.md 가 없으면 만들기부터.
 // 원본은 그 파일: 여기서는 읽기만 하고 (만들기 빼고), 줄을 더하는 건 CCMy 업무 등록 (아래 카드 · src/ccmy.js register_work).
@@ -183,8 +183,20 @@ function wmDrawer(x, ss) {
       x.docDirs[0] ? el('button', { class: 'wm-pill sm' + (srcs.length ? '' : ' pri'), 'data-tip': x.docDirs[0], onclick: () => wmStart({ cwd: x.docDirs[0] }) }, '문서에서') : null,
       srcs.length ? el('button', { class: 'wm-pill sm' + (x.docDirs[0] ? '' : ' pri'), 'data-tip': srcs.join('\n'), onclick: () => wmStart({ cwd: srcs[0], addDirs: srcs.slice(1) }) }, '소스에서') : null,
       el('span', { class: 'spacer' }),
+      ss.length ? null : el('button', { class: 'wm-pill sm danger', 'data-tip': '아직 일을 시작하지 않은 건을 지웁니다: 빈 문서 · 코드 폴더와 WORKMAP.md 의 이 줄 (파일이 있으면 지우지 않음)', onclick: () => wmRemove(x) }, '삭제…'),
       el('button', { class: 'wm-pill sm', 'data-tip': 'WORKMAP.md 의 이 줄을 엽니다', onclick: () => api.openSource(WM.data.root, `WORKMAP.md:${x.line}`) }, '줄 열기')));
   return el('div', { class: 'wm-scrim', onclick: close }, drawer);
+}
+
+// 세션이 하나도 없는 건 :: 무엇을 지우는지 보여 주고 확인 뒤 (src/workmap.js unplan · unregister)
+async function wmRemove(x) {
+  const say = (t) => askConfirm(t, { title: '업무 건 삭제', notice: true, danger: false });
+  const pl = await api.workmapUnplan(WM.data.root, x.name).catch((e) => ({ error: e.message }));
+  if (pl?.error) return say(pl.error);
+  if (!pl || !(await askConfirm(`「${x.name}」 건을 지울까요?\n\n${pl.lines.join('\n')}`, { title: '업무 건 삭제', ok: '삭제' }))) return;
+  const r = await api.workmapRemove(WM.data.root, x.name).catch((e) => ({ error: e.message }));
+  if (r?.error) say(r.error);
+  WM.sel = null; loadWorkmap();
 }
 
 function wmCreateCard(d) {

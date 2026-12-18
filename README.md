@@ -208,7 +208,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `git init` with no commit are what CCM made; `firstFile`) and it is not working, no other session uses the folder, and it
   is not home or the workspace root. The card lists what goes: the session (stopped, `rm`, transcript, tab), the folder,
   and for an 업무 건 its WORKMAP.md row and empty `sandbox/` code folder (a clone stays; a row with 하위 건 is refused). A
-  folder that got a file after the card is left, and the row goes only if the item's own folder did.
+  folder that got a file after the card is left, and then the row stays too. The 업무 건 view's detail panel has 「삭제…」
+  for an item with no session: the same check (`workmap.unplan` · `unregister`; any file in its 문서 or `sandbox/` folder
+  refuses it), a dialog listing what goes, and the plan is made again on the click.
 - **CCMy 감시** — no model call (설정 › CCMy): a session that reads as working but wrote nothing for 15 min rings once
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window 이어서 진행
   stops answering by itself. `usage` tool for "사용량 얼마나 남았어".

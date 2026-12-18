@@ -37,7 +37,7 @@ test('start_session folder: an existing one as is; a bare name is made under the
 });
 
 test('discard_session: only a session whose folder has no file yet; the empty folder, its 업무 건 row and empty sandbox go too', async () => {
-  const { discardPlan, discardRun, firstFile } = require('../src/ccmy'), lab = require('../src/lab'), workmap = require('../src/workmap');
+  const { discardPlan, discardRun } = require('../src/ccmy'), { firstFile } = require('../src/workmap'), lab = require('../src/lab'), workmap = require('../src/workmap');
   const home = os.homedir(), ws = fs.mkdtempSync(path.join(home, '.ccm-discard-test-')); // inside home: the folder guard is about home
   lab.setCodes({ [lab.sha('T-WM')]: 'workmap' }); lab.init(ws); lab.unlock('T-WM');
   const doc = path.join(ws, 'biz', 'internal', 'side'), sand = path.join(ws, 'sandbox', 'side'), other = path.join(ws, 'biz', 'internal', 'kept');
@@ -53,10 +53,17 @@ test('discard_session: only a session whose folder has no file yet; the empty fo
     assert.match((await discardPlan('s3', deps)).error, /작업 중/);
     assert.match((await discardPlan('nope', deps)).error, /그런 세션이 없습니다/);
     const p = await discardPlan('s1', deps);
-    assert.deepEqual(p.dirs, [doc, sand]); assert.match(p.text, /「사이드」 줄을 뺍니다/);
-    fs.writeFileSync(path.join(sand, 'late.txt'), 'x'); // a file appears after the card: that folder stays
-    assert.match(await discardRun(p, deps), /그 사이 파일이 생겨 두었습니다/);
+    assert.deepEqual(p.dirs, []); assert.deepEqual(p.work.dirs, [doc, sand]); assert.match(p.text, /「사이드」 줄을 뺍니다/);
+    fs.writeFileSync(path.join(sand, 'late.txt'), 'x'); // a file appears after the card: that folder stays, and so does the row pointing at it
+    assert.match(await discardRun(p, deps), /그 사이 파일이 생겨 두었습니다 · WORKMAP.md 의 줄은 두었습니다/);
     assert.deepEqual(gone, ['S1']); assert.ok(!fs.existsSync(doc) && fs.existsSync(path.join(sand, 'late.txt')));
-    assert.deepEqual((await workmap.items(ws)).items.map((i) => i.name), ['남김']);
+    assert.deepEqual((await workmap.items(ws)).items.map((i) => i.name), ['사이드', '남김']);
+    // the 업무 건 view's 삭제 (no session): a file refuses it; once empty, the folder and the row go, the other row stays
+    assert.match((await workmap.unplan(ws, '사이드')).error, /이미 작업한 흔적.*sandbox\/side\/late.txt/);
+    fs.rmSync(path.join(sand, 'late.txt'));
+    const u = await workmap.unplan(ws, '사이드'); assert.deepEqual(u.dirs, [sand]);
+    assert.match((await workmap.unregister(u)).join(' · '), /지움 · WORKMAP.md 의 「사이드」 줄 뺌/);
+    assert.ok(!fs.existsSync(sand)); assert.deepEqual((await workmap.items(ws)).items.map((i) => i.name), ['남김']);
+    assert.match((await workmap.unplan(ws, '없는 건')).error, /WORKMAP.md 에 없습니다/);
   } finally { lab.lock('workmap'); fs.rmSync(ws, { recursive: true, force: true }); }
 });

@@ -248,14 +248,47 @@ async function register(root, p) {
   return { ...pl, line: r.line, docDir, codeDir: pl.code ? abs(pl.root, pl.code.rel) : null, problems: (await read(pl.root)).problems.filter(mine) };
 }
 
-// 업무 건 지우기 (CCMy discard_session) :: 문서 폴더가 doc 인 줄을 지금 내용에서 찾아 뺀다 → 뺀 건의 이름 | null
-async function removeRow(root, doc) {
-  const file = path.join(path.resolve(root), FILE);
-  let text; try { text = await fsp.readFile(file, 'utf8'); } catch { return null; }
-  const it = parse(text).items.find((x) => x.docs[0] === doc); if (!it) return null;
-  const lines = text.split('\n'); lines.splice(it.line - 1, 1);
-  await fsp.writeFile(file, lines.join('\n'));
-  return it.name;
+// ---- 업무 건 지우기 (화면의 「삭제」 · CCMy discard_session): 아직 일을 시작하지 않은 건만 ----
+// 시작 안 함 = 그 건의 문서 폴더 · sandbox 코드 폴더에 파일이 하나도 없음 (빈 하위 폴더 · 커밋 없는 git init 은 등록이 만든 것). → null | 처음 찾은 파일
+function firstFile(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const f = path.join(dir, e.name);
+    if (e.name === '.DS_Store') continue;
+    if (e.name === '.git' && e.isDirectory()) { let refs = 1; try { refs = fs.readdirSync(path.join(f, 'refs', 'heads')).length + (fs.existsSync(path.join(f, 'packed-refs')) ? 1 : 0); } catch { /* not a repo we know */ } if (refs) return f; continue; }
+    if (!e.isDirectory()) return f;
+    const r = firstFile(f); if (r) return r;
+  }
+  return null;
+}
+// 세션이 없는지는 부르는 쪽이 본다 (화면 :: 그 건의 세션 0 · CCMy :: 지울 그 세션 하나뿐). 받아 둔 clone 은 두고 줄만 뺀다
+// → { error } | { root, name, dirs (지울 빈 폴더), lines (확인에 보일 것) }
+async function unplan(root, name) {
+  root = path.resolve(root);
+  const all = (await items(root)).items, it = all.find((x) => x.name === nfc(String(name || '')).trim());
+  if (!it) return { error: `「${name}」 건이 WORKMAP.md 에 없습니다.` };
+  const kids = all.filter((x) => x !== it && x.docs.some((d) => it.docs.some((p) => d.startsWith(p + '/'))));
+  if (kids.length) return { error: `「${it.name}」 아래에 하위 건이 있어 지우지 않습니다 (${kids.map((k) => k.name).join(', ')}). 하위 건부터 지웁니다.` };
+  const dirs = [], lines = [];
+  for (const [what, rel] of [...it.docs.map((r) => ['문서 폴더', r]), ...[...it.note.matchAll(/`(sandbox\/[^`]+)`/g)].map((m) => ['코드 폴더', m[1]])]) {
+    const d = path.resolve(abs(root, rel));
+    if (!d.startsWith(root + path.sep) || rel.split('/').includes('..')) return { error: `${rel} 는 워크스페이스 안의 폴더가 아니라 지우지 않습니다.` };
+    if (!fs.existsSync(d)) continue;
+    const f = firstFile(d);
+    if (f) return { error: `이미 작업한 흔적이 있어 지우지 않습니다 (${path.relative(root, f).split(path.sep).join('/')}). 지우려면 폴더를 직접 지우고 WORKMAP.md 의 줄을 뺍니다.` };
+    dirs.push(d); lines.push(`${what} :: ${rel} — 비어 있어 지웁니다`);
+  }
+  lines.push(`WORKMAP.md :: 「${it.name}」 줄을 뺍니다`);
+  if (it.sources.length) lines.push(`저장소 :: ${it.sources.join(', ')} — 받아 둔 clone 은 그대로 둡니다`);
+  return { root, name: it.name, dirs, lines };
+}
+// unplan 대로 지운다 — 그 사이 파일이 생긴 폴더는 두고, 그러면 줄도 둔다 (남은 폴더를 가리키게). → 한 일 (문장들)
+async function unregister(pl) {
+  const said = [];
+  for (const d of pl.dirs) { if (fs.existsSync(d) && firstFile(d)) { said.push(`${home(d)} 는 그 사이 파일이 생겨 두었습니다`); continue; } await fsp.rm(d, { recursive: true, force: true }); said.push(`${home(d)} 지움`); }
+  if (said.some((s) => s.endsWith('두었습니다'))) return [...said, 'WORKMAP.md 의 줄은 두었습니다'];
+  const file = path.join(pl.root, FILE), text = await fsp.readFile(file, 'utf8'), it = parse(text).items.find((x) => x.name === pl.name); // 확인 뒤 바뀐 파일이어도 지금 내용에서
+  if (it) { const lines = text.split('\n'); lines.splice(it.line - 1, 1); await fsp.writeFile(file, lines.join('\n')); said.push(`WORKMAP.md 의 「${pl.name}」 줄 뺌`); }
+  return said;
 }
 
-module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, removeRow, FILE };
+module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, firstFile, unplan, unregister, FILE };

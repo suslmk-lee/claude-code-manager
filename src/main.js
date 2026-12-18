@@ -101,6 +101,13 @@ ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('workmap:read', (_e, root) => (lab.enabled('workmap') ? require('./workmap').read(root) : null)); // 업무 건 (실험 기능)
 ipcMain.handle('workmap:create', (_e, root) => (lab.enabled('workmap') ? require('./workmap').create(root) : null));
 ipcMain.handle('workmap:plan', (_e, { root, p }) => (lab.enabled('workmap') ? require('./workmap').plan(root, p) : null)); // CCMy 업무 등록 카드에서 고칠 때마다
+// 업무 건 「삭제」 (세션 없는 건만 버튼이 보임) :: 물어볼 내용 → 확인 뒤 지움 — 지울 때 다시 계획해 그 사이 바뀐 폴더 · 줄을 본다
+ipcMain.handle('workmap:unplan', (_e, { root, name }) => (lab.enabled('workmap') ? require('./workmap').unplan(root, name) : null));
+ipcMain.handle('workmap:remove', async (_e, { root, name }) => {
+  if (!lab.enabled('workmap')) return null;
+  const wm = require('./workmap'), pl = await wm.unplan(root, name);
+  return pl.error ? pl : { said: await wm.unregister(pl) };
+});
 ipcMain.handle('folder:plan', (_e, req) => require('./move').planMove(req));
 ipcMain.handle('folder:move', (_e, req) => require('./move').moveFolder(req));
 ipcMain.handle('transcript:read', (_e, { sessionId, opts }) => data.transcript(sessionId, opts));

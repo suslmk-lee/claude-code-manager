@@ -102,52 +102,35 @@ const LINK_MAX = 10, LINK_HOURS = 4; // defaults: times the app may wake the two
 const linkHeader = (a, b, goal) => `# 협업 문서 :: ${a} ↔ ${b}\n\n목표 :: ${goal}\n\n두 세션이 서로에게 보낸 글을 앱이 시간순으로 적는 기록입니다 (요청 · 알림은 상대 세션에 전달, 참고는 기록만, 완료는 그쪽 목표를 마쳤다는 표시).\n\n`;
 const withHandoff = (prompt, cwd, on) => { const h = on === false ? '' : mem.handoffRead(cwd); return h ? `${prompt}\n\n[이 폴더에서 앞서 한 작업의 메모 :: 참고용, 최신순]\n${h}` : prompt; };
 const isDir = (p) => { try { return path.isAbsolute(p) && fs.statSync(p).isDirectory(); } catch { return false; } };
-// discard_session :: 아직 일을 시작하지 않은 세션 = 그 폴더에 파일이 하나도 없음 (빈 하위 폴더 · 커밋 없는 git init 은 CCM 이 만든 것)
-// → null | 처음 찾은 파일
-function firstFile(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const f = path.join(dir, e.name);
-    if (e.name === '.DS_Store') continue;
-    if (e.name === '.git' && e.isDirectory()) { let refs = 1; try { refs = fs.readdirSync(path.join(f, 'refs', 'heads')).length + (fs.existsSync(path.join(f, 'packed-refs')) ? 1 : 0); } catch { /* not a repo we know */ } if (refs) return f; continue; }
-    if (!e.isDirectory()) return f;
-    const r = firstFile(f); if (r) return r;
-  }
-  return null;
-}
+// discard_session :: 아직 일을 시작하지 않은 세션 = 그 폴더에 파일이 하나도 없음 (workmap.firstFile)
+const { firstFile } = workmap;
 const tilde = (p) => (p.startsWith(os.homedir() + path.sep) ? '~' + p.slice(os.homedir().length) : p);
-// → { error } | { name, text (카드), sessionId, dirs (지울 빈 폴더), row ({ root, doc } :: WORKMAP.md 에서 뺄 줄) }
+// → { error } | { name, text (카드), sessionId, dirs (지울 빈 폴더), work (업무 건이면 workmap.unplan :: 그 문서 폴더 · 빈 코드 폴더 · 줄) }
 async function discardPlan(id, deps) {
   const x = (await deps.sessions()).find((s) => s.id === id || s.sessionId === id);
   if (!x) return { error: '그런 세션이 없습니다. list_sessions 의 id 를 주세요.' };
   if (String(x.profile || '').startsWith('@')) return { error: '다른 PC 의 세션입니다. 그 PC 의 CCM 에서 지워야 합니다.' };
   if (x.state === 'working') return { error: '지금 작업 중인 세션이라 지우지 않습니다.' };
   const cwd = x.cwd && path.resolve(x.cwd), home = os.homedir(), root = await deps.workRoot().catch(() => null), lines = [`세션 :: ${x.name} — 멈추고 목록 · 대화 기록에서 지웁니다`], dirs = [];
-  let row = null;
+  let work = null;
   if (isDir(cwd)) {
     const f = firstFile(cwd);
     if (f) return { error: `이미 작업한 흔적이 있어 지우지 않습니다 (${tilde(f)}). 세션만 지우려면 세션 메뉴의 삭제, 폴더는 사용자가 직접 지웁니다.` };
     const users = await deps.folderUsers(cwd, x.sessionId);
     if (users.length) return { error: `그 폴더를 쓰는 다른 세션이 있습니다 (${users.join(', ')}).` };
-    if (cwd === home || !cwd.startsWith(home + path.sep) || (root && (cwd === root || root.startsWith(cwd + path.sep)))) lines.push(`폴더 :: ${tilde(cwd)} — 홈 · 워크스페이스 폴더라 두었습니다`);
+    const doc = root && cwd.startsWith(root + path.sep) && path.relative(root, cwd).split(path.sep).join('/');
+    const it = lab.enabled('workmap') && doc && (await workmap.items(root)).items.find((i) => i.docs[0] === doc);
+    if (it) { work = await workmap.unplan(root, it.name); if (work.error) return work; lines.push(...work.lines); }
+    else if (cwd === home || !cwd.startsWith(home + path.sep) || (root && (cwd === root || root.startsWith(cwd + path.sep)))) lines.push(`폴더 :: ${tilde(cwd)} — 홈 · 워크스페이스 폴더라 두었습니다`);
     else { dirs.push(cwd); lines.push(`폴더 :: ${tilde(cwd)} — 파일이 없어 지웁니다`); }
-    if (lab.enabled('workmap') && root && cwd.startsWith(root + path.sep)) {
-      const doc = path.relative(root, cwd).split(path.sep).join('/'), all = (await workmap.items(root)).items, it = all.find((i) => i.docs[0] === doc);
-      if (it) {
-        const kids = all.filter((i) => i !== it && i.docs.some((d) => d.startsWith(doc + '/')));
-        if (kids.length) return { error: `그 건 아래에 하위 건이 있습니다 (${kids.map((k) => k.name).join(', ')}).` };
-        row = { root, doc }; lines.push(`WORKMAP.md :: 「${it.name}」 줄을 뺍니다`);
-        for (const [, rel] of it.note.matchAll(/`(sandbox\/[^`]+)`/g)) { const d = path.join(root, ...rel.split('/')); if (isDir(d) && !firstFile(d)) { dirs.push(d); lines.push(`코드 폴더 :: ${rel} — 비어 있어 지웁니다`); } }
-        if (it.sources.length) lines.push(`저장소 :: ${it.sources.join(', ')} — 받아 둔 clone 은 그대로 둡니다`);
-      }
-    }
   }
-  return { name: x.name, text: lines.join('\n'), sessionId: x.sessionId, dirs, row };
+  return { name: x.name, text: lines.join('\n'), sessionId: x.sessionId, dirs, work };
 }
 async function discardRun(p, deps) {
   await deps.discard(p.sessionId);
   const said = [`세션 "${p.name}" 지움`];
   for (const d of p.dirs) { if (firstFile(d)) { said.push(`${tilde(d)} 는 그 사이 파일이 생겨 두었습니다`); continue; } fs.rmSync(d, { recursive: true, force: true }); said.push(`${tilde(d)} 지움`); }
-  if (p.row && !fs.existsSync(path.join(p.row.root, ...p.row.doc.split('/')))) { const n = await workmap.removeRow(p.row.root, p.row.doc); if (n) said.push(`WORKMAP.md 의 「${n}」 줄 뺌`); } // 그 건의 문서 폴더가 없어졌을 때만
+  if (p.work) said.push(...await workmap.unregister(p.work));
   return said.join(' · ');
 }
 // start_session 의 폴더 :: 절대 경로, 또는 이름만 (워크스페이스 첫 루트 바로 아래). 없는 폴더면 fresh — 홈 폴더 안이고 바로 위 폴더가 있을 때만
@@ -497,4 +480,4 @@ function close(key) { // one conversation ("새 대화", a model change), or all
   }
   return true;
 }
-module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, folderFor, firstFile, discardPlan, discardRun, workEdit, workDiff, SYSTEM, FORBID, forbidden };
+module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, folderFor, discardPlan, discardRun, workEdit, workDiff, SYSTEM, FORBID, forbidden };
