@@ -1424,3 +1424,126 @@ svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); str
 .sess svg.tree { width:18px; height:30px; flex:none; margin:-14px 4px -8px 0; vertical-align:middle; overflow:visible; cursor:help; }
 .sess svg.tree path { fill:none; stroke:color-mix(in srgb, var(--sub) 70%, var(--line)); stroke-width:1.5; stroke-linecap:round; }
 .sess .subs { font-size:10.5px; font-weight:600; color:var(--sub); border:1px solid color-mix(in srgb, var(--sub) 45%, transparent); border-radius:999px; padding:0 7px; line-height:15px; margin-left:7px; vertical-align:1px; cursor:help; }
+
+/* ---- 탭 가족 (app.js tabFamilies · famRing): 만든 세션 탭 + 그 하위 세션 탭. 접히면 뒤에 겹친 카드, 펼치면 위쪽 선 하나로 이어짐 ---- */
+html #tabs .tfam { position:relative; display:flex; align-items:flex-end; flex:none; height:34px; -webkit-app-region:no-drag; }
+html #tabs .tfam:not(.open) { padding-right:9px; }
+html #tabs .tfam:not(.open)::before, html #tabs .tfam:not(.open)::after { content:''; position:absolute; bottom:0; width:11px; border:1.5px solid; border-left:0; border-bottom:0; border-radius:0 9px 0 0; pointer-events:none; }
+html #tabs .tfam:not(.open)::after { right:4px; top:4px; border-color:color-mix(in srgb, var(--sub) 75%, transparent); }
+html #tabs .tfam:not(.open)::before { right:0; top:8px; border-color:color-mix(in srgb, var(--sub2) 55%, transparent); }
+html #tabs .tfam.open { padding-right:4px; }
+html #tabs .tfam.open::before { content:''; position:absolute; left:10px; right:4px; top:2px; height:2px; border-radius:2px; z-index:3; pointer-events:none; background:linear-gradient(90deg, var(--acc), var(--sub) 30%, var(--sub2)); box-shadow:0 0 8px color-mix(in srgb, var(--sub) 70%, transparent); }
+html #tabs .tfam .tab.tab.kid { height:30px; flex:0 1 170px; min-width:96px; font-size:12px; margin-left:3px; background-image:none; }
+html #tabs .tfam .tab.tab.kid:not(.active) { background-color:color-mix(in srgb, var(--sub) 8%, transparent); border-radius:9px 9px 0 0; }
+html #tabs .tfam .tab.tab.kid:not(.active):hover { background-color:color-mix(in srgb, var(--sub) 15%, transparent); }
+html #tabs .tfam .tab.kid svg.twig { display:none; } /* the line says it */
+#tabs .tab .knot { display:none; }
+html #tabs .tfam.open .tab.kid .knot { display:block; position:absolute; left:15px; top:-4px; width:6px; height:6px; border-radius:50%; background:var(--sub2); box-shadow:0 0 6px var(--sub2); z-index:4; }
+html #tabs .tfam.unfold > .tab.kid { animation:fam-in .34s var(--ease-out) both; }
+html #tabs .tfam.unfold > .tab.kid:nth-child(3) { animation-delay:.04s; } html #tabs .tfam.unfold > .tab.kid:nth-child(4) { animation-delay:.08s; } html #tabs .tfam.unfold > .tab.kid:nth-child(n+5) { animation-delay:.12s; }
+html #tabs .tfam.unfold::before { transform-origin:left; animation:fam-rail .42s var(--ease-out) both; }
+@keyframes fam-in { from { opacity:0; transform:translateX(-26px) scale(.94); } }
+@keyframes fam-rail { from { opacity:0; transform:scaleX(.15); } }
+#tabs .fring { position:relative; flex:none; display:grid; place-items:center; width:19px; height:19px; border-radius:50%; font-size:10px; font-weight:800; color:var(--fg); cursor:pointer; transition:transform .15s var(--ease-out); }
+#tabs .fring::before { content:''; position:absolute; inset:0; border-radius:50%; background:var(--ring); -webkit-mask:radial-gradient(circle, transparent 0 5.7px, #000 6.3px); mask:radial-gradient(circle, transparent 0 5.7px, #000 6.3px); }
+#tabs .fring:hover { transform:scale(1.15); } #tabs .fring:hover::before { filter:brightness(1.25) saturate(1.2); }
+
+/* ---- 편대 (squad.js renderSquad): 세션 화면 위쪽, 이 세션이 맡긴 하위 세션마다 카드. 좁아지면 덜 중요한 것부터 숨김 ---- */
+#squad { container-type:inline-size; display:flex; align-items:stretch; gap:12px; padding:10px 12px 11px; border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg, color-mix(in srgb, var(--sub) 8%, transparent), color-mix(in srgb, var(--sub2) 2%, transparent) 70%, transparent); }
+#squad .sq-lead { flex:none; width:82px; display:flex; flex-direction:column; justify-content:center; gap:1px; font-size:11px; color:var(--dim); line-height:1.35; }
+#squad .sq-lead > b { font-size:24px; font-weight:800; line-height:1.05; background:linear-gradient(90deg, var(--sub), var(--sub2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+#squad .sq-tools { display:flex; gap:4px; margin-top:5px; }
+#squad.fold .sq-tools { margin:0 0 0 auto; }
+#squad .sq-b { width:24px; height:22px; padding:0; border-radius:7px; border:1px solid var(--line); background:none; color:var(--dim); font-size:12px; line-height:1; cursor:pointer; display:grid; place-items:center; }
+#squad .sq-b:hover { color:var(--fg); border-color:var(--line2); background:var(--hover); }
+#squad .sq-cards { flex:1; min-width:0; display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; }
+#squad .sq-cards::-webkit-scrollbar { display:none; }
+.sq-card { --cb:color-mix(in srgb, var(--panel) 90%, var(--fg)); container-type:inline-size; position:relative; flex:1 1 0; min-width:190px; max-width:440px; display:flex; gap:11px; align-items:center; padding:9px 12px; border-radius:12px; background:var(--cb); border:1px solid var(--line); overflow:hidden; cursor:pointer; transition:border-color .15s, transform .15s var(--ease-out); }
+.sq-card:hover { border-color:var(--line2); transform:translateY(-1px); }
+.sq-card.work::before { content:''; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg, transparent, var(--acc), #ffcf9e, var(--acc), transparent) no-repeat; background-size:45% 100%; animation:sq-scan 2.2s linear infinite; }
+.sq-card.need { flex-grow:1.4; border-color:color-mix(in srgb, var(--warn) 60%, transparent); animation:sq-need 2.2s ease-in-out infinite; }
+.sq-card.done { background:linear-gradient(180deg, color-mix(in srgb, var(--ok) 7%, transparent), transparent), var(--cb); }
+.sq-card.off { opacity:.75; }
+.sq-av { position:relative; width:40px; height:40px; border-radius:50%; flex:none; display:grid; place-items:center; color:var(--dim); background:color-mix(in srgb, var(--dim) 35%, transparent); }
+.sq-av::after { content:''; position:absolute; inset:3px; border-radius:50%; background:var(--cb); }
+.sq-av > svg, .sq-av > b { position:relative; z-index:1; }
+.sq-av svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.sq-av b { font-size:13px; font-weight:800; }
+.sq-av.work { color:var(--acc); background:color-mix(in srgb, var(--acc) 22%, transparent); }
+.sq-av .orb { position:absolute; inset:0; border-radius:50%; background:conic-gradient(transparent 0 45%, var(--acc)); animation:sq-spin 1.4s linear infinite; }
+.sq-av.need { color:var(--warn); background:var(--warn); }
+.sq-av .halo { position:absolute; inset:-2px; border-radius:50%; border:2px solid var(--warn); animation:sq-halo 1.8s ease-out infinite; }
+.sq-av.done { color:var(--ok); background:var(--ok); }
+.sq-av.off { background:none; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--dim) 60%, transparent); } .sq-av.off::after { display:none; }
+.sq-meta { flex:1; min-width:0; }
+.sq-meta .t { display:flex; align-items:center; gap:6px; white-space:nowrap; min-width:0; font-weight:600; font-size:12.5px; color:var(--fg); }
+.sq-meta .t .nm { overflow:hidden; text-overflow:ellipsis; min-width:0; } .sq-meta .t > :not(.nm) { flex:none; }
+.sq-meta .t .pbadge { margin:0; } .sq-meta .t .age { margin-left:auto; color:var(--dim); font-weight:400; font-size:11px; }
+#squad .pbadge.claude, #sqmap .pbadge.claude { background:color-mix(in srgb, var(--acc) 20%, var(--panel)); color:color-mix(in srgb, var(--acc) 75%, #fff); }
+.sq-meta .act { margin-top:3px; font:11.5px ui-monospace, Menlo, monospace; color:color-mix(in srgb, var(--fg) 85%, transparent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sq-card.need .act { color:var(--warn); }
+.sq-meta .last { margin-top:2px; font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .sq-meta .last i { font-style:normal; color:var(--sub2); margin-right:4px; }
+.sq-go { flex:none; height:26px; padding:0 10px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer; }
+.sq-go.need { background:var(--warn); color:#1a1608; border:none; } .sq-go.need:hover { filter:brightness(1.08); }
+.sq-go.ok { background:none; border:1px solid color-mix(in srgb, var(--ok) 50%, var(--line)); color:var(--ok); } .sq-go.ok:hover { background:color-mix(in srgb, var(--ok) 12%, transparent); }
+#squad.fold { align-items:center; gap:10px; padding:6px 12px; font-size:12px; }
+#squad .sq-n { font-weight:700; color:var(--sub); }
+#squad .sq-sum { display:flex; flex-wrap:wrap; column-gap:8px; color:var(--dim); font-size:11px; } #squad .sq-sum span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+#squad .sq-sum span::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--dim); } #squad .sq-sum .work::before { background:var(--acc); } #squad .sq-sum .need::before { background:var(--warn); } #squad .sq-sum .done::before { background:var(--ok); }
+#squad .sq-dots { display:inline-flex; gap:5px; } #squad .sq-dots i { width:9px; height:9px; border-radius:50%; cursor:pointer; background:var(--dim); }
+#squad .sq-dots i.work { background:var(--acc); } #squad .sq-dots i.need { background:var(--warn); } #squad .sq-dots i.done { background:var(--ok); } #squad .sq-dots i.off { background:none; box-shadow:inset 0 0 0 1.5px var(--dim); }
+/* the strip (#squad) narrows: the lead keeps its count · each card (its own container) drops what its width cannot hold — time, 결과, CLI badge, last word, then the button */
+@container (max-width: 760px) { #squad .sq-lead .sq-what, #squad .sq-lead .sq-sum { display:none; } #squad .sq-lead { width:auto; } }
+@container (max-width: 330px) { .sq-meta .t .age, .sq-go.ok { display:none; } }
+@container (max-width: 280px) { .sq-meta .t .pbadge, .sq-meta .last { display:none; } .sq-go { height:24px; padding:0 8px; font-size:11px; } }
+@container (max-width: 225px) { .sq-av { width:32px; height:32px; } .sq-av svg { width:15px; height:15px; } .sq-go { display:none; } }
+@keyframes sq-scan { from { background-position:-60% 0; } to { background-position:160% 0; } }
+@keyframes sq-need { 0%, 100% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 18%, transparent), 0 0 16px -8px var(--warn); } 50% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent), 0 0 26px -6px var(--warn); } }
+@keyframes sq-spin { to { transform:rotate(360deg); } }
+@keyframes sq-halo { from { transform:scale(1); opacity:.9; } to { transform:scale(1.55); opacity:0; } }
+
+/* ---- 별자리 (squad.js drawMap): 편대의 ⤢. 맡긴 세션과 하위 세션이 선으로, 오가는 말이 빛 알갱이로 ---- */
+#sqmap { position:fixed; inset:0; z-index:900; display:grid; place-items:center; background:rgba(0,0,0,.5); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); animation:sqm-in .18s ease-out; }
+#sqmap .sqm-card { width:min(920px, calc(100vw - 48px)); max-height:calc(100vh - 48px); overflow:auto; border-radius:18px; border:1px solid color-mix(in srgb, var(--sub) 32%, var(--line));
+  background:radial-gradient(90% 70% at 0% 50%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 60%), radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--sub2) 8%, transparent), transparent 60%), var(--panel);
+  box-shadow:0 30px 90px -30px #000, 0 0 60px -20px color-mix(in srgb, var(--sub) 50%, transparent); animation:sqm-pop .26s var(--ease-out); }
+#sqmap .sqm-hd { display:flex; align-items:center; gap:10px; padding:14px 16px 4px 20px; font-size:13px; color:var(--dim); }
+#sqmap .sqm-hd b { color:var(--fg); font-size:14px; margin-right:-6px; }
+#sqmap .sqm-hd .c { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; } #sqmap .sqm-hd .c i { width:7px; height:7px; border-radius:50%; background:var(--dim); }
+#sqmap .sqm-hd .c.work i { background:var(--acc); } #sqmap .sqm-hd .c.need i { background:var(--warn); } #sqmap .sqm-hd .c.done i { background:var(--ok); }
+#sqmap .sqm-hd .x { margin-left:auto; width:28px; height:28px; border-radius:8px; border:1px solid var(--line); background:none; color:var(--dim); font-size:16px; cursor:pointer; }
+#sqmap .sqm-hd .x:hover { color:var(--fg); background:var(--hover); }
+#sqmap svg { display:block; width:100%; height:auto; font-family:inherit; }
+#sqmap .s-acc { stop-color:var(--acc); } #sqmap .s-sub { stop-color:var(--sub); } #sqmap .s-sub2 { stop-color:var(--sub2); }
+#sqmap .dot { fill:color-mix(in srgb, var(--fg) 7%, transparent); }
+#sqmap .orbit-far { fill:none; stroke:color-mix(in srgb, var(--sub) 12%, transparent); stroke-dasharray:2 7; }
+#sqmap .eg { fill:none; stroke:url(#sqm-eg); stroke-width:1.7; stroke-linecap:round; opacity:.7; } #sqmap .eg.idle, #sqmap .eg.done, #sqmap .eg.off { opacity:.35; }
+#sqmap .flow { fill:none; stroke:color-mix(in srgb, #fff 55%, transparent); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:1 11; animation:sqm-flow 1s linear infinite; }
+#sqmap .flow.need { animation-direction:reverse; stroke:color-mix(in srgb, var(--warn) 70%, transparent); }
+#sqmap .pt { fill:#cbbfff; } #sqmap .pt.back { fill:#8be6ef; }
+#sqmap .pn { cursor:pointer; } #sqmap .pn .orbit { fill:none; stroke:color-mix(in srgb, var(--acc) 50%, transparent); stroke-width:1.2; stroke-dasharray:3 5; transform-box:fill-box; transform-origin:center; animation:sq-spin 14s linear infinite; }
+#sqmap .g { fill:none; stroke:#fff6f0; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#sqmap .nm { fill:var(--fg); font-size:12.5px; font-weight:600; } #sqmap .sub { fill:var(--dim); font-size:10.5px; font-family:ui-monospace, Menlo, monospace; }
+#sqmap .nd { cursor:pointer; } #sqmap .nd:hover .core { stroke-width:2.4; } #sqmap .nd:hover .nm { fill:#fff; }
+#sqmap .nd .core { fill:color-mix(in srgb, var(--panel) 85%, var(--fg)); stroke:var(--line2); stroke-width:1.4; }
+#sqmap .nd .g { stroke:var(--dim); } #sqmap .nd .l { fill:var(--dim); font-size:13px; font-weight:800; }
+#sqmap .nd.work .g, #sqmap .nd.work .l { stroke:var(--acc); fill:none; } #sqmap .nd.work .l { fill:var(--acc); stroke:none; }
+#sqmap .nd .spin { fill:none; stroke:var(--acc); stroke-width:2.4; stroke-linecap:round; stroke-dasharray:40 95; transform-box:fill-box; transform-origin:center; animation:sq-spin 1.3s linear infinite; }
+#sqmap .nd.need .core { fill:color-mix(in srgb, var(--warn) 14%, var(--panel)); stroke:var(--warn); } #sqmap .nd.need .q { fill:var(--warn); font-size:16px; font-weight:800; } #sqmap .nd.need .sub { fill:var(--warn); }
+#sqmap .nd .halo { fill:none; stroke:var(--warn); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:sq-halo 1.7s ease-out infinite; }
+#sqmap .nd.done .core { fill:color-mix(in srgb, var(--ok) 14%, var(--panel)); stroke:color-mix(in srgb, var(--ok) 70%, transparent); } #sqmap .nd.done .g { stroke:var(--ok); stroke-width:2.4; }
+#sqmap .nd .ring { fill:none; stroke:var(--ok); stroke-width:1.6; opacity:.85; } #sqmap .nd.idle .ring { stroke:var(--dim); opacity:.5; }
+#sqmap .nd.off .core { fill:none; stroke-dasharray:3 3; } #sqmap .nd.off { opacity:.7; }
+#sqmap .nd.hit .core, #sqmap .pn.hit circle:not(.orbit) { animation:sqm-hit .6s ease-out; }
+#sqmap .sqm-ft { display:flex; gap:16px; padding:0 20px 8px; font-size:11.5px; color:var(--dim); } #sqmap .sqm-ft .sp { margin-left:auto; }
+#sqmap .sqm-ft i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; } #sqmap .sqm-ft i.to { background:#b3a6ff; } #sqmap .sqm-ft i.back { background:#6fdde8; }
+#sqmap .sqm-log { padding:0 20px 16px; display:grid; gap:4px; font-size:12px; } #sqmap .sqm-log:empty { display:none; }
+#sqmap .sqm-log div { display:flex; gap:10px; min-width:0; padding:5px 10px; border-radius:8px; background:color-mix(in srgb, var(--fg) 3%, transparent); }
+#sqmap .sqm-log b { flex:none; font-weight:600; color:#b3a6ff; } #sqmap .sqm-log .back b { color:#6fdde8; }
+#sqmap .sqm-log span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg); } #sqmap .sqm-log em { flex:none; font-style:normal; color:var(--dim); }
+@keyframes sqm-flow { to { stroke-dashoffset:-24; } }
+@keyframes sqm-hit { 0% { filter:none; } 30% { filter:brightness(1.8) drop-shadow(0 0 8px #fff); } 100% { filter:none; } }
+@keyframes sqm-in { from { opacity:0; } }
+@keyframes sqm-pop { from { opacity:0; transform:scale(.96) translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, .sq-av .halo, #sqmap *, html #tabs .tfam.unfold > .tab.kid, html #tabs .tfam.unfold::before { animation:none !important; } }

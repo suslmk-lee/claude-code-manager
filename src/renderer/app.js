@@ -136,6 +136,7 @@ async function loadSessions() {
   renderTabs(); paintFolds();
   for (const a of document.getAnimations()) if (a.animationName === 'ripple') a.startTime = 0; // the rebuilt dots ripple on one shared clock: restarting each refresh (~1s, the ripple is 2s) made them blink
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
+  if (typeof renderSquad === 'function') renderSquad(); // the cards of the sessions it made, redrawn only when they changed
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
   // the shown terminal has no TUI yet but the session is now a live background one (e.g. a /background hand-off whose daemon
   // worker came up after the tab switched): attach. Never auto-resume a stopped session, never undo the user's detach.
@@ -268,6 +269,7 @@ function renderTabs() {
     const first = S.tabs.findIndex((id) => g.ids.includes(id)), rest = S.tabs.filter((id) => !g.ids.includes(id));
     if (first !== -1) { rest.splice(first, 0, ...g.ids.filter((id) => S.tabs.includes(id))); S.tabs = rest; }
   }
+  const fam = tabFamilies(), famKid = new Set([...fam.values()].flat()), famNow = new Set();
   saveTabs();
   const all = [...S.local, ...S.sessions];
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
@@ -279,7 +281,7 @@ function renderTabs() {
   const els = shown.map((s) => {
     const st = activity(s), g = gOf(s.sessionId);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : '') + (famKid.has(s.sessionId) ? ' kid' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
@@ -288,13 +290,14 @@ function renderTabs() {
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
       ondrop: (e) => { if (g && takes(g)) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
-      subTwig(s),
+      famKid.has(s.sessionId) ? el('i', { class: 'knot' }) : null, subTwig(s),
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       isAway(s) ? null : isCodex(s) ? el('span', { class: 'pbadge codex', text: 'C', 'data-tip': 'Codex CLI 세션' }) : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'A', 'data-tip': 'Antigravity CLI 대화' }) : profileBadge(s), // 탭은 좁아 Codex 는 한 글자 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
-      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': 'Claude 가 이 세션의 브라우저를 조작하는 중' }) : null, // browser.js
+      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
+      fam.has(s.sessionId) ? famRing(s, fam.get(s.sessionId)) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
     return t;
   });
@@ -317,13 +320,19 @@ function renderTabs() {
         el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '묶음 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null, g); } }),
         el('i', { class: 'tg-ink' })]));
   };
+  const famBox = (r, [top, ...kids], ids) => { // 탭 가족: 접히면 만든 세션 탭 하나 (뒤에 겹친 카드), 펼치면 하위 탭들이 선 하나로 이어짐
+    const on = famOpen(r.sessionId, ids); if (on) famNow.add(r.sessionId);
+    return el('div', { class: 'tfam' + (on ? ' open' : '') + (on && !famShown.has(r.sessionId) ? ' unfold' : ''), 'data-root': r.sessionId }, top, ...(on ? kids : []));
+  };
   const out = [];
   for (let i = 0, j; i < shown.length; i = j) { // a group's tabs sit together (above): their run becomes one block
-    const g = gOf(shown[i].sessionId);
+    const g = gOf(shown[i].sessionId), fk = !g && fam.get(shown[i].sessionId);
+    if (fk) { j = i + 1 + fk.length; out.push(famBox(shown[i], els.slice(i, j), fk)); continue; } // its kids follow it (tabFamilies)
     for (j = i + 1; g && j < shown.length && gOf(shown[j].sessionId) === g;) j++;
     out.push(g ? box(g, els.slice(i, j), shown.slice(i, j)) : els[i]);
   }
   $('#tabs').replaceChildren(...out);
+  famShown = famNow;
   // the group's underline: from where it was to the tab now chosen (the strip is drawn anew each time, so its place is kept here)
   const ink = $('#tabs .tg-ink'), on = $('#tabs .tgroup .tab.active');
   if (ink && on) {
@@ -335,6 +344,27 @@ function renderTabs() {
   requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab, .tgroup'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
 }
 let tgInk = null; // [x, y, width, group] of the group's underline as last drawn (another group's: no slide from there)
+// 탭 가족 :: ccm-send new 로 만든 세션의 탭은 만든 세션 탭 바로 뒤로 모이고 (S.tabs 의 순서도), 평소엔 만든 세션 탭 하나로 접힌다 — 상태 고리 ·
+// 뒤에 겹친 카드. 고리를 누르거나 올려 두면 펼치고, 하위 탭을 보고 있으면 펼친 채. 손자는 맨 위 만든 세션의 가족. 나란히 보기 묶음의 탭은 빼고
+function tabFamilies() {
+  const byId = new Map([...S.local, ...S.sessions].map((s) => [s.sessionId, s]));
+  const { fam, tabs } = familyOrder(S.tabs, (id) => byId.get(id)?.madeById, new Set(S.tabs.filter((id) => !gOf(id)))); // family.js
+  S.tabs = tabs;
+  return fam;
+}
+const famPin = new Set(), famHov = { open: null, want: null, block: null, t: 0 }; // pinned open by a click · opened by resting on the ring
+let famShown = new Set(); // open at the last draw: one opened since fans its tabs out (.unfold)
+const famOpen = (r, ids) => famPin.has(r) || famHov.open === r || ids.includes(S.sel);
+// the maker's tab: how many it made, a ring split by their states (작업 · 입력 · 완료 · 쉼)
+function famRing(s, ids) {
+  const k = ids.map((id) => S.sessions.find((x) => x.sessionId === id)).filter(Boolean), on = famOpen(s.sessionId, ids);
+  const rank = (x) => (activity(x) === 'working' ? 0 : activity(x) === 'blocked' ? 1 : fresh(x) ? 2 : 3);
+  const tone = ['var(--acc)', 'var(--warn)', 'var(--ok)', 'color-mix(in srgb, var(--dim) 70%, transparent)'], say = (x) => ['작업 중', '입력 대기', '완료', x.live ? '쉬는 중' : '꺼짐'][rank(x)];
+  const seg = [...k].sort((a, b) => rank(a) - rank(b)).map((x, i) => `${tone[rank(x)]} ${(i / k.length) * 100}% ${((i + 1) / k.length) * 100}%`);
+  return el('span', { class: 'fring', style: `--ring:conic-gradient(${seg.join(', ') || tone[3]})`, text: String(ids.length),
+    'data-tip': `하위 세션 ${ids.length} · ${on ? (ids.includes(S.sel) ? '보고 있는 탭이 있어 펼친 채' : '누르면 접기') : '누르거나 올려 두면 펼치기'}\n${k.map((x) => `· ${x.name} — ${say(x)}`).join('\n')}`,
+    onclick: (e) => { e.stopPropagation(); if (famPin.has(s.sessionId) || famHov.open === s.sessionId) { famPin.delete(s.sessionId); famHov.open = null; famHov.block = s.sessionId; } else famPin.add(s.sessionId); renderTabs(); } });
+}
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
   const g = gOf(from), tg = gOf(to), vis = (x) => x.ids.filter((id) => S.tabs.includes(id)); // not a pane still waiting for its 원격 PC
@@ -357,6 +387,18 @@ function updateTabArrows() {
   strip.ondragover = (e) => { if (S.dragTab) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
   strip.ondrop = (e) => { e.preventDefault(); if (S.dragTab) moveTab(S.dragTab, S.tabs[S.tabs.length - 1], true); }; // empty strip space → last
   strip.onwheel = (e) => { if (!e.deltaX && e.deltaY) strip.scrollLeft += e.deltaY; }; // mouse wheel scrolls the strip sideways
+  // 탭 가족: 고리에 올려 두면 (0.26 s) 펼치고, 가족 밖으로 나가면 (0.45 s) 접는다
+  const famClose = () => { famHov.want = null; famHov.open = null; renderTabs(); };
+  strip.addEventListener('mousemove', (e) => {
+    if (S.dragTab) return;
+    const f = e.target.closest?.('.tfam')?.dataset.root || null, ring = !!e.target.closest?.('.fring');
+    if (famHov.block && f !== famHov.block) famHov.block = null; // closed by a click: resting there again does not reopen it at once
+    if (famHov.open) { if (f === famHov.open) { clearTimeout(famHov.t); famHov.want = null; } else if (famHov.want !== 'close') { clearTimeout(famHov.t); famHov.want = 'close'; famHov.t = setTimeout(famClose, 450); } return; }
+    if (ring && f && f !== famHov.block && !famPin.has(f)) { if (famHov.want !== f) { clearTimeout(famHov.t); famHov.want = f; famHov.t = setTimeout(() => { famHov.want = null; famHov.open = f; renderTabs(); }, 260); } }
+    else if (famHov.want) { clearTimeout(famHov.t); famHov.want = null; }
+  });
+  strip.addEventListener('mousedown', () => { if (famHov.want && famHov.want !== 'close') { clearTimeout(famHov.t); famHov.want = null; } }); // a press on the ring is a click: no redraw under it
+  strip.addEventListener('mouseleave', () => { clearTimeout(famHov.t); famHov.want = null; famHov.block = null; if (famHov.open) { famHov.want = 'close'; famHov.t = setTimeout(famClose, 450); } });
   strip.onscroll = updateTabArrows;
   new ResizeObserver(updateTabArrows).observe(strip);
   $('#tabs-prev').onclick = () => strip.scrollBy({ left: -strip.clientWidth * 0.7, behavior: 'smooth' });
@@ -764,7 +806,9 @@ function renderDetail() {
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
     usageStrip(), shellToggleBtn());
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
-  sec.replaceChildren(tabs, pane); // the session head lives in the tool row now (renderAddr)
+  const squad = el('div', { id: 'squad' }); squad.hidden = true; // 편대: 이 세션이 맡긴 하위 세션 카드 (squad.js)
+  sec.replaceChildren(squad, tabs, pane); // the session head lives in the tool row now (renderAddr)
+  if (typeof renderSquad === 'function') renderSquad(true);
   moveIn(tabs.querySelector('.seg'), pane, s);
   renderShellPanel();
   if (typeof syncBrowserPane === 'function') syncBrowserPane(s);

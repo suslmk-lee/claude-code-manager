@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('api', {
   onPtyData: on('pty:data'),
   onPtyExit: on('pty:exit'),
   onSessionsChanged: on('sessions:changed'),
+  onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
   onShortcut: on('shortcut'),
   chatStart: (req) => ipcRenderer.invoke('chat:start', req),
   chatSend: (key, text, images) => ipcRenderer.invoke('chat:send', { key, text, images }),
