@@ -70,6 +70,30 @@ while :; do
 done
 `;
 const INBOX = path.join(os.homedir(), '.ccm-host', 'inbox');
+// the same watcher in node, for Windows (no /bin/sh · $PPID · kill there): the session's pid from Claude Code's own
+// <profile>/sessions/<pid>.json (sessionId, entrypoint), alive by process.kill(pid, 0). → { code: 0 | 2, text (stderr) }
+async function inboxWait({ input, profileDir, inbox = INBOX, poll = 2000, tries = 10 }) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  let sid = ''; try { sid = String(JSON.parse(input).session_id || ''); } catch { /* not a hook's JSON */ }
+  if (!/^[0-9a-f-]{36}$/.test(sid)) return { code: 0 };
+  const sdir = path.join(profileDir, 'sessions'), find = () => { for (const f of fs.readdirSync(sdir, { withFileTypes: true }).filter((e) => e.isFile() && /^\d+\.json$/.test(e.name))) { try { const j = JSON.parse(fs.readFileSync(path.join(sdir, f.name), 'utf8')); if (j.sessionId === sid && alive(j.pid)) return j; } catch { /* half written */ } } return null; };
+  let me = null; for (let i = 0; i < tries && !(me = (() => { try { return find(); } catch { return null; } })()); i++) await sleep(500);
+  if (!me || me.entrypoint !== 'cli') return { code: 0 }; // 터미널 · 백그라운드 세션만 (claude -p · SDK 는 이 훅을 기다려 멈춤)
+  const d = path.join(inbox, sid), waiter = path.join(d, '.waiter'), mine = String(process.pid);
+  try { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); fs.writeFileSync(waiter, mine); } catch { return { code: 0 }; }
+  for (;;) {
+    let w = ''; try { w = fs.readFileSync(waiter, 'utf8').trim(); } catch { /* gone */ }
+    if (w !== mine) return { code: 0 }; // the next turn's watcher took over
+    if (!alive(me.pid)) { try { fs.rmSync(waiter); fs.rmdirSync(d); } catch { /* a message came in */ } return { code: 0 }; }
+    const got = fs.readdirSync(d).filter((n) => n.endsWith('.txt')).sort();
+    if (got.length) {
+      let text = INBOX_HEAD + '\n';
+      for (const n of got) { const f = path.join(d, n); try { text += fs.readFileSync(f, 'utf8') + '\n'; fs.rmSync(f); } catch { /* raced */ } }
+      return { code: 2, text };
+    }
+    await sleep(poll);
+  }
+}
 // shortcut: the hook is killed after a day of waiting (timeout); a session idle longer takes messages again after its next turn
 const HOOK_TIMEOUT = 86400;
 const sq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
@@ -87,19 +111,49 @@ function writeSkill(profiles, name, run) {
     } catch { /* a profile folder we cannot write: the others still get it */ }
   }
 }
+// Windows (12/18): Claude Code runs its Bash tool and hooks in Git Bash, or in PowerShell where Git Bash is not installed.
+// With Git Bash the command stays an sh wrapper (bash hands each argument to CCM as it is: no cmd.exe parsing of the text);
+// without it a .cmd, whose text cmd.exe reads, so multi-line or & | < > ^ % text goes by stdin. The inbox watcher is the node
+// one (inboxWait) in either shell: an electron-as-node process waits per live terminal session (the sh one costs less, but
+// $PPID · kill do not reach Windows pids)
+// Git Bash as Claude Code finds it: CLAUDE_CODE_GIT_BASH_PATH, next to git.exe on PATH, the usual places → its path | ''
+function gitBash(env = process.env, exists = fs.existsSync) {
+  const w = path.win32, onPath = String(env.PATH || env.Path || '').split(';').filter(Boolean).filter((d) => exists(w.join(d, 'git.exe'))).map((d) => w.join(d, '..', 'bin', 'bash.exe'));
+  return [env.CLAUDE_CODE_GIT_BASH_PATH, ...onPath, 'C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe', env.LOCALAPPDATA && w.join(env.LOCALAPPDATA, 'Programs', 'Git', 'bin', 'bash.exe')]
+    .find((p) => p && exists(p)) || '';
+}
+const psq = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const WIN_PS_NOTE = '\n## Windows (PowerShell)\n- 실행할 때 앞에 `&` 를 붙입니다: `& "<위 경로>" list`.\n- 여러 줄이거나 & | < > ^ % 가 든 메시지는 인자 대신 표준입력으로 보냅니다 (cmd.exe 가 인자를 다시 읽기 때문).\n';
+function writeSkillWin(profiles, { name, exe, js, sock, bash }) {
+  for (const p of profiles) {
+    try {
+      const d = path.join(p.dir, 'skills', name), sh = path.join(d, 'ccm-send'), cmd = sh + '.cmd';
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(sh, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${sq(exe)} ${sq(js)} ${sq(sock)} "$@"\n`);
+      fs.writeFileSync(cmd, `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${exe}" "${js}" "${sock}" %*\r\n`);
+      fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, (bash ? sh : cmd).split('\\').join('/')) + (bash ? '' : WIN_PS_NOTE));
+      try { fs.rmSync(path.join(d, 'ccm-inbox')); } catch { /* never written here */ }
+      setHook(p, name, true, { exe, js, bash });
+    } catch { /* a profile folder we cannot write: the others still get it */ }
+  }
+}
 // our one entry under hooks.Stop and hooks.SessionStart in <profile>/settings.json, added or taken out; everything else in the
 // file stays as it is. SessionStart: a session (re)opened takes messages at once, without a first turn to end (12/5).
 // A settings.json that does not parse is left alone (no hook there: that profile's terminal sessions just cannot receive)
 const HOOK_EVENTS = ['Stop', 'SessionStart'];
-function setHook(p, name, on) {
+function setHook(p, name, on, win = process.platform === 'win32' && {}) {
   const f = path.join(p.dir, 'settings.json'), sh = path.join(p.dir, 'skills', name, 'ccm-inbox');
+  const mark = win ? `# ccm-inbox:${name}:` : sh; // how our entry is known again (a Windows path comes back JSON-escaped; the CCM exe path moves with updates)
   let s = {};
   try { s = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') return; if (!on) return; }
   if (!s || typeof s !== 'object' || Array.isArray(s)) return;
   const before = JSON.stringify(s), hooks = s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks) ? s.hooks : {};
-  const want = on && JSON.stringify({ hooks: [{ type: 'command', command: `exec /bin/sh ${sq(sh)}`, asyncRewake: true, timeout: HOOK_TIMEOUT }] });
+  const command = !win ? `exec /bin/sh ${sq(sh)}`
+    : win.bash ? `ELECTRON_RUN_AS_NODE=1 exec ${sq(win.exe)} ${sq(win.js)} --inbox ${sq(p.dir)} ${mark}`
+      : `$env:ELECTRON_RUN_AS_NODE='1'; & ${psq(win.exe)} ${psq(win.js)} --inbox ${psq(p.dir)}; exit $LASTEXITCODE ${mark}`;
+  const want = on && JSON.stringify({ hooks: [{ type: 'command', command, ...(win && { shell: win.bash ? 'bash' : 'powershell' }), asyncRewake: true, timeout: HOOK_TIMEOUT }] });
   for (const ev of HOOK_EVENTS) {
-    const list = (Array.isArray(hooks[ev]) ? hooks[ev] : []).filter((e) => JSON.stringify(e) === want || !JSON.stringify(e).includes(sh));
+    const list = (Array.isArray(hooks[ev]) ? hooks[ev] : []).filter((e) => JSON.stringify(e) === want || !JSON.stringify(e).includes(mark));
     if (want && !list.some((e) => JSON.stringify(e) === want)) list.push(JSON.parse(want));
     if (list.length) hooks[ev] = list; else delete hooks[ev];
   }
@@ -121,10 +175,10 @@ function post(sessionId, text) {
   return { waiting };
 }
 function install({ profiles, userData, sock, name }) {
-  if (process.platform === 'win32') return; // shortcut: sh wrapper only; add a .cmd like ccm-browser's if CCM runs on Windows
   const js = path.join(userData, 'ccm-send.js'), src = fs.readFileSync(__filename, 'utf8');
   let old = null; try { old = fs.readFileSync(js, 'utf8'); } catch { /* first run */ }
   if (old !== src) fs.writeFileSync(js, src);
+  if (process.platform === 'win32') return writeSkillWin(profiles, { name, exe: process.execPath, js, sock, bash: gitBash() }); // Codex · agy: not on Windows yet (as ccm-browser)
   const run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`;
   writeSkill(profiles, name, run);
   writeCodexSkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
@@ -334,6 +388,7 @@ function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
   if (sock === '--agy-hook') { process.stdout.write(agyHook(fs.readFileSync(0, 'utf8')) + '\n'); return; }
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
+  if (sock === '--inbox') { inboxWait({ input: fs.readFileSync(0, 'utf8'), profileDir: to }).then((r) => { if (r.text) process.stderr.write(r.text); process.exit(r.code); }); return; } // Windows 의 우편함 훅
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
   if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델>] [--codex | --agy | --samanda] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
@@ -391,4 +446,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { install, installPc, uninstall, hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };

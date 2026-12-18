@@ -399,3 +399,66 @@ test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not wor
   ccmsend.saveOwners(file, { ':x1': { created: 0, archived: { at: 1 } }, ':x2': { created: 0 } }, 30 * 864e5);
   assert.deepEqual(Object.keys(ccmsend.owners(file)), [':x1']);
 });
+
+test('ccm-send inbox watcher in node (Windows): finds its session by id, wakes with the message, gives way, ends with the session', async () => {
+  const ccmsend = require('../src/ccmsend'), { spawn } = require('child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-')), prof = path.join(root, 'prof'), inbox = path.join(root, 'inbox'), sid = '11111111-2222-3333-4444-555555555555';
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']); // stands in for the claude process
+  fs.mkdirSync(path.join(prof, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(prof, 'sessions', `${child.pid}.json`), JSON.stringify({ pid: child.pid, sessionId: sid, entrypoint: 'cli' }));
+  const input = JSON.stringify({ session_id: sid, hook_event_name: 'Stop' }), o = { input, profileDir: prof, inbox, poll: 30, tries: 2 };
+  try {
+    assert.deepEqual(await ccmsend.inboxWait({ ...o, input: '{}' }), { code: 0 });
+    const w = ccmsend.inboxWait(o);
+    await new Promise((r) => setTimeout(r, 80));
+    fs.writeFileSync(path.join(inbox, sid, '1-a.txt'), '[A (aaaa) → 나] 첫째'); fs.writeFileSync(path.join(inbox, sid, '2-b.txt'), '둘째');
+    const r = await w;
+    assert.equal(r.code, 2); assert.match(r.text, /^ccm-send :: [^]*\n\[A \(aaaa\) → 나\] 첫째\n둘째\n$/);
+    assert.deepEqual(fs.readdirSync(path.join(inbox, sid)).filter((n) => n.endsWith('.txt')), []);
+    const w2 = ccmsend.inboxWait(o); await new Promise((r) => setTimeout(r, 80));
+    fs.writeFileSync(path.join(inbox, sid, '.waiter'), '999999'); // the next turn's watcher
+    assert.deepEqual(await w2, { code: 0 });
+    const w3 = ccmsend.inboxWait(o); await new Promise((r) => setTimeout(r, 80));
+    child.kill(); await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual(await w3, { code: 0 }); assert.ok(!fs.existsSync(path.join(inbox, sid)), 'its empty folder goes with the session');
+    fs.writeFileSync(path.join(prof, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: sid, entrypoint: 'sdk-ts' }));
+    assert.deepEqual(await ccmsend.inboxWait(o), { code: 0 }, 'not a terminal session (claude -p · SDK): no wait');
+  } finally { child.kill(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('ccm-send on Windows: sh wrapper with Git Bash else .cmd, one hook per event that follows the exe, kept apart from the DEV one', () => {
+  const ccmsend = require('../src/ccmsend'), { spawnSync, spawn } = require('child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'winsend-')), p = { id: 'default', dir: path.join(root, 'prof') }, sf = path.join(p.dir, 'settings.json');
+  fs.mkdirSync(p.dir, { recursive: true });
+  fs.writeFileSync(sf, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
+  const o = { name: 'ccm-send', exe: 'C:\\Program Files\\CCM\\app-1\\Claude Code Manager.exe', js: path.join(__dirname, '../src/ccmsend.js'), sock: '\\\\.\\pipe\\ccm-team-x', bash: 'C:\\Git\\bin\\bash.exe' };
+  const hooks = (ev) => JSON.parse(fs.readFileSync(sf, 'utf8')).hooks?.[ev] || [], ours = (ev, n = 'ccm-send') => hooks(ev).filter((e) => JSON.stringify(e).includes(`# ccm-inbox:${n}:`));
+  try {
+    ccmsend.writeSkillWin([p], o);
+    const d = path.join(p.dir, 'skills', 'ccm-send');
+    assert.equal(fs.readFileSync(path.join(d, 'ccm-send'), 'utf8'), `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec 'C:\\Program Files\\CCM\\app-1\\Claude Code Manager.exe' '${o.js}' '\\\\.\\pipe\\ccm-team-x' "$@"\n`);
+    assert.match(fs.readFileSync(path.join(d, 'ccm-send.cmd'), 'utf8'), /^@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"C:\\Program Files\\CCM\\app-1\\Claude Code Manager\.exe" ".*" "\\\\\.\\pipe\\ccm-team-x" %\*\r\n$/);
+    const md = fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'); assert.ok(md.includes(`"${path.join(d, 'ccm-send')}" list`) && !md.includes('PowerShell'));
+    for (const ev of ['Stop', 'SessionStart']) { assert.equal(ours(ev).length, 1); assert.equal(ours(ev)[0].hooks[0].shell, 'bash'); assert.equal(ours(ev)[0].hooks[0].asyncRewake, true); }
+    assert.equal(hooks('Stop').length, 2, "the user's own hook stays");
+    ccmsend.writeSkillWin([p], { ...o, name: 'ccm-send-dev' }); // the DEV app's: its own entry, not taking ours
+    ccmsend.writeSkillWin([p], { ...o, exe: o.exe.replace('app-1', 'app-2') }); // after an update: replaced, not added
+    assert.equal(ours('Stop').length, 1); assert.match(ours('Stop')[0].hooks[0].command, /app-2/); assert.equal(ours('Stop', 'ccm-send-dev').length, 1);
+    // the hook command as Git Bash runs it (bash here, node standing in for CCM's exe): wakes with the message, exit 2
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']), sid = 'aaaaaaaa-2222-3333-4444-555555555555', box = path.join(os.homedir(), '.ccm-host', 'inbox', sid);
+    try {
+      fs.mkdirSync(path.join(p.dir, 'sessions'), { recursive: true }); fs.writeFileSync(path.join(p.dir, 'sessions', `${child.pid}.json`), JSON.stringify({ pid: child.pid, sessionId: sid, entrypoint: 'cli' }));
+      fs.mkdirSync(box, { recursive: true }); fs.writeFileSync(path.join(box, '1-x.txt'), "[A (aaaa) → B] it's & | 됨");
+      const cmd = ours('Stop')[0].hooks[0].command.replace(/'C:\\Program Files\\CCM\\app-2\\Claude Code Manager\.exe'/, `'${process.execPath}'`);
+      const r = spawnSync('bash', ['-c', cmd], { input: JSON.stringify({ session_id: sid }), encoding: 'utf8', timeout: 20000 });
+      assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, /\[A \(aaaa\) → B\] it's & \| 됨/);
+    } finally { child.kill(); fs.rmSync(box, { recursive: true, force: true }); }
+    ccmsend.writeSkillWin([p], { ...o, bash: '' }); // no Git Bash: the .cmd and PowerShell
+    assert.ok(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8').includes(`"${path.join(d, 'ccm-send.cmd')}" list`) && fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8').includes('## Windows (PowerShell)'));
+    assert.equal(ours('Stop').length, 1); assert.equal(ours('Stop')[0].hooks[0].shell, 'powershell'); assert.match(ours('Stop')[0].hooks[0].command, /^\$env:ELECTRON_RUN_AS_NODE='1'; & 'C:\\Program Files.*' --inbox '.*'; exit \$LASTEXITCODE # ccm-inbox:ccm-send:$/);
+    const setHookOff = () => { const ccm = require('../src/ccmsend'); Object.defineProperty(process, 'platform', { value: 'win32' }); try { ccm.uninstall({ profiles: [p], name: 'ccm-send' }); } finally { Object.defineProperty(process, 'platform', { value: 'darwin' }); } };
+    setHookOff();
+    assert.equal(ours('Stop').length, 0); assert.equal(ours('Stop', 'ccm-send-dev').length, 1); assert.ok(hooks('Stop').some((e) => JSON.stringify(e).includes('echo mine')));
+    assert.ok(!fs.existsSync(d));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

@@ -385,6 +385,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   turn it is in; it takes its empty inbox away when the session is gone. It runs only for terminal and background sessions
   (`"entrypoint":"cli"` in the session's pid file): `claude -p` and SDK sessions wait for their hooks and would hang. A session started before the hook gets it on restart
   (「여기서 이어서」 does that from CCM). The skill tells a session to answer a request with `ccm-send <sender> (회신) …`, and not to answer a `(회신)`.
+  On Windows (`writeSkillWin`, 12/18) Claude Code runs its Bash tool and hooks in Git Bash, else in PowerShell (`gitBash` finds it
+  as Claude Code does). With Git Bash the command stays the sh wrapper (bash passes each argument as it is); without, `ccm-send.cmd`,
+  and the skill says to put `&` before it and send multi-line or `& | < > ^ %` text by stdin (cmd.exe reads the arguments again). The
+  hook (`"shell": "bash"` or `"powershell"`) runs the node watcher instead (`ccm-send.js --inbox <profile>`, `inboxWait`): it
+  finds the session's pid by its id in `<profile>/sessions/*.json` and checks it with `process.kill(pid, 0)`, as `$PPID` · `kill`
+  do not reach Windows pids. Our entry is known by a `# ccm-inbox:<name>:` comment, since the exe path moves with updates. Codex
+  and agy are not set up on Windows (as ccm-browser).
   Every message but a `(회신)` also carries that line itself (`REPLY`), and the skill's description names receiving one: sessions
   that never loaded the skill wrote "(회신) …" as a plain answer, which reaches nobody.
   `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must
