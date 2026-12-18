@@ -537,7 +537,7 @@ function ccmySuggest(short, text) {
   ccmyThreadRender();
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }

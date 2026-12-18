@@ -234,7 +234,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
-  협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`).
+  협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`), 스킬 보관함 (`skills`).
 - **업무 건** (실험 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
   its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;
   a clone that was in the workspace before the rule — outside `repos`, `biz` and dot folders, three levels deep — is found by its
@@ -259,6 +259,20 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   which workspace it uses and that the folder and WORKMAP.md will be made, and they are made first, in the same format. Typing a message instead closes the card so CCMy re-plans from it. Nothing is
   overwritten; after it runs, a result card links to the item in 업무 건, Finder, the new session — or, when Claude Code does not
   trust the folder yet, opens the new-session dialog there with the name and prompt filled in.
+- **스킬 보관함** (실험 기능 `skills`, CCMy) — skills a session wrote straight into a skills folder have no other copy; CCMy
+  shows where every skill sits and keeps those in the user's own git repo (private, e.g. `github.com/<me>/ccm-skills`).
+  `src/skills.js` reads and writes the places of one PC — each Claude profile's `skills`, `~/.codex/skills`, agy's
+  `skills` (when that CLI's folder exists) — and the 원격 PC's host.js runs the same file there (`skillScan` · `skillRead` ·
+  `skillWrite` · `skillRemove`). A skill is a folder with `SKILL.md`, told apart as CCM's own (ccm-send · ccm-show ·
+  ccm-browser), a link, inside a git repo, or plain; only plain ones are ever written or removed. `src/skillstore.js` clones
+  the repo to `<userData>/skills` (`<userData>/skills.json` holds its address), one top folder per skill, fetching before it
+  reads (30 s at most) and committing + pushing on every keep (a PC that pushed first: rebase, push again), so another PC's
+  CCM joined to the same repo sees the same. CCMy: `list_skills` (per skill: kept or not, and per place 보관본과 같음 · 바뀜
+  · 원본 없음 · 링크 · 저장소 있음 · CCM 스킬; a place not listed = not installed), and behind a confirm card `skill_store`
+  (the repo), `keep_skill` (a place's copy → the repo, a new version over an old one), `install_skill` (repo → a place) and
+  `remove_skill`. The card's plan is what runs: it carries the hash of what it saw, and a copy changed in between is left
+  alone. Overwriting a copy that differs from the repo, or removing one the repo does not hold, is refused unless `force`
+  (the user said to drop it). Plugins are not handled.
 - **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
   directs them, each with its own persona and model. Every team session is a `claude --bg` with `--append-system-prompt`
   (team, role, persona, rules), `--model` and the `ccm` MCP server (`--mcp-config`, tools allowed by `--allowedTools mcp__ccm`):

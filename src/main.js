@@ -22,6 +22,8 @@ if (DEV && app.getName() !== 'Electron') app.setPath('userData', path.join(app.g
 if (DEV && !process.env.CCMY_HOME) process.env.CCMY_HOME = path.join(app.getPath('userData'), 'ccmy');
 const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
+const skillstore = require('./skillstore'); // 스킬 보관함 (실험 기능 'skills'): CCMy 의 스킬 도구
+skillstore.init(app.getPath('userData'));
 const appusage = require('./appusage'); // 사내 앱 사용 기록 (QuantumMate)
 const remote = require('./remote'); // 폰 원격 (QuantumMate 모바일)
 const machines = require('./machines'); // 원격 PC (실험 기능 'remote'): 다른 PC 의 세션을 이 앱에서
@@ -353,6 +355,8 @@ const ccmyDeps = {
   changed: (short) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)})`),
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
   workRoot: () => win.webContents.executeJavaScript('wsRoots()[0]'), // 업무 등록 :: 워크스페이스 첫 루트 (업무 건 화면과 같은 WORKMAP.md)
+  skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
+    ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
 ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model));
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));

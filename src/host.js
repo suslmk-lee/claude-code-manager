@@ -11,6 +11,7 @@ const { execFile } = require('child_process');
 const data = require('./data');
 const ccmshow = require('./ccmshow');
 const ccmsend = require('./ccmsend');
+const skills = require('./skills');
 
 // macOS :: ssh 로 들어온 프로세스는 키체인을 못 읽어 거기서 띄운 데몬은 Claude 로그인 · gh 가 안 된다.
 // 그래서 데몬은 로그인 세션(gui/<uid>)의 LaunchAgent 로 띄우고, ssh 에서는 kickstart 로 깨우기만 한다
@@ -200,7 +201,8 @@ function showServer() {
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'cliVersion']);
-const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, putShot }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
+const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, putShot, // + 스킬 보관함 (skillstore.js): 이 PC 의 스킬 자리
+  skillScan: () => skills.scan(), skillRead: (id, name) => skills.read(id, name), skillWrite: (id, name, fl, expect) => skills.write(id, name, fl, expect), skillRemove: (id, name, expect) => skills.remove(id, name, expect) }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
 async function handle(fn, args) {
   if (!Array.isArray(args)) throw new Error('bad args');
   if (Object.hasOwn(HOST_FNS, fn)) return HOST_FNS[fn](...args);
