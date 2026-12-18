@@ -355,6 +355,17 @@ const ccmyDeps = {
   changed: (short) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)})`),
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
   workRoot: () => win.webContents.executeJavaScript('wsRoots()[0]'), // 업무 등록 :: 워크스페이스 첫 루트 (업무 건 화면과 같은 WORKMAP.md)
+  // start_session in a folder Claude Code does not trust yet but trusts one above (one CCMy just made under the workspace): as a tab
+  // whose trust question CCM answers — trustGate's rule for SAMANDA · agy. → the session id | null
+  tabSession: async ({ cwd, name, profile, prompt, opts = {} }) => {
+    if (!data.trusts(cwd, { up: true })) return null;
+    const id = require('crypto').randomUUID();
+    trustYes.set(`${profile}\n${cwd}`, Date.now());
+    const ptyId = await samandaTab({ id, cwd, name, profile, args: ['--session-id', id, ...data.sessionFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode }), '--', prompt] });
+    return ptyId ? id : null;
+  },
+  discard: (sessionId) => win.webContents.executeJavaScript(`ccmyDiscard(${JSON.stringify(sessionId)})`), // discard_session :: 카드에서 확인한 뒤 (묻지 않고 지움)
+  folderUsers: (dir, sessionId) => win.webContents.executeJavaScript(`ccmyFolderUsers(${JSON.stringify(dir)}, ${JSON.stringify(sessionId)})`),
   skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };

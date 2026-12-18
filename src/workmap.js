@@ -248,4 +248,14 @@ async function register(root, p) {
   return { ...pl, line: r.line, docDir, codeDir: pl.code ? abs(pl.root, pl.code.rel) : null, problems: (await read(pl.root)).problems.filter(mine) };
 }
 
-module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, FILE };
+// 업무 건 지우기 (CCMy discard_session) :: 문서 폴더가 doc 인 줄을 지금 내용에서 찾아 뺀다 → 뺀 건의 이름 | null
+async function removeRow(root, doc) {
+  const file = path.join(path.resolve(root), FILE);
+  let text; try { text = await fsp.readFile(file, 'utf8'); } catch { return null; }
+  const it = parse(text).items.find((x) => x.docs[0] === doc); if (!it) return null;
+  const lines = text.split('\n'); lines.splice(it.line - 1, 1);
+  await fsp.writeFile(file, lines.join('\n'));
+  return it.name;
+}
+
+module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, removeRow, FILE };

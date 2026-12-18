@@ -199,7 +199,16 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **CCMy 도구 (추가)** — `check_repo`: read-only git facts of a session's folder (branch, uncommitted files, change
   size, last commits, one file's diff), so a session's "done" is checked rather than believed. `start_session` /
   `resume_session` / `stop_session`: each waits for a click on its card, chat conversation only; a new session takes the
-  options last used in the new-session dialog, a stopped background job restarts in place (respawn).
+  options last used in the new-session dialog, a stopped background job restarts in place (respawn). `start_session`'s folder
+  may be new (`folderFor`): a bare name goes right under the first workspace root, a new absolute path only inside the home
+  folder with its parent there; the card says 새로 만듦, and it is made on the click. A folder Claude Code does not trust yet but
+  trusts one above (the workspace) starts as a CCM tab whose trust question CCM answers (`tabSession`, trustGate's rule). With 업무 건 on, only company work (고객 ·
+  협력사 · 제품) goes through `register_work` into `biz/`; a personal project, study or experiment starts as a plain folder.
+  `discard_session` undoes a start that went wrong: only while the session's folder holds no file (empty subfolders and a
+  `git init` with no commit are what CCM made; `firstFile`) and it is not working, no other session uses the folder, and it
+  is not home or the workspace root. The card lists what goes: the session (stopped, `rm`, transcript, tab), the folder,
+  and for an 업무 건 its WORKMAP.md row and empty `sandbox/` code folder (a clone stays; a row with 하위 건 is refused). A
+  folder that got a file after the card is left, and the row goes only if the item's own folder did.
 - **CCMy 감시** — no model call (설정 › CCMy): a session that reads as working but wrote nothing for 15 min rings once
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window 이어서 진행
   stops answering by itself. `usage` tool for "사용량 얼마나 남았어".
