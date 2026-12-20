@@ -41,6 +41,7 @@ jobs:
 
       # no bump-version: the version stays what the tag says
       - run: npx electron-builder --win nsis -c.npmRebuild=false --publish never
+        shell: bash # PowerShell splits -c.npmRebuild=false into -c and .npmRebuild=false (read as a config file)
 
       - name: Upload Setup exe and .sha256 to the release
         shell: bash
