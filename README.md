@@ -368,7 +368,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   편대 (squad.js): the maker's session view has a strip of cards above 터미널 · 대화 · 통계, one per session it made (in the order
   made, `madeAt`): its state, what it does or asks, the last message between the two (main.js sends each ccm-send message as
   `ccm:msg`; only those since the window opened), and 답하기 / 결과. Each card is its own container and drops time, 결과, the CLI
-  badge, the last message and the button as it narrows; ▴ folds the strip to one line of dots. ⤢ opens 별자리: the maker in the
+  badge, the last message and the button as it narrows; ▴ folds the strip to one line of dots. A card opens that session below
+  and the strip stays (a made session's view shows its maker's strip, its card outlined, with 「↩ 맡긴 세션」 back). ⤢ opens 별자리: the maker in the
   middle, the sessions it made on an arc, a line to each (flowing while it works or waits), a trail of light along the line for
   each message (to it violet, back cyan), the last six messages under it; a dot opens that session, Esc closes.
   보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —

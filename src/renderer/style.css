@@ -1462,6 +1462,11 @@ html #tabs .tfam.unfold::before { transform-origin:left; animation:fam-rail .42s
 #squad .sq-cards::-webkit-scrollbar { display:none; }
 .sq-card { --cb:color-mix(in srgb, var(--panel) 90%, var(--fg)); container-type:inline-size; position:relative; flex:1 1 0; min-width:190px; max-width:440px; display:flex; gap:11px; align-items:center; padding:9px 12px; border-radius:12px; background:var(--cb); border:1px solid var(--line); overflow:hidden; cursor:pointer; transition:border-color .15s, transform .15s var(--ease-out); }
 .sq-card:hover { border-color:var(--line2); transform:translateY(-1px); }
+.sq-card.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc), 0 6px 18px color-mix(in srgb, var(--acc) 22%, transparent); } /* 아래 화면에 보이는 하위 세션 */
+#squad .sq-dots i.on { outline:2px solid var(--fg); outline-offset:1px; }
+#squad .sq-up { align-self:flex-start; margin-top:4px; padding:2px 7px; border-radius:7px; border:1px solid var(--line); background:none; color:var(--dim); font-size:11px; cursor:pointer; white-space:nowrap; }
+#squad .sq-up:hover { color:var(--fg); border-color:var(--line2); background:var(--hover); }
+#squad.fold .sq-up { align-self:center; margin:0; }
 .sq-card.work::before { content:''; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg, transparent, var(--acc), #ffcf9e, var(--acc), transparent) no-repeat; background-size:45% 100%; animation:sq-scan 2.2s linear infinite; }
 .sq-card.need { flex-grow:1.4; border-color:color-mix(in srgb, var(--warn) 60%, transparent); animation:sq-need 2.2s ease-in-out infinite; }
 .sq-card.done { background:linear-gradient(180deg, color-mix(in srgb, var(--ok) 7%, transparent), transparent), var(--cb); }

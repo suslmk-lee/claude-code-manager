@@ -25,9 +25,12 @@ api.onCcmMsg((m) => {
 // the strip over the session's 터미널 · 대화 · 통계 (app.js renderDetail makes #squad; loadSessions calls this on every refresh)
 function renderSquad(force) {
   const box = $('#squad'); if (!box) return;
-  const s = S.view === 'sessions' ? cur() : null, kids = s ? kidsOf(s.sessionId) : [];
-  const rows = kids.map((x) => { const st = sqState(x); return [x, st, sqAct(x, st), sqLast(s.sessionId, x)]; });
-  const key = JSON.stringify([s?.sessionId, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, st, act, m?.at, fmtAgo(x.lastActivity)])]);
+  const s = S.view === 'sessions' ? cur() : null;
+  // 하위 세션을 보고 있어도 맡긴 세션의 편대를 그대로 둔다: 카드를 누르면 아래 화면만 그 세션으로 바뀐다 (12/20)
+  const up = s && !kidsOf(s.sessionId).length && s.madeById ? S.sessions.find((x) => x.sessionId === s.madeById) : null;
+  const p = up || s, kids = p ? kidsOf(p.sessionId) : [];
+  const rows = kids.map((x) => { const st = sqState(x); return [x, st, sqAct(x, st), sqLast(p.sessionId, x)]; });
+  const key = JSON.stringify([p?.sessionId, S.sel, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, st, act, m?.at, fmtAgo(x.lastActivity)])]);
   drawMap();
   if (key === SQ.key && !force) return; // unchanged: the cards keep running their animations
   SQ.key = key; box.hidden = !kids.length;
@@ -35,18 +38,19 @@ function renderSquad(force) {
   const n = (st) => rows.filter((r) => r[1] === st).length;
   const sum = () => { const c = [['work', '작업'], ['need', '입력'], ['done', '완료']].filter(([k]) => n(k)); return c.length ? el('span', { class: 'sq-sum' }, ...c.map(([k, w]) => el('span', { class: k, text: `${w} ${n(k)}` }))) : null; };
   const tools = el('div', { class: 'sq-tools' },
-    el('button', { class: 'sq-b', text: '⤢', 'data-tip': '별자리로 크게 보기 — 맡긴 세션과 하위 세션, 오가는 말', onclick: () => openSquadMap(s.sessionId) }),
+    el('button', { class: 'sq-b', text: '⤢', 'data-tip': '별자리로 크게 보기 — 맡긴 세션과 하위 세션, 오가는 말', onclick: () => openSquadMap(p.sessionId) }),
     el('button', { class: 'sq-b', text: SQ.fold ? '▾' : '▴', 'data-tip': SQ.fold ? '카드 펼치기' : '카드 접기 (한 줄로)', onclick: () => { SQ.fold = !SQ.fold; localStorage.setItem('squadFold', SQ.fold ? '1' : '0'); renderSquad(true); } }));
+  const back = up ? el('button', { class: 'sq-up', text: '↩ 맡긴 세션', 'data-tip': `${p.name} — 아래 화면을 맡긴 세션으로`, onclick: () => openSession(p.sessionId) }) : null;
   box.className = SQ.fold ? 'fold' : '';
-  if (SQ.fold) return box.replaceChildren(el('b', { class: 'sq-n', text: `하위 세션 ${kids.length}` }), sum(),
-    el('span', { class: 'sq-dots' }, ...rows.map(([x, st]) => el('i', { class: st, 'data-tip': `${x.name} — ${SQ_SAY[st]} · 누르면 이 세션으로`, onclick: () => openSession(x.sessionId) }))), tools);
+  if (SQ.fold) return box.replaceChildren(el('b', { class: 'sq-n', text: `하위 세션 ${kids.length}` }), sum(), back,
+    el('span', { class: 'sq-dots' }, ...rows.map(([x, st]) => el('i', { class: st + (x.sessionId === S.sel ? ' on' : ''), 'data-tip': `${x.name} — ${SQ_SAY[st]} · 누르면 아래 화면이 이 세션으로`, onclick: () => openSession(x.sessionId) }))), tools);
   box.replaceChildren(
-    el('div', { class: 'sq-lead' }, el('b', { text: String(kids.length) }), el('span', { class: 'sq-what', text: '하위 세션' }), sum(), tools),
+    el('div', { class: 'sq-lead' }, el('b', { text: String(kids.length) }), el('span', { class: 'sq-what', text: '하위 세션' }), sum(), back, tools),
     el('div', { class: 'sq-cards' }, ...rows.map(([x, st, act, m]) => sqCard(x, st, act, m))));
 }
 function sqCard(x, st, act, m) {
   const go = () => openSession(x.sessionId), cli = sqCli(x);
-  return el('div', { class: `sq-card ${st}`, onclick: go, 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${shortPath(x.cwd)}\n누르면 이 세션으로` },
+  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로)` },
     el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : st === 'need' ? el('i', { class: 'halo' }) : null, sqGlyph(st, cli)),
     el('div', { class: 'sq-meta' },
       el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),
