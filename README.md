@@ -101,8 +101,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   appear together; sessions from a non-default profile carry a small badge (flyout, tab, head, status line). Every
   action on such a session (attach, resume, stop, respawn, rename, pin, chat send, SDK chat, the 셸 panel) runs with
   that profile's `CLAUDE_CONFIG_DIR`; when a `claude-<id>` launcher exists on PATH it is used for launches, so a
-  launcher that prepares things (a local proxy, say) keeps working. 새 세션 gets a 프로파일 select (hidden with one
-  profile), 통계 a profile filter, and memory copy/create target a (profile, project) pair.
+  launcher that prepares things (a local proxy, say) keeps working. 새 세션 gets 프로필 pills under 누구로 › Claude (hidden with one
+  profile; the local `samanda` profile is not one of them — it is the 누구로 › SAMANDA card), 통계 a profile filter, and memory copy/create target a (profile, project) pair.
 - **App themes (설정 button in the toolbar, or ⌘, → 앱 테마)** — 14 chrome themes with window-style preview
   swatches: 기본 그라파이트 (주황/파랑/초록), 모노크롬, Dracula, Nord, Tokyo Night, Catppuccin Mocha, Gruvbox, Rosé Pine,
   Solarized Dark, and light ones (라이트, Solarized Light, Catppuccin Latte). A theme sets ~12 base colours; buttons,
@@ -496,9 +496,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   index line in sync (rewritten only when name/description change, removed on delete). ＋ next to the project
   filter creates a new memory (project, slug, type, one-line description) with the same frontmatter Claude Code
   writes, adds the index line, and opens it in the editor.
-- **새 세션** — `claude --bg --name <name>` in a folder you pick, then attaches. Optional model (alias or full id,
+- **새 세션** — 누구로 (cards: Claude · SAMANDA · Codex · agy, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
+  챗 · 협업; the others always run in a terminal tab, shown as a fixed 「터미널 탭」 with why) → folder · 프로필 · name →
+  세부 설정 (folded each time, its one-line summary beside it) → first prompt; the header line and the start button say
+  what will start. 백그라운드 is `claude --bg --name <name>` in a folder you pick, then attaches. Optional model (alias or full id,
   `[1m]` suffix for the 1M context), effort, permission mode and agent map 1:1 to the CLI flags; the last
-  choices are remembered per machine (localStorage).
+  choices are remembered per machine (localStorage). Opened while looking at a SAMANDA session, it starts on the SAMANDA card.
   If the folder is not trusted yet, `claude` is opened interactively in the embedded terminal instead.
 
 ## Browser pane (web development)

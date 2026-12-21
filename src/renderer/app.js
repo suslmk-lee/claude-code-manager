@@ -1081,6 +1081,8 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
   box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
   shell: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10l3 2-3 2M12.5 15H17"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', // 새 세션 › 실행 방식이 정해진 것
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>', // 새 세션 › 세부 설정
   first: '<path d="M5 5v14M19 12H9M13 7l-5 5 5 5"/>', x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   attach: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
   detach: '<path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/><path d="M4 4l16 16"/>', // the link, struck through
@@ -1312,8 +1314,23 @@ dlgMem.onclose = async () => {
 // ---------- new session ----------
 const dlg = $('#dlg-new');
 const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model', codexYolo: '#new-codex-yolo' };
-// 실행 방식: tabs in the title (백그라운드 · 챗 · 협업). 협업 모드 (실험 기능 'team') draws the team as its four panes — the lead is
-// set here (persona · model · Effort), the members are the lead's to make — and moves the name down next to the first directive
+// 누구로 (Claude · SAMANDA · Codex · agy) → 실행 방식: Claude 만 백그라운드 · 챗 · 협업 중에서 고르고, 나머지는 이 터미널 탭에서 바로.
+// #new-mode 는 둘을 합친 값 (bg · chat · team · samanda · codex · agy) 이라 시작하는 쪽 (dlg.onclose) 은 그대로. 협업 모드 (실험 기능
+// 'team') draws the team as its four panes — the lead is set here (persona · model · Effort), the members are the lead's to make —
+// and moves the name down next to the first directive
+const WHO_OF = { bg: 'claude', chat: 'claude', team: 'claude', samanda: 'samanda', codex: 'codex', agy: 'agy' };
+const WHO_NAME = { claude: 'Claude', samanda: 'SAMANDA', codex: 'Codex', agy: 'agy' };
+const RUN_NAME = { bg: '백그라운드', chat: '챗', team: '협업', samanda: '터미널 탭', codex: '터미널 탭', agy: '터미널 탭' };
+const RUN_DESC = { // constant markup (innerHTML)
+  bg: '<code>claude --bg</code> · CCM 을 꺼도 계속 돌고, 언제든 다시 붙습니다',
+  chat: '앱 안에서 말풍선으로 대화합니다 (SDK) · 터미널 없이',
+  team: '팀장 세션이 팀원을 옆 창에 만들고 지시합니다 (실험 기능)',
+  samanda: '데몬 없이 이 탭에서 <code>claude-samanda</code> 를 바로 실행 · CCM 을 끄면 같이 끝나고, 대화는 이어가기로',
+  codex: '이 탭에서 <code>codex</code> 를 바로 실행 · 끝난 뒤 다시 켜면 <code>codex resume</code>',
+  agy: '이 탭에서 <code>agy</code> 를 바로 실행 · 모델은 그 화면의 <code>/model</code> 로',
+};
+const GO = { bg: '백그라운드로 시작', chat: '챗 시작', team: '팀 시작', samanda: 'SAMANDA 시작', codex: 'Codex 시작', agy: 'agy 시작' };
+let claudeRun = 'bg'; // 누구로 › Claude 로 돌아오면 고르던 실행 방식
 const PERSONAS = {
   lead: { name: '팀장', text: '너는 이 팀의 팀장이다. 일을 쪼개 팀원을 만들어 맡기고, 결과를 읽고 검토해 다음 지시를 내린다. 직접 코드를 고치기보다 나누고 합친다.' },
   arch: { name: '설계자', text: '너는 설계자 겸 팀장이다. 먼저 구조와 인터페이스를 정해 문서로 남기고, 그 경계대로 팀원에게 나눠 맡긴다. 결과가 설계와 맞는지 검토한다.' },
@@ -1321,9 +1338,21 @@ const PERSONAS = {
 };
 let CODEX_MODELS = []; // 새 세션 창을 열 때 받아 둠 (api.codexModels)
 function teamFields() {
-  const form = $('#dlg-new form'), m = $('#new-mode').value || 'bg', on = m === 'team';
-  $('#new-mode').value = m;
-  for (const b of form.querySelectorAll('#new-modes button')) b.classList.toggle('active', b.dataset.m === m);
+  const form = $('#dlg-new form'), inp = $('#new-model'), tb = $('#new-run [data-m="team"]');
+  let m = $('#new-mode').value || 'bg';
+  { const ps = $('#new-profile'), sam = m === 'samanda'; // SAMANDA :: 프로파일은 samanda 로 고정 (나가면 원래 값으로) — 원격 PC 인지 보기 전에
+    if (sam && ps.value !== 'samanda') { ps.dataset.prev = ps.value; ps.value = 'samanda'; inp.value = ''; modelHint(); }
+    else if (!sam && ps.dataset.prev !== undefined) { ps.value = ps.dataset.prev; delete ps.dataset.prev; inp.value = ''; modelHint(); }
+  }
+  const away = $('#new-profile').value.startsWith('@'); // 원격 PC :: 협업은 이 PC 만
+  tb.disabled = away; tb.dataset.tip = away ? '협업은 이 PC 의 세션만 됩니다' : '';
+  if (m === 'team' && away) m = 'bg';
+  const on = m === 'team', who = WHO_OF[m] || 'claude';
+  $('#new-mode').value = m; if (who === 'claude') claudeRun = m;
+  for (const b of form.querySelectorAll('#new-who button')) b.classList.toggle('sel', b.dataset.w === who);
+  for (const b of form.querySelectorAll('#new-run button')) b.classList.toggle('active', b.dataset.m === m);
+  $('#new-run').hidden = who !== 'claude'; $('#new-run-fixed').hidden = who === 'claude';
+  $('#new-run-desc').innerHTML = RUN_DESC[m] || '';
   $('#new-team').hidden = !on;
   for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
@@ -1331,26 +1360,42 @@ function teamFields() {
   $('#new-model').closest('label').hidden = m === 'agy'; // agy 모델은 그 TUI 의 /model 로
   for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex';
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
-  const cx = m === 'codex', inp = $('#new-model'), codexIds = CODEX_MODELS.map((o) => o.value);
-  $('#new-profile').closest('label').hidden = cx || m === 'agy' || m === 'samanda' || S.profiles.length < 2;
-  { const ps = $('#new-profile'), sam = m === 'samanda'; // SAMANDA :: 프로파일은 samanda 로 고정 (나가면 원래 값으로)
-    if (sam && ps.value !== 'samanda') { ps.dataset.prev = ps.value; ps.value = 'samanda'; inp.value = ''; modelHint(); }
-    else if (!sam && ps.dataset.prev !== undefined) { ps.value = ps.dataset.prev; delete ps.dataset.prev; inp.value = ''; modelHint(); }
-    if (sam) $('#new-bg-hint').hidden = true; }
+  const cx = m === 'codex', codexIds = CODEX_MODELS.map((o) => o.value);
+  drawProfiles(who);
   if (cx) { inp.__opts = CODEX_MODELS; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
   else { if (codexIds.includes(inp.value)) inp.value = ''; applyModelOptions(); }
   if (cx) inp.placeholder = 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내 (SAMANDA-V3 …)
-  if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-team').after($('#new-name-label'));
+  if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-profile').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
   $('#new-model-cap').textContent = on ? '팀장 모델' : '모델';
   $('#new-permission-cap').textContent = on ? '권한 모드 (팀 전체)' : '권한 모드';
   $('#new-prompt-cap').textContent = on ? '첫 지시' : '첫 프롬프트';
   $('#new-prompt').placeholder = on ? '팀장에게 줄 첫 지시 · 팀장이 일을 나눠 팀원을 만듭니다' : '비워두면 터미널에서 직접 입력';
-  $('#new-ok').textContent = on ? '팀 시작' : '시작'; $('#new-ok').classList.toggle('team', on);
+  $('#new-ok').replaceChildren(svgIcon(ICON.play), GO[m]); $('#new-ok').classList.toggle('team', on);
+  $('#new-bg-hint').hidden = m !== 'bg';
+  $('#new-adv').hidden = m === 'agy'; // agy: 이름 · 첫 프롬프트만
   if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS.lead.text;
-  drawTeam();
+  drawTeam(); nsSummary();
 }
+// 프로필 · 원격 PC: 알약 묶음, 고를 게 둘 이상일 때만. 이 PC 의 samanda 는 여기 없이 누구로 › SAMANDA 로 (select 는 값만 쥔다)
+function drawProfiles(who) {
+  const ps = $('#new-profile'), list = [...ps.options].filter((o) => o.value !== 'samanda');
+  $('#new-profile-row').hidden = who !== 'claude' || list.length < 2;
+  $('#new-profiles').replaceChildren(...list.map((o) => el('button', { type: 'button', class: o.value === ps.value ? 'active' : '', 'data-tip': o.textContent,
+    text: o.value ? S.profiles.find((p) => p.id === o.value)?.name || o.value : '이 PC', onclick: () => { ps.value = o.value; ps.onchange(); teamFields(); } })));
+}
+// 머리줄 한 줄 (어디서 · 누구로 · 어떻게) 과 접힌 세부 설정의 요약
+function nsSummary() {
+  const m = $('#new-mode').value, cwd = $('#new-cwd').value, ps = $('#new-profile'), away = WHO_OF[m] === 'claude' && ps.value.startsWith('@');
+  $('#new-sum').replaceChildren(`${cwd ? baseName(cwd) : '폴더를 고르세요'} 에서 · `, ...(away ? [el('b', { text: S.profiles.find((p) => p.id === ps.value)?.name || ps.value }), ' 의 '] : []),
+    el('b', { text: WHO_NAME[WHO_OF[m]] }), ' · ', el('b', { text: RUN_NAME[m] }));
+  const v = (id) => $(id).value.trim();
+  $('#new-adv-sum').textContent = (m === 'codex' ? [v('#new-model') || '기본 모델', v('#new-codex-yolo') === 'ask' ? 'Codex 설정대로' : 'YOLO']
+    : [v('#new-model') || '기본 모델', !$('#new-effort').disabled && v('#new-effort') ? `Effort ${v('#new-effort')}` : '', v('#new-permission') ? `권한 ${v('#new-permission')}` : '권한 기본',
+      m !== 'team' && v('#new-agent') ? `Agent ${v('#new-agent')}` : '', m === 'team' && v('#new-member-model') ? `팀원 ${v('#new-member-model')}` : '']).filter(Boolean).join(' · ');
+}
+for (const id of ['#new-model', '#new-effort', '#new-permission', '#new-agent', '#new-member-model', '#new-codex-yolo', '#new-cwd']) { $(id).addEventListener('input', nsSummary); $(id).addEventListener('change', nsSummary); }
 function drawTeam() { // the chip follows the text; the panes show the lead's persona and model, and the members' default model
   const text = $('#new-persona').value.trim(), k = Object.keys(PERSONAS).find((x) => PERSONAS[x].text === text) || 'own';
   for (const b of $('#new-persona-chips').children) b.classList.toggle('on', b.dataset.k === k);
@@ -1359,10 +1404,13 @@ function drawTeam() { // the chip follows the text; the panes show the lead's pe
     el('div', { class: 'slot lead' }, el('div', { class: 'n' }, '①', el('span', { class: 'r', text: '팀장' })), el('div', { text: k === 'own' ? '직접 쓴 페르소나' : `${PERSONAS[k].name} 페르소나` }), el('span', { class: 'm', text: lead })),
     ...['②', '③', '④'].map((n) => el('div', { class: 'slot' }, el('div', { class: 'n', text: n }), el('div', { text: '팀장이 만듦' }), el('span', { class: 'm', text: member }))));
 }
-$('#new-modes').onclick = (e) => { const b = e.target.closest('button[data-m]'); if (b) { $('#new-mode').value = b.dataset.m; teamFields(); } };
+$('#new-who').onclick = (e) => { const b = e.target.closest('button[data-w]'); if (b) { $('#new-mode').value = b.dataset.w === 'claude' ? claudeRun : b.dataset.w; teamFields(); } };
+$('#new-run').onclick = (e) => { const b = e.target.closest('button[data-m]'); if (b && !b.disabled) { $('#new-mode').value = b.dataset.m; teamFields(); } };
+$('#new-adv').onclick = () => { const open = $('#new-adv-body').hidden; $('#new-adv-body').hidden = !open; $('#new-adv').setAttribute('aria-expanded', String(open)); };
 $('#new-persona-chips').onclick = (e) => { const b = e.target.closest('button[data-k]'); if (!b) return; $('#new-persona').value = PERSONAS[b.dataset.k]?.text || ''; drawTeam(); if (b.dataset.k === 'own') $('#new-persona').focus(); };
 for (const id of ['#new-persona', '#new-model', '#new-member-model']) $(id).addEventListener('input', drawTeam);
 $('#dlg-new .ic-lead').replaceWith(svgIcon(ICON.crown)); $('#dlg-new .ic-team').replaceWith(svgIcon(ICON.team));
+for (const [c, d] of Object.entries({ plus: ICON.plus, shell: ICON.shell, lock: ICON.lock, gear: ICON.gear, down: ICON.down })) $(`#dlg-new .ic-${c}`).replaceWith(svgIcon(d));
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
 function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the workspace view's "여기서 새 세션"); addDirs: more folders it may read (--add-dir, 업무 건)
@@ -1370,7 +1418,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   newAddDirs(addDirs.filter(isAbs));
   const ps = $('#new-profile');
   ps.replaceChildren(...S.profiles.map((p) => el('option', { value: p.id === 'default' ? '' : p.id, text: p.id === 'default' ? 'Claude (기본 · ~/.claude)' : `${p.name}${p.model ? ` · ${p.model}` : ''} (${shortPath(p.dir)})` })));
-  ps.closest('label').hidden = S.profiles.length < 2; // one profile: nothing to choose
+  delete ps.dataset.prev; // SAMANDA 를 고르기 전의 프로필: 이 창을 열 때마다 새로
   let last = {};
   try { last = JSON.parse(localStorage.getItem('newSessionOpts') || '{}'); for (const [k, sel] of Object.entries(OPTS)) $(sel).value = last[k] || ''; } catch { /* no saved options */ }
   if (cur()?.profile && cur().profile !== 'default') ps.value = cur().profile; // follow the session you are looking at
@@ -1378,14 +1426,17 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
-  { const sam = S.profiles.some((p) => p.id === 'samanda'); $('#new-modes [data-m="samanda"]').hidden = !sam; if (!sam && $('#new-mode').value === 'samanda') $('#new-mode').value = 'bg'; }
-  api.agyBin().then((b) => { $('#new-modes [data-m="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
-  api.codexBin().then(async (b) => { $('#new-modes [data-m="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
-  { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-modes [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
+  { const sam = S.profiles.some((p) => p.id === 'samanda'); $('#new-who [data-w="samanda"]').hidden = !sam; if (!sam && $('#new-mode').value === 'samanda') $('#new-mode').value = 'bg'; }
+  // SAMANDA 는 프로필이 아니라 누구로 › SAMANDA :: 그 세션을 보며 열었거나 지난번에 그 프로필이었으면 그 카드로 (Claude 로 바꾸면 기본 프로필)
+  if (ps.value === 'samanda') { if (WHO_OF[$('#new-mode').value] === 'claude') $('#new-mode').value = 'samanda'; ps.dataset.prev = ''; }
+  $('#new-adv-body').hidden = true; $('#new-adv').setAttribute('aria-expanded', 'false'); // 세부 설정은 접어 둔 채로
+  api.agyBin().then((b) => { $('#new-who [data-w="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
+  api.codexBin().then(async (b) => { $('#new-who [data-w="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
+  { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-run [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
   dlg.showModal();
 };
-$('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) $('#new-cwd').value = d; };
+$('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) { $('#new-cwd').value = d; nsSummary(); } };
 // 함께 여는 폴더 (--add-dir): a line under 작업 폴더, each with × — 백그라운드 세션만 (다른 실행 방식은 이 폴더 없이 시작)
 function newAddDirs(list) {
   dlg.__addDirs = list; const box = $('#new-adddirs'); box.hidden = !list.length;
