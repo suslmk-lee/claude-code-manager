@@ -320,14 +320,22 @@ function renderTabs() {
         el('span', { class: 'x', text: '×', 'data-tip': gt ? '협업 끝내기 · 세션과 탭은 그대로, 팀 도구만 끊김' : '묶음 풀기 (탭은 그대로)', onclick: (e) => { e.stopPropagation(); if (gt) endTeam(gt); else setGroup(null, g); } }),
         el('i', { class: 'tg-ink' })]));
   };
-  const famBox = (r, [top, ...kids], ids) => { // 탭 가족: 접히면 만든 세션 탭 하나 (뒤에 겹친 카드), 펼치면 하위 탭들이 선 하나로 이어짐
-    const on = famOpen(r.sessionId, ids); if (on) famNow.add(r.sessionId);
+  const famBox = (r, [top, ...kids], ids, ks) => { // 탭 가족: 접히면 만든 세션 탭 하나 (뒤에 겹친 카드), 펼치면 하위 탭들이 선 하나로 이어짐
+    const on = famOpen(r.sessionId); if (on) famNow.add(r.sessionId);
+    const at = on || S.view !== 'sessions' ? -1 : ks.findIndex((k) => k.sessionId === S.sel);
+    if (at !== -1) { // 접힌 채 하위 세션을 보는 중: 만든 세션 탭이 「만든 › 하위」 (하위 사이는 아래 편대 카드로)
+      const kt = kids[at];
+      top.classList.add('active', 'crumb'); top.dataset.tip = kt.dataset.tip;
+      top.querySelector('.glyph').replaceWith(kt.querySelector('.glyph')); top.querySelector('.tlogo')?.remove();
+      top.querySelector('.label').replaceWith(el('span', { class: 'par', text: r.name, 'data-tip': `${r.name} 로 돌아가기` }), el('span', { class: 'sep', text: '›' }), kt.querySelector('.label'));
+      top.addEventListener('click', (e) => { if (!e.target.closest('.par, .x, .fring')) e.stopPropagation(); }, true); // 하위 이름 · 빈 곳은 그대로, 앞의 이름이 만든 세션으로
+    }
     return el('div', { class: 'tfam' + (on ? ' open' : '') + (on && !famShown.has(r.sessionId) ? ' unfold' : ''), 'data-root': r.sessionId }, top, ...(on ? kids : []));
   };
   const out = [];
   for (let i = 0, j; i < shown.length; i = j) { // a group's tabs sit together (above): their run becomes one block
     const g = gOf(shown[i].sessionId), fk = !g && fam.get(shown[i].sessionId);
-    if (fk) { j = i + 1 + fk.length; out.push(famBox(shown[i], els.slice(i, j), fk)); continue; } // its kids follow it (tabFamilies)
+    if (fk) { j = i + 1 + fk.length; out.push(famBox(shown[i], els.slice(i, j), fk, shown.slice(i + 1, j))); continue; } // its kids follow it (tabFamilies)
     for (j = i + 1; g && j < shown.length && gOf(shown[j].sessionId) === g;) j++;
     out.push(g ? box(g, els.slice(i, j), shown.slice(i, j)) : els[i]);
   }
@@ -345,7 +353,7 @@ function renderTabs() {
 }
 let tgInk = null; // [x, y, width, group] of the group's underline as last drawn (another group's: no slide from there)
 // 탭 가족 :: ccm-send new 로 만든 세션의 탭은 만든 세션 탭 바로 뒤로 모이고 (S.tabs 의 순서도), 평소엔 만든 세션 탭 하나로 접힌다 — 상태 고리 ·
-// 뒤에 겹친 카드. 고리를 누르거나 올려 두면 펼치고, 하위 탭을 보고 있으면 펼친 채. 손자는 맨 위 만든 세션의 가족. 나란히 보기 묶음의 탭은 빼고
+// 뒤에 겹친 카드. 로고 무리를 누르거나 올려 두면 펼치고, 접힌 채 하위 세션을 보면 그 탭이 「만든 › 하위」. 손자는 맨 위 만든 세션의 가족. 나란히 보기 묶음의 탭은 빼고
 function tabFamilies() {
   const byId = new Map([...S.local, ...S.sessions].map((s) => [s.sessionId, s]));
   const { fam, tabs } = familyOrder(S.tabs, (id) => byId.get(id)?.madeById, new Set(S.tabs.filter((id) => !gOf(id)))); // family.js
@@ -354,16 +362,17 @@ function tabFamilies() {
 }
 const famPin = new Set(), famHov = { open: null, want: null, block: null, t: 0 }; // pinned open by a click · opened by resting on the ring
 let famShown = new Set(); // open at the last draw: one opened since fans its tabs out (.unfold)
-const famOpen = (r, ids) => famPin.has(r) || famHov.open === r || ids.includes(S.sel);
-// the maker's tab: how many it made, a ring split by their states (작업 · 입력 · 완료 · 쉼)
+const famOpen = (r) => famPin.has(r) || famHov.open === r;
+// the maker's tab: the logos of what it made, each edged in its state's colour (작업 · 입력 · 완료 · 쉼); the one on screen larger
 function famRing(s, ids) {
-  const k = ids.map((id) => S.sessions.find((x) => x.sessionId === id)).filter(Boolean), on = famOpen(s.sessionId, ids);
+  const k = ids.map((id) => S.sessions.find((x) => x.sessionId === id)).filter(Boolean), on = famOpen(s.sessionId);
   const rank = (x) => (activity(x) === 'working' ? 0 : activity(x) === 'blocked' ? 1 : fresh(x) ? 2 : 3);
   const tone = ['var(--acc)', 'var(--warn)', 'var(--ok)', 'color-mix(in srgb, var(--dim) 70%, transparent)'], say = (x) => ['작업 중', '입력 대기', '완료', x.live ? '쉬는 중' : '꺼짐'][rank(x)];
-  const seg = [...k].sort((a, b) => rank(a) - rank(b)).map((x, i) => `${tone[rank(x)]} ${(i / k.length) * 100}% ${((i + 1) / k.length) * 100}%`);
-  return el('span', { class: 'fring', style: `--ring:conic-gradient(${seg.join(', ') || tone[3]})`, text: String(ids.length),
-    'data-tip': `하위 세션 ${ids.length} · ${on ? (ids.includes(S.sel) ? '보고 있는 탭이 있어 펼친 채' : '누르면 접기') : '누르거나 올려 두면 펼치기'}\n${k.map((x) => `· ${x.name} — ${say(x)}`).join('\n')}`,
-    onclick: (e) => { e.stopPropagation(); if (famPin.has(s.sessionId) || famHov.open === s.sessionId) { famPin.delete(s.sessionId); famHov.open = null; famHov.block = s.sessionId; } else famPin.add(s.sessionId); renderTabs(); } });
+  return el('span', { class: 'fring',
+    'data-tip': `하위 세션 ${ids.length} · ${on ? '누르면 접기' : '누르거나 올려 두면 펼치기'}\n${k.map((x) => `· ${x.name} — ${say(x)}`).join('\n')}`,
+    onclick: (e) => { e.stopPropagation(); if (famPin.has(s.sessionId) || famHov.open === s.sessionId) { famPin.delete(s.sessionId); famHov.open = null; famHov.block = s.sessionId; } else famPin.add(s.sessionId); renderTabs(); } },
+    ...k.slice(0, 4).map((x) => el('img', { class: x.sessionId === S.sel ? 'on' : '', src: `who-icons/${cliKey(x)}.png`, alt: '', style: `--st:${tone[rank(x)]}` })),
+    k.length > 4 ? el('b', { text: `+${k.length - 4}` }) : null);
 }
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;
