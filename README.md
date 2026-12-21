@@ -364,7 +364,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   탭 가족 (family.js · app.js tabFamilies): while the maker has a tab, the tabs of the sessions it made (grandchildren too) sit
   right after it and fold into it — their logos side by side, each edged in its state's colour (작업 · 입력 · 완료 · 쉼; four, then
   +N), and two cards stacked behind. The family never unfolds into tabs: while one of them is on screen the maker's tab reads
-  「maker › kid」 (that kid's state dot, its logo larger; the maker's name goes back to the maker), and the 편대 cards below move
+  「maker › kid」 (that kid's logo and state; the maker's name goes back to the maker), and the 편대 cards below move
   between the kids. Tabs in a 나란히 보기 group stay out of families.
   편대 (squad.js): the maker's session view has a strip of cards above 터미널 · 대화 · 통계, one per session it made (in the order
   made, `madeAt`): its state, what it does or asks, the last message between the two (main.js sends each ccm-send message as
@@ -474,7 +474,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   running background sessions were started on an older build (from `~/.claude/sessions/*.json`); "모두 재시작"
   runs `claude respawn --all` after a confirm. A session's header shows its version badge (yellow when stale).
 - **Session head** (title, badges, actions, status line) is collapsed to a thin strip under the tabs; hovering the strip slides it down over the pane (fade/slide animation, short open/close delays), so the terminal never reflows.
-- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); drag a tab to reorder (⌘1–9 follow the new order; hold ⌘ — Ctrl elsewhere — for a moment to see each tab's number); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
+- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); each tab leads with its agent's logo (Claude · Codex · agy · SAMANDA), which is also its state: an arc runs round it while it works, a yellow edge while it waits for an answer, a green edge when it finished and you have not looked yet, grey when it is off; drag a tab to reorder (⌘1–9 follow the new order; hold ⌘ — Ctrl elsewhere — for a moment to see each tab's number on the logo's corner); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
 - **Shortcuts** (app menu "탭", so they work while the terminal has focus): ⌘1–9 / ⌘0 switch tabs (⌥digit
   too, fleet-style), ⌃Tab / ⌃⇧Tab next/previous, ⌘W closes the tab (never the window), ⌘N new session,
   ⌘K opens the session list with the search box focused, ⌘⇧1–4 switch 터미널 / 대화 / 통계 / 메모리, ⌃` toggles the shell panel.

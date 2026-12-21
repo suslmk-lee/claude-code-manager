@@ -291,10 +291,9 @@ function renderTabs() {
       ondrop: (e) => { if (g && takes(g)) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
       ondragend: () => { S.dragTab = null; renderTabs(); } },
       subTwig(s),
-      el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
-      n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
+      tabIcon(s, st, n),
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
-      isAway(s) ? null : tabLogo(s), !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // 탭은 좁아 글자 대신 작은 로고 (Claude 의 다른 프로필은 그 이름도) // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
+      !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // Claude 의 다른 프로필은 그 이름도 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       fam.has(s.sessionId) ? famRing(s, fam.get(s.sessionId)) : null,
@@ -325,7 +324,7 @@ function renderTabs() {
     if (at !== -1) { // 접힌 채 하위 세션을 보는 중: 만든 세션 탭이 「만든 › 하위」 (하위 사이는 아래 편대 카드로)
       const kt = kids[at];
       top.classList.add('active', 'crumb'); top.dataset.tip = kt.dataset.tip;
-      top.querySelector('.glyph').replaceWith(kt.querySelector('.glyph')); top.querySelector('.tlogo')?.remove();
+      const ic = kt.querySelector('.tic'), kn = top.querySelector('.tic .kn'); ic.querySelector('.kn')?.remove(); if (kn) ic.append(kn); top.querySelector('.tic').replaceWith(ic); // 하위의 로고 · 상태, 번호는 이 탭 것
       top.querySelector('.label').replaceWith(el('span', { class: 'par', text: r.name, 'data-tip': `${r.name} 로 돌아가기` }), el('span', { class: 'sep', text: '›' }), kt.querySelector('.label'));
       top.addEventListener('click', (e) => { if (!e.target.closest('.par, .x')) e.stopPropagation(); }, true); // 하위 이름 · 빈 곳은 그대로, 앞의 이름이 만든 세션으로
     }
@@ -645,7 +644,9 @@ const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', tex
   : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
 const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
 const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : 'claude');
-const tabLogo = (s) => { const k = cliKey(s); return el('img', { class: `tlogo ${k}`, src: `who-icons/${k}.png`, alt: '', 'data-tip': TAB_LOGO[k] }); };
+// 탭 맨 앞: 에이전트 로고가 상태 점을 겸함 — 작업 중이면 둘레를 호가 돌고, 입력 대기 · 완료는 테두리 색, 꺼지면 흑백. ⌘ 를 누르고 있으면 오른쪽 아래에 번호
+const tabIcon = (s, st, n) => { const k = cliKey(s); return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}`, 'data-tip': TAB_LOGO[k] },
+  el('img', { src: `who-icons/${k}.png`, alt: '' }), n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null); };
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth · last · subs: the tree of sessions made by ccm-send new (renderSessionList)
   const st = activity(s);
