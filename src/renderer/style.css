@@ -1465,31 +1465,18 @@ svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); str
 
 /* ---- 탭 가족 (app.js tabFamilies · famRing): 만든 세션 탭 + 그 하위 세션 탭. 접히면 뒤에 겹친 카드, 펼치면 위쪽 선 하나로 이어짐 ---- */
 html #tabs .tfam { position:relative; display:flex; align-items:flex-end; flex:none; height:34px; -webkit-app-region:no-drag; }
-html #tabs .tfam:not(.open) { padding-right:14px; }
-html #tabs .tfam:not(.open)::before, html #tabs .tfam:not(.open)::after { content:''; position:absolute; bottom:0; z-index:0; border:1.5px solid; border-bottom:0; border-radius:8px 8px 0 0; pointer-events:none; } /* two cards stacked behind */
-html #tabs .tfam:not(.open)::after { left:7px; right:7px; top:4px; border-color:color-mix(in srgb, var(--sub) 70%, var(--line)); background:color-mix(in srgb, var(--sub) 10%, var(--panel)); }
-html #tabs .tfam:not(.open)::before { left:14px; right:0; top:8px; border-color:color-mix(in srgb, var(--sub2) 60%, var(--line)); background:color-mix(in srgb, var(--sub2) 8%, var(--panel)); }
-html #tabs .tfam:not(.open) > .tab { z-index:1; }
+html #tabs .tfam { padding-right:14px; }
+html #tabs .tfam::before, html #tabs .tfam::after { content:''; position:absolute; bottom:0; z-index:0; border:1.5px solid; border-bottom:0; border-radius:8px 8px 0 0; pointer-events:none; } /* two cards stacked behind */
+html #tabs .tfam::after { left:7px; right:7px; top:4px; border-color:color-mix(in srgb, var(--sub) 70%, var(--line)); background:color-mix(in srgb, var(--sub) 10%, var(--panel)); }
+html #tabs .tfam::before { left:14px; right:0; top:8px; border-color:color-mix(in srgb, var(--sub2) 60%, var(--line)); background:color-mix(in srgb, var(--sub2) 8%, var(--panel)); }
+html #tabs .tfam > .tab { z-index:1; }
 html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 하위 세션을 보는 중: 「만든 › 하위」 */
 #tabs .tab.crumb .par { flex:none; color:var(--dim); font-size:12px; } #tabs .tab.crumb .par:hover { color:var(--fg); text-decoration:underline; }
 #tabs .tab.crumb .sep { flex:none; color:var(--dim); opacity:.55; margin:0 -2px; } #tabs .tab.crumb .label .txt { font-weight:600; }
-html #tabs .tfam.open { padding-right:4px; }
-html #tabs .tfam.open::before { content:''; position:absolute; left:10px; right:4px; top:2px; height:2px; border-radius:2px; z-index:3; pointer-events:none; background:linear-gradient(90deg, var(--acc), var(--sub) 30%, var(--sub2)); box-shadow:0 0 8px color-mix(in srgb, var(--sub) 70%, transparent); }
-html #tabs .tfam .tab.tab.kid { height:30px; flex:0 1 170px; min-width:96px; font-size:12px; margin-left:3px; background-image:none; }
-html #tabs .tfam .tab.tab.kid:not(.active) { background-color:color-mix(in srgb, var(--sub) 8%, transparent); border-radius:9px 9px 0 0; }
-html #tabs .tfam .tab.tab.kid:not(.active):hover { background-color:color-mix(in srgb, var(--sub) 15%, transparent); }
-html #tabs .tfam .tab.kid svg.twig { display:none; } /* the line says it */
-#tabs .tab .knot { display:none; }
-html #tabs .tfam.open .tab.kid .knot { display:block; position:absolute; left:15px; top:-4px; width:6px; height:6px; border-radius:50%; background:var(--sub2); box-shadow:0 0 6px var(--sub2); z-index:4; }
-html #tabs .tfam.unfold > .tab.kid { animation:fam-in .34s var(--ease-out) both; }
-html #tabs .tfam.unfold > .tab.kid:nth-child(3) { animation-delay:.04s; } html #tabs .tfam.unfold > .tab.kid:nth-child(4) { animation-delay:.08s; } html #tabs .tfam.unfold > .tab.kid:nth-child(n+5) { animation-delay:.12s; }
-html #tabs .tfam.unfold::before { transform-origin:left; animation:fam-rail .42s var(--ease-out) both; }
-@keyframes fam-in { from { opacity:0; transform:translateX(-26px) scale(.94); } }
-@keyframes fam-rail { from { opacity:0; transform:scaleX(.15); } }
-#tabs .fring { flex:none; display:inline-flex; align-items:center; padding-left:5px; cursor:pointer; } /* the kids' logos, edged in their state's colour */
-#tabs .fring img { width:15px; height:15px; border-radius:50%; margin-left:-5px; border:1.5px solid var(--st); box-shadow:0 0 0 1.5px var(--panel); background:var(--panel); transition:margin .15s var(--ease-out); }
+#tabs .fring { flex:none; display:inline-flex; align-items:center; padding-left:5px; } /* the kids' logos, edged in their state's colour */
+#tabs .fring img { width:15px; height:15px; border-radius:50%; margin-left:-5px; border:1.5px solid var(--st); box-shadow:0 0 0 1.5px var(--panel); background:var(--panel); }
 #tabs .fring img.on { position:relative; z-index:1; width:18px; height:18px; box-shadow:0 0 0 1.5px var(--panel), 0 0 8px var(--st); }
-#tabs .fring:hover img { margin-left:-1px; } #tabs .fring b { margin-left:3px; font-size:10px; font-weight:700; color:var(--dim); }
+#tabs .fring b { margin-left:3px; font-size:10px; font-weight:700; color:var(--dim); }
 
 /* ---- 편대 (squad.js renderSquad): 세션 화면 위쪽, 이 세션이 맡긴 하위 세션마다 카드. 좁아지면 덜 중요한 것부터 숨김 ---- */
 #squad { container-type:inline-size; display:flex; align-items:stretch; gap:12px; padding:10px 12px 11px; border-bottom:1px solid var(--line);
@@ -1594,4 +1581,4 @@ html #tabs .tfam.unfold::before { transform-origin:left; animation:fam-rail .42s
 @keyframes sqm-hit { 0% { filter:none; } 30% { filter:brightness(1.8) drop-shadow(0 0 8px #fff); } 100% { filter:none; } }
 @keyframes sqm-in { from { opacity:0; } }
 @keyframes sqm-pop { from { opacity:0; transform:scale(.96) translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, .sq-av .halo, #sqmap *, html #tabs .tfam.unfold > .tab.kid, html #tabs .tfam.unfold::before { animation:none !important; } }
+@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, .sq-av .halo, #sqmap * { animation:none !important; } }
