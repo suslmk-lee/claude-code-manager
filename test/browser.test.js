@@ -392,6 +392,7 @@ test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not wor
   // 1 · 8 (a 원격 PC's) · 9 (same session, second record) :: 2 working, 3 waiting, 4 never answered, 5 active 2h ago, 6 sent to 3h ago, 7 archived
   assert.deepEqual(due({ hours: 24 }), ['aaaa0001', 'aaaa0008', 'aaaa0001']);
   assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), ['aaaa0008']); // the tab on the user's screen is left alone
+  o.a8.solo = 1; assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), []); delete o.a8.solo; // 단독 세션으로 분리: the user's own now
   assert.deepEqual(due({ hours: 0 }), []); // 끔
   assert.deepEqual(due({ hours: 72 }), []);
   // an archived record outlives the 14 days: the session stays hidden until the user deletes it

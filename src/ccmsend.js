@@ -438,7 +438,7 @@ function sweepDue(o, all, { hours, sel, now = Date.now() }) {
   if (!hours) return [];
   const out = [];
   for (const e of Object.values(o)) {
-    if (!e.repliedAt || e.archived) continue;
+    if (!e.repliedAt || e.archived || e.solo) continue; // solo: 사용자가 단독 세션으로 분리
     const t = all.find((s) => (s.machine || '') === (e.machine || '') && s.short === e.child);
     if (!t || t.sessionId === sel || t.status === 'busy' || t.state === 'blocked' || t.job?.needs) continue;
     if (now - Math.max(e.repliedAt, e.lastSentAt || 0, t.lastActivity || 0) >= hours * 3600e3) out.push({ e, t });

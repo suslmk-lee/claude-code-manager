@@ -51,7 +51,7 @@ function renderSquad(force) {
 }
 function sqCard(x, st, act, m) {
   const go = () => openSession(x.sessionId), cli = sqCli(x);
-  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로)` },
+  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 단독 세션으로 분리` },
     el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : st === 'need' ? el('i', { class: 'halo' }) : null, sqGlyph(st, cli)),
     el('div', { class: 'sq-meta' },
       el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),

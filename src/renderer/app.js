@@ -1078,6 +1078,7 @@ async function openShell(s, focus = true) {
 // Bottom panel (VS Code style): one shell per session tab, shown under whatever sub-tab is open; hiding keeps the pty.
 const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
+  solo: '<path d="M10 5H5v14h14v-5"/><path d="M14 4h6v6M20 4l-9 9"/>', // 단독 세션으로 분리
   box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
   shell: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10l3 2-3 2M12.5 15H17"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', // 새 세션 › 실행 방식이 정해진 것
@@ -1581,6 +1582,12 @@ function showMenu(e, items) { // a separator is never doubled or last
   ctx.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
   ctx.classList.toggle('flip', ctx.getBoundingClientRect().right + 230 > innerWidth); // its side menu opens to the left
 }
+// ccm-send new 로 만든 세션을 만든 세션의 가족에서 떼고 (탭은 그 가족 바로 뒤에) 다시 묶는다 (main.js ccmsend:solo)
+async function setSolo(s, on) {
+  try { await api.ccmsendSolo(s.sessionId, on); } catch (x) { return alert(String(x.message).replace(/^.*?Error: /, '')); }
+  if (on && !S.tabs.includes(s.sessionId)) { const i = S.tabs.indexOf(s.madeById); S.tabs.splice(i < 0 ? S.tabs.length : i + 1, 0, s.sessionId); }
+  await loadSessions();
+}
 function showCtx(e, s) {
   e.preventDefault(); e.stopPropagation(); hideTip();
   const t = S.terms.get(s.sessionId), id = s.sessionId;
@@ -1597,11 +1604,13 @@ function showCtx(e, s) {
     !sg && !curG() && id !== S.sel && cur() ? ctxItem(ICON.halves, '새 묶음 만들기', () => addSplit(id, null), '지금 탭과') : null,
     into.length ? el('div', { class: 'item has-sub' }, svgIcon(ICON.addPane), el('span', { text: sg ? '다른 묶음으로' : '묶음에 추가' }), el('span', { class: 'k chev', text: '›' }),
       el('div', { class: 'sub' }, ctxSec('어느 묶음에'), ...into.map((g) => ctxItem(el('span', { class: 'gdot', style: `background:${g.color || 'var(--acc)'}` }), gName(g), () => addSplit(id, g), `${g.ids.length} / ${SPLIT_MAX}`)))) : null]);
+  const lead = s.soloFrom && S.sessions.find((x) => x.sessionId === s.soloFrom);
+  const kin = s.madeBy ? ctxItem(ICON.solo, '단독 세션으로 분리', () => setSolo(s, true), '묶음에서 나와 일반 탭으로') : lead ? ctxItem(ICON.twig, '다시 묶기', () => setSolo(s, false), `「${lead.name.length > 16 ? lead.name.slice(0, 15) + '…' : lead.name}」 밑으로`) : null;
   const items = foreign(s) ? [ // Codex · agy 세션 :: 이어가기는 codex resume · agy --conversation, 이름 변경 · 삭제 · 백그라운드는 Claude 경로라 뺀다
     ...head, ...open,
     t?.ptyId ? ctxItem(ICON.stop, '끝내기', () => api.ptyKill(t.ptyId), `이 탭의 ${cliName(s)} · 기록은 그대로`)
       : !s.live && !s.local ? ctxItem(ICON.play, '이어가기', () => { openSession(id); S.tab = 'terminal'; renderDetail(); attach(s); }, isAgy(s) ? 'agy --conversation' : 'codex resume') : null,
-    ctxSep(), close,
+    ctxSep(), close, kin,
   ] : [
     ...head, ...open,
     t?.ptyId ? ctxItem(t.direct ? ICON.stop : ICON.detach, t.direct ? '끝내기' : s.live ? '떼기' : '터미널 닫기', () => api.ptyKill(t.ptyId), t.direct ? '이 탭의 Claude · 기록은 그대로' : s.live ? 'detach' : null)
@@ -1617,6 +1626,7 @@ function showCtx(e, s) {
     bg && s.live ? ctxItem(ICON.stop, '중지', () => act('stop', s)) : termRun(s) && !(t?.ptyId && t.direct) ? ctxItem(ICON.stop, '터미널 세션 끝내기', () => endTerminal(s, false)) : null, // a tab's own Claude: 끝내기 above
     bg ? ctxItem(ICON.reload, '재시작', () => act('respawn', s), 'respawn') : null,
     ctxSep(), close,
+    kin,
     s.madeBy ? ctxItem(ICON.box, '보관', () => api.ccmsendArchive(s.sessionId).then(loadSessions, (x) => alert(String(x.message).replace(/^.*?Error: /, ''))), `${s.madeBy} 가 만든 세션 · 끝내고 목록에서 뺌 · 기록은 유지`) : null,
     s.local || (s.live && !bg) ? null : ctxItem(ICON.trash, bg ? '세션 삭제…' : '트랜스크립트 삭제…', () => deleteFlow(s), bg ? '대화 기록은 유지' : null, 'danger'),
     bg && s.file && !s.local ? ctxItem(ICON.trash, '완전 삭제…', () => deleteFlow(s, { purge: true }), '세션 + 대화 기록', 'danger') : null,

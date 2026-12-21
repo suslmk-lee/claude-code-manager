@@ -553,6 +553,7 @@ async function deliver(t, text, sent) {
 async function haltFromSession({ target: t, act, reason, from }) {
   const e = owns()[ccmsend.ownKey(t)];
   if (!e || e.owner.sessionId !== from.sessionId) return { error: `${t.name} (${t.short}) 는 이 세션이 ccm-send new 로 만든 세션이 아니라 ${{ stop: '멈출', close: '끝낼', remove: '보관할' }[act]} 수 없습니다. 필요하면 사용자에게 CCM 에서 해 달라고 하세요.` };
+  if (e.solo) return { error: `${t.name} (${t.short}) 는 사용자가 단독 세션으로 분리해 직접 진행합니다. 멈추거나 끝내거나 보관할 수 없습니다.` };
   if (act === 'remove') {
     const h = await archive(e, t, { by: from.name, reason });
     return h.ok ? { text: `보관: ${t.name} (${t.short}) — 끝내고 CCM 목록 · 탭에서 뺐습니다. 대화 기록은 남아 있고 다시 보내면 꺼내서 켭니다. worktree 등 그 세션이 만든 것은 그대로입니다` }
@@ -599,7 +600,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)
@@ -627,6 +628,18 @@ ipcMain.handle('ccmsend:unarchive', async (_e, sessionId) => {
   if (e?.archived) { delete e.archived; delete e.repliedAt; saveOwns(); }
   return true;
 });
+// 단독 세션으로 분리 · 다시 묶기 (the window's menu) :: the record stays (다시 묶기, SAMANDA's wake), marked solo: out of the maker's family,
+// 자동 정리, the safeguard reports and the maker's stop · close · remove. The maker hears it once; not woken when it is off
+ipcMain.handle('ccmsend:solo', async (_e, sessionId, on) => {
+  const all = await allSessions(), t = all.find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
+  if (!e) throw new Error('ccm-send new 로 만든 세션이 아닙니다');
+  if (!!e.solo === !!on) return true;
+  if (on) e.solo = Date.now(); else { delete e.solo; delete e.repliedAt; } // back in the family: an old 회신 must not archive it at once
+  saveOwns();
+  const o = all.find((s) => s.sessionId === e.owner.sessionId);
+  if (o?.live) deliver(o, `(알림) [CCM → ${o.name}] 사용자가 「${t.name}」 (${t.short}) 을 ${on ? '단독 세션으로 분리했습니다. 이제 사용자가 직접 진행하니 회신을 기다리지 말고, 이 세션을 멈추거나 끝내지 마세요.' : '다시 이 세션의 하위 세션으로 묶었습니다.'}`, '').catch(() => {});
+  return true;
+});
 // 안전장치 감시 (12/17) :: the transcripts of sessions made by ccm-send new on this PC, read on from where the last look ended.
 // An answer that stopped (refusal) → the maker is told; a switch to a fallback model → stopped here (설정, 기본 켬), the maker
 // told, a Mac notification. shortcut: a 원격 PC's sessions are not watched (their transcript is over there); add a host fn when needed
@@ -647,7 +660,7 @@ async function watchSafeguards() {
       const end = buf.lastIndexOf(10); // whole lines only: the rest is read next time
       if (end < 0) continue;
       e.seen += end + 1;
-      for (const ev of ccmsend.safeguards(buf.subarray(0, end + 1).toString('utf8'))) await onSafeguard(e, ev);
+      if (!e.solo) for (const ev of ccmsend.safeguards(buf.subarray(0, end + 1).toString('utf8'))) await onSafeguard(e, ev);
       saveOwns();
     }
   } finally { watching = false; }
