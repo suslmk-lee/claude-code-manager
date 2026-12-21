@@ -362,9 +362,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   A session made by `new` is told apart from the user's own: its tab has a violet → teal line on top and a `↳`; in the session
   list it sits under its maker on a tree line (the maker shows `sub N`), or keeps its place with `↳` when the maker is not listed.
   탭 가족 (family.js · app.js tabFamilies): while the maker has a tab, the tabs of the sessions it made (grandchildren too) sit
-  right after it and fold into it — their logos side by side, each edged in its state's colour (작업 · 입력 · 완료 · 쉼; four, then
-  +N), and two cards stacked behind. The family never unfolds into tabs: while one of them is on screen the maker's tab reads
-  「maker › kid」 (that kid's logo and state; the maker's name goes back to the maker), and the 편대 cards below move
+  right after it and fold into it — their logos tucked in behind the maker's, each edged in its state's colour (작업 · 입력 · 완료 · 쉼;
+  four, then +N). The family never unfolds into tabs: while one of them is on screen the maker's tab reads
+  「maker › kid」 (that kid's logo and state in front, the maker's and the other kids' behind it; the maker's name goes back to the maker), and the 편대 cards below move
   between the kids. Tabs in a 나란히 보기 group stay out of families.
   편대 (squad.js): the maker's session view has a strip of cards above 터미널 · 대화 · 통계, one per session it made (in the order
   made, `madeAt`): its state, what it does or asks, the last message between the two (main.js sends each ccm-send message as

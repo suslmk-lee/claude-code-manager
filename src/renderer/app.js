@@ -328,6 +328,7 @@ function renderTabs() {
       top.querySelector('.label').replaceWith(el('span', { class: 'par', text: r.name, 'data-tip': `${r.name} 로 돌아가기` }), el('span', { class: 'sep', text: '›' }), kt.querySelector('.label'));
       top.addEventListener('click', (e) => { if (!e.target.closest('.par, .x')) e.stopPropagation(); }, true); // 하위 이름 · 빈 곳은 그대로, 앞의 이름이 만든 세션으로
     }
+    top.querySelector('.tic').after(top.querySelector('.fring')); // the others' logos tuck in behind the leading one
     return el('div', { class: 'tfam', 'data-root': r.sessionId }, top);
   };
   const out = [];
@@ -360,12 +361,13 @@ function tabFamilies() {
 // the maker's tab: the logos of what it made, each edged in its state's colour (작업 · 입력 · 완료 · 쉼); the one on screen larger
 function famRing(s, ids) {
   const k = ids.map((id) => S.sessions.find((x) => x.sessionId === id)).filter(Boolean);
+  const back = S.view === 'sessions' && k.some((x) => x.sessionId === S.sel) ? [s, ...k.filter((x) => x.sessionId !== S.sel)] : k; // a kid on screen leads (its logo first): the maker and the other kids go behind
   const rank = (x) => (activity(x) === 'working' ? 0 : activity(x) === 'blocked' ? 1 : fresh(x) ? 2 : 3);
   const tone = ['var(--acc)', 'var(--warn)', 'var(--ok)', 'color-mix(in srgb, var(--dim) 70%, transparent)'], say = (x) => ['작업 중', '입력 대기', '완료', x.live ? '쉬는 중' : '꺼짐'][rank(x)];
   return el('span', { class: 'fring',
     'data-tip': `하위 세션 ${ids.length} · 아래 편대 카드로 오갑니다\n${k.map((x) => `· ${x.name} — ${say(x)}`).join('\n')}` },
-    ...k.slice(0, 4).map((x) => el('img', { class: x.sessionId === S.sel ? 'on' : '', src: `who-icons/${cliKey(x)}.png`, alt: '', style: `--st:${tone[rank(x)]}` })),
-    k.length > 4 ? el('b', { text: `+${k.length - 4}` }) : null);
+    ...back.slice(0, 4).map((x) => el('img', { src: `who-icons/${cliKey(x)}.png`, alt: '', style: `--st:${tone[rank(x)]}` })),
+    back.length > 4 ? el('b', { text: `+${back.length - 4}` }) : null);
 }
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
   if (!from || from === to || !S.tabs.includes(to)) return;

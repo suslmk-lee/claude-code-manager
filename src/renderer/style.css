@@ -1477,17 +1477,13 @@ svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); str
 
 /* ---- 탭 가족 (app.js tabFamilies · famRing): 만든 세션 탭 + 그 하위 세션 탭. 접히면 뒤에 겹친 카드, 펼치면 위쪽 선 하나로 이어짐 ---- */
 html #tabs .tfam { position:relative; display:flex; align-items:flex-end; flex:none; height:34px; -webkit-app-region:no-drag; }
-html #tabs .tfam { padding-right:14px; }
-html #tabs .tfam::before, html #tabs .tfam::after { content:''; position:absolute; bottom:0; z-index:0; border:1.5px solid; border-bottom:0; border-radius:8px 8px 0 0; pointer-events:none; } /* two cards stacked behind */
-html #tabs .tfam::after { left:7px; right:7px; top:4px; border-color:color-mix(in srgb, var(--sub) 70%, var(--line)); background:color-mix(in srgb, var(--sub) 10%, var(--panel)); }
-html #tabs .tfam::before { left:14px; right:0; top:8px; border-color:color-mix(in srgb, var(--sub2) 60%, var(--line)); background:color-mix(in srgb, var(--sub2) 8%, var(--panel)); }
-html #tabs .tfam > .tab { z-index:1; }
+html #tabs .tfam .tab > .tic { z-index:2; } /* in front of the logos tucked behind it */
 html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 하위 세션을 보는 중: 「만든 › 하위」 */
 #tabs .tab.crumb .par { flex:none; color:var(--dim); font-size:12px; } #tabs .tab.crumb .par:hover { color:var(--fg); text-decoration:underline; }
 #tabs .tab.crumb .sep { flex:none; color:var(--dim); opacity:.55; margin:0 -2px; } #tabs .tab.crumb .label .txt { font-weight:600; }
-#tabs .fring { flex:none; display:inline-flex; align-items:center; padding-left:5px; } /* the kids' logos, edged in their state's colour */
-#tabs .fring img { width:15px; height:15px; border-radius:50%; margin-left:-5px; border:1.5px solid var(--st); box-shadow:0 0 0 1.5px var(--panel); background:var(--panel); }
-#tabs .fring img.on { position:relative; z-index:1; width:18px; height:18px; box-shadow:0 0 0 1.5px var(--panel), 0 0 8px var(--st); }
+#tabs .fring { flex:none; display:inline-flex; align-items:center; margin-left:-6px; } /* the family's other logos tucked behind the leading one, edged in their state's colour */
+#tabs .fring img { width:13px; height:13px; border-radius:50%; margin-left:-5px; border:1.5px solid var(--st); box-shadow:0 0 0 1.5px var(--panel); background:var(--panel); }
+#tabs .fring img:first-child { margin-left:0; }
 #tabs .fring b { margin-left:3px; font-size:10px; font-weight:700; color:var(--dim); }
 
 /* ---- 편대 (squad.js renderSquad): 세션 화면 위쪽, 이 세션이 맡긴 하위 세션마다 카드. 좁아지면 덜 중요한 것부터 숨김 ---- */
