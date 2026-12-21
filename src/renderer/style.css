@@ -1512,7 +1512,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 .sq-av::after { content:''; position:absolute; inset:3px; border-radius:50%; background:var(--cb); }
 .sq-av > svg, .sq-av > img { position:relative; z-index:1; }
 .sq-av img.logo { width:calc(100% - 8px); height:calc(100% - 8px); border-radius:50%; } /* inside the 3px state ring */
-.sq-av img.logo.flat { filter:grayscale(1); opacity:.7; } /* 완료 · 쉼 */
+.sq-av img.logo.flat { filter:grayscale(1); opacity:.7; } /* 완료 · 쉼 · 꺼짐 */
 .sq-av svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .sq-av.work { color:var(--acc); background:color-mix(in srgb, var(--acc) 22%, transparent); }
 .sq-av .orb { position:absolute; inset:0; border-radius:50%; background:conic-gradient(transparent 0 45%, var(--acc)); animation:sq-spin 1.4s linear infinite; }
