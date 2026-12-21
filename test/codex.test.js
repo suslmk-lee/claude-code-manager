@@ -109,3 +109,16 @@ test('findBin: env override, then (Windows) the installer folder / PATH with .ex
     assert.strictEqual(codex.findBin('no-such-tool-xyz', 'CCM_TEST_BIN', []), null);
   } finally { process.env.PATH = env.PATH; delete process.env.CCM_TEST_BIN; fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test('skillDescArgs turns skill descriptions back on only for a Codex that has that feature (an unknown one stops codex)', { skip: process.platform === 'win32' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-codex-bin-')), b = path.join(dir, 'codex'), was = process.env.CCM_CODEX_BIN;
+  const fake = (out) => { fs.writeFileSync(b, `#!/bin/sh\n[ "$1 $2" = "features list" ] && printf '%s\\n' ${out.map((l) => `'${l}'`).join(' ')}\n`); fs.chmodSync(b, 0o755); };
+  try {
+    process.env.CCM_CODEX_BIN = b;
+    fake(['compress_skill_paths   under development  false', 'omit_skill_descriptions   stable   true']);
+    assert.deepEqual(codex.skillDescArgs(), ['-c', 'features.omit_skill_descriptions=false']);
+    fake(['compress_skill_paths   under development  false']); // an older Codex: no such feature
+    fs.utimesSync(b, new Date(), new Date(Date.now() + 5000)); // a new binary (an update): asked again
+    assert.deepEqual(codex.skillDescArgs(), []);
+  } finally { if (was === undefined) delete process.env.CCM_CODEX_BIN; else process.env.CCM_CODEX_BIN = was; }
+});

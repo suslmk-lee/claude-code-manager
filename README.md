@@ -69,6 +69,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **Codex CLI sessions** (`src/codex.js`) — 새 세션 › **Codex** runs `codex --no-daemon` in a terminal tab. 권한: **YOLO** (default,
   `--dangerously-bypass-approvals-and-sandbox`: no approvals, no sandbox, so ccm-send reaches CCM without asking) or Codex's own
   `~/.codex/config.toml`; the choice is remembered. Only the first run gets it: 이어가기 (`codex resume`) uses the config.
+  Every Codex tab (new or 이어가기) also gets `-c features.omit_skill_descriptions=false` when that Codex has the feature
+  (`codex.skillDescArgs`, asked once per binary — an unknown feature would stop codex): since 0.179 its model sees skill names only,
+  so it never knew ccm-browser · ccm-show were the pane and the files beside it.
 - **Antigravity CLI (`agy`) conversations** (`src/agy.js`) — listed beside Claude and Codex sessions with an `agy` badge:
   터미널 · 대화 · 통계 tabs, no chat / CCMy. The usage strip shows `agy usage --json` (remaining share per model group, every minute).
   ccm-send both ways: CCM puts the skill in `~/.gemini/config/skills/<name>` (an agy command knows its sender by

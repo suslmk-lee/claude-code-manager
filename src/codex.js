@@ -2,7 +2,7 @@
 // Codex CLI 세션 :: ~/.codex/sessions/YYYY/MM/DD/rollout-<시각>-<id>.jsonl[.zst] 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다.
 // 2단계 :: 터미널 탭에서 codex · codex resume 실행 (main.js openPty), 실행 중 표시 (liveIds)
 const fs = require('fs'), fsp = require('fs/promises'), path = require('path'), os = require('os'), zlib = require('zlib');
-const { execFile } = require('child_process');
+const { execFile, spawnSync } = require('child_process');
 
 const HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const SESSIONS = path.join(HOME, 'sessions');
@@ -206,4 +206,17 @@ function account() {
   } catch { return null; } // not logged in (no file) or a file this version doesn't know
 }
 
-module.exports = { HOME, SESSIONS, LOCKS, bin, findBin, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+// Codex 0.179 shows its model skill names only (feature omit_skill_descriptions, on by default): a Codex tab never learned that
+// ccm-browser is the pane beside it, and used it only when told by name. CCM's Codex tabs turn it off — only where that
+// feature exists (codex features list, once per binary): an unknown feature stops codex from starting
+const descSeen = new Map(); // bin → [mtime, args]
+function skillDescArgs() {
+  const b = bin(), m = b && fs.statSync(b, { throwIfNoEntry: false })?.mtimeMs;
+  if (!m) return [];
+  if (descSeen.get(b)?.[0] !== m) {
+    const r = spawnSync(b, ['features', 'list'], { encoding: 'utf8', timeout: 8000, shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(b) });
+    descSeen.set(b, [m, /^omit_skill_descriptions\s+\S+\s+true\b/m.test(r.stdout || '') ? ['-c', 'features.omit_skill_descriptions=false'] : []]);
+  }
+  return descSeen.get(b)[1];
+}
+module.exports = { HOME, SESSIONS, LOCKS, bin, findBin, skillDescArgs, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
