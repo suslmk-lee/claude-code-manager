@@ -28,6 +28,17 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   - \`--codex\` · \`--agy\`: 사용자가 Codex · Antigravity(agy) 에 맡기라고 했을 때. CCM 창에 그 CLI 의 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만). 이어서 보낼 때는 답에 나온 짧은 id 를 씁니다 (그 CLI 가 대화 이름을 따로 정함).
   - \`--samanda\`: 사용자가 SAMANDA(사내 SAMANDA-V3 모델의 Claude Code) 에 맡기라고 했을 때. CCM 창에 claude-samanda 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만, 그 PC 에 SAMANDA 가 설치돼 있어야 함). CCM 을 끄면 같이 끝나지만, 다시 보내면 탭을 다시 열어 이어 갑니다.
 
+- 여럿에게 나눠 맡기기 (편성): \`"${bin}" plan\` + 표준입력 JSON — 하위 세션을 둘 이상 만들 때는 new 를 여러 번 부르지 말고 이것으로 한 번에 냅니다 (사용자가 CCM 의 「편성」 으로 편성을 부탁했을 때도). CCM 가운데에 편성표가 떠 사용자가 고치고 확인하면 CCM 이 그대로 만들어 시작하고, 만든 세션들의 짧은 id 를 \`(알림)\` 으로 이 세션에 알립니다. 그때까지 같은 일로 new · plan 을 다시 하지 말고 기다립니다. 사용자가 고쳐 달라고 하면 메모가 오니 고쳐서 다시 냅니다.
+  \`\`\`
+  "${bin}" plan <<'EOF'
+  {"why": "어떻게 나눴는지 한 줄", "sessions": [
+    {"name": "로그인 API 구현", "cli": "claude", "model": "opus", "role": "구현", "dir": "~/work/app", "task": "첫 지시 — 무엇을 어디까지 하고 무엇을 회신할지"},
+    {"name": "API 코드 검토", "cli": "codex", "role": "검토", "task": "…"}
+  ]}
+  EOF
+  \`\`\`
+  - \`cli\`: claude (기본) · codex · agy · samanda. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 없으면 이 세션의 폴더. 8개까지.
+  - 같은 폴더에서 둘 이상이 파일을 고치면 서로 부딪힙니다 — 폴더를 나누거나, 사용자가 편성표에서 「작업 폴더 따로」 를 켭니다.
 - 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 하루 동안 지시가 없을 때 CCM 이 보관합니다.
 
 받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
@@ -298,6 +309,60 @@ function uninstall({ profiles, name }) {
 
 // under every message but a (회신): how to answer it. Sessions that never loaded the skill wrote "(회신) …" as a plain reply,
 // which reaches nobody; the command has to run (12/17)
+const MODEL_RE = /^[\w.][\w.:/[\]-]{0,63}$/; // a value for --model / -m, never an option of its own
+// 편성 (ccm-send plan · main.js planFromSession): a session's plan for several sub-sessions, shown in the window's 편성표. A role puts
+// its rule in front of the first directive
+const PLAN_ROLES = {
+  구현: '맡은 기능을 만들고, 돌려 보거나 테스트해 확인까지 한 뒤 회신한다.',
+  검토: '코드와 변경을 읽고 문제 · 위험 · 고칠 점을 찾아 회신한다. 파일은 고치지 않는다.',
+  테스트: '테스트를 만들거나 돌려 결과를 회신한다. 제품 코드는 고치지 않는다.',
+  조사: '자료와 코드를 찾아 읽고 정리해 회신한다. 파일은 만들거나 고치지 않는다.',
+  문서: '문서만 쓰고 고친다. 코드는 고치지 않는다.',
+};
+const PLAN_CLIS = ['claude', 'codex', 'agy', 'samanda'], CIRC = '①②③④⑤⑥⑦⑧';
+const APART = '작업 폴더 :: 같은 폴더에서 다른 하위 세션도 파일을 고치니, git worktree 로 작업 폴더를 따로 만들어 그 안에서 작업한다 (git 저장소가 아니면 하위 폴더를 따로 만든다).';
+// { plan: { why, sessions: [{ name, cli, model, role, task, dir }] } } or { error }. dir: absolute by now (the command resolved it)
+function planCheck(p) {
+  if (!p || typeof p !== 'object' || !Array.isArray(p.sessions)) return { error: '편성안은 {"why": "…", "sessions": [ … ]} 모양의 JSON 이어야 합니다.' };
+  if (!p.sessions.length || p.sessions.length > CIRC.length) return { error: `하위 세션은 1~${CIRC.length}개까지입니다 (${p.sessions.length}개).` };
+  const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : ''), seen = new Set(), sessions = [];
+  for (const [i, x] of p.sessions.entries()) {
+    const no = `${i + 1}번째`, name = str(x?.name, 60), cli = str(x?.cli, 10).toLowerCase() || 'claude', model = str(x?.model, 64), role = str(x?.role, 20), task = str(x?.task, 8000), dir = str(x?.dir, 1000);
+    if (!name) return { error: `${no}: name (세션 이름) 이 없습니다.` };
+    if (seen.has(name)) return { error: `${no}: 이름 "${name}" 이 겹칩니다.` };
+    if (!PLAN_CLIS.includes(cli)) return { error: `${no}: 모르는 cli "${cli}" (claude · codex · agy · samanda)` };
+    if (model && !MODEL_RE.test(model)) return { error: `${no}: 모델 이름이 올바르지 않습니다: ${model}` };
+    if (!task) return { error: `${no}: task (첫 지시) 가 없습니다.` };
+    if (!path.isAbsolute(dir) && !path.win32.isAbsolute(dir)) return { error: `${no}: dir 은 절대 경로여야 합니다: ${dir || '(없음)'}` };
+    seen.add(name); sessions.push({ name, cli, model, role, task, dir });
+  }
+  return { plan: { why: str(p.why, 300), sessions } };
+}
+// the first directive a planned session gets (ccm-send new's text): its role's rule, the task, the own-folder rule
+const planText = ({ role, task, apart }) => [role && `역할 · ${role}${PLAN_ROLES[role] ? ` — ${PLAN_ROLES[role]}` : ''}`, task, apart && APART].filter(Boolean).join('\n');
+// what the user changed in the 편성표: rows carry from (the plan's index, -1 = added)
+function planDiff(orig, rows) {
+  const L = { name: '이름', cli: 'CLI', model: '모델', role: '역할', dir: '폴더' }, out = [], kept = new Set();
+  rows.forEach((r, i) => {
+    const o = orig[r.from], n = `${CIRC[i]} ${r.name}`;
+    if (!o) { out.push(`${n} 추가`); return; }
+    kept.add(r.from);
+    const ch = Object.keys(L).filter((k) => (o[k] || '') !== (r[k] || '')).map((k) => `${L[k]} ${o[k] || '기본'} → ${r[k] || '기본'}`);
+    if ((o.task || '') !== (r.task || '')) ch.push('할 일 고침');
+    if (r.apart) ch.push('작업 폴더 따로');
+    if (ch.length) out.push(`${n}: ${ch.join(', ')}`);
+  });
+  orig.forEach((o, i) => { if (!kept.has(i)) out.push(`「${o.name}」 뺌`); });
+  return out;
+}
+// the 「편성」 button: the user's goal, typed into the session they are looking at, so it makes the plan
+const planAsk = (name, goal) => `[CCM 편성 요청 → ${name}] 사용자가 아래 일을 하위 세션 여럿에게 나눠 맡기려 합니다.
+
+${goal}
+
+1. 먼저 일을 살펴 (필요하면 폴더의 파일을 읽어) 무엇을 어떤 순서로 만들지 정리합니다.
+2. 역할별 하위 세션 편성안 (누구로 · 모델 · 역할 · 할 일 · 폴더) 을 ccm-send 스킬의 plan 으로 냅니다. 사용자가 CCM 편성표에서 확인하고 고친 뒤 시작됩니다.
+3. 편성안을 낸 뒤에는 직접 구현하지 말고, 시작 (알림) 을 받으면 하위 세션들의 회신을 모아 검토하고 다음 지시를 합니다.`;
 const REPLY = (short) => `\n(결과를 돌려줄 때는 ccm-send 스킬로 \`ccm-send ${short} (회신) <결과 요약>\` 을 실행합니다 — 답글에 (회신) 만 쓰면 보낸 세션에 가지 않습니다)`;
 // which session `to` names, among all the app shows (this PC's and the 원격 PCs'): { text } for list · { error } ·
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
@@ -317,7 +382,7 @@ function resolve(all, me, { to, text, list, cwd, model, cli, act }, now = Date.n
   if (cwd) { // ccm-send new: a session to start in that folder, on the sender's PC and profile (a Codex · agy sender: the default one)
     if (all.some((s) => s.live && s.name === want && s.machine === mine?.machine)) return { error: `"${want}" 이름의 세션이 이미 실행 중입니다. 다른 이름으로 만드세요.` };
     // model: a value for --model / -m, never an option of its own. cli: a Codex · agy tab in this CCM's window, so not from a 원격 PC
-    if (model && !/^[\w.][\w.:/[\]-]{0,63}$/.test(model)) return { error: `모델 이름이 올바르지 않습니다: ${model}` };
+    if (model && !MODEL_RE.test(model)) return { error: `모델 이름이 올바르지 않습니다: ${model}` };
     if (cli && !['codex', 'agy', 'samanda'].includes(cli)) return { error: `모르는 CLI: ${cli}` };
     if (cli && mine?.machine) return { error: `${cli === 'samanda' ? 'SAMANDA' : 'Codex · agy'} 새 세션은 CCM 이 켜진 PC 의 세션에서만 만들 수 있습니다 (CCM 창에 그 탭이 열림).` };
     if (cli === 'samanda') return { create: { cwd, name: want, profile: 'samanda', samanda: true, ...(model && { model }) }, text: head(want), from, machine: '' }; // samanda: Claude Code on that profile, in a tab (main.js newSamanda)
@@ -390,11 +455,22 @@ function main() {
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   if (sock === '--inbox') { inboxWait({ input: fs.readFileSync(0, 'utf8'), profileDir: to }).then((r) => { if (r.text) process.stderr.write(r.text); process.exit(r.code); }); return; } // Windows 의 우편함 훅
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
-  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델>] [--codex | --agy | --samanda] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
+  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델>] [--codex | --agy | --samanda] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send plan < 편성안.json  —  하위 세션 여럿을 한 번에 (CCM 편성표에서 사용자가 확인한 뒤 시작)\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
     || process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID || process.env.ANTIGRAVITY_CONVERSATION_ID; // agy :: 하위 에이전트면 목록에 있는 맨 위 대화로
   if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex · agy 세션에서만 쓸 수 있습니다.', 1);
   const list = to === 'list' && !rest.length, fresh = to === 'new', act = ['stop', 'close', 'remove'].includes(to) && to;
+  let plan = null;
+  if (to === 'plan') { // 편성: stdin JSON → the window's 편성표 (main.js planFromSession)
+    let p; try { p = JSON.parse((rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim()); } catch (e) { done(`편성안 JSON 을 읽지 못했습니다: ${e.message}`, 1); }
+    for (const x of Array.isArray(p?.sessions) ? p.sessions : []) {
+      if (!x || typeof x !== 'object') continue;
+      x.dir = path.resolve(String(x.dir || '.').replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where that session starts
+      if (!fs.statSync(x.dir, { throwIfNoEntry: false })?.isDirectory()) done(`폴더가 없습니다: ${x.dir} (${x.name || '이름 없음'})`, 1);
+    }
+    const c = planCheck(p); if (c.error) done(c.error, 1);
+    plan = c.plan;
+  }
   if (act && !rest[0]) done(`ccm-send ${act} <세션 이름 또는 짧은 id> [이유]`, 1);
   let model = '', cli = ''; // ccm-send new 의 옵션 :: 폴더 앞에
   while (fresh && /^--/.test(rest[0] || '')) {
@@ -407,12 +483,12 @@ function main() {
   const cwd = fresh && path.resolve(folder.replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where the session starts
   if (fresh && !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) done(`폴더가 없습니다: ${cwd}`, 1);
   const target = act && rest.shift(); // stop · close: the reason is optional, never read from stdin
-  const text = list ? '' : act ? rest.join(' ').trim() : (rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim();
-  if (!list && !act && !text) done('보낼 메시지가 없습니다.', 1);
+  const text = list || plan ? '' : act ? rest.join(' ').trim() : (rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim();
+  if (!list && !act && !plan && !text) done('보낼 메시지가 없습니다.', 1);
   const pc = sock === 'pc', dir = path.join(os.homedir(), '.ccm-host', 'show');
   let socks = [sock];
   if (pc) { try { socks = fs.readdirSync(dir).filter((n) => n.endsWith('.sock')).sort((a, b) => b.startsWith('pc-') - a.startsWith('pc-')).map((n) => path.join(dir, n)); } catch { socks = []; } }
-  const q = { me, fn: 'msg', args: list ? { list: true } : act ? { act, to: target, text } : fresh ? { to: name, text, cwd, ...(model && { model }), ...(cli && { cli }) } : { to, text } };
+  const q = { me, fn: 'msg', args: plan ? { plan } : list ? { list: true } : act ? { act, to: target, text } : fresh ? { to: name, text, cwd, ...(model && { model }), ...(cli && { cli }) } : { to, text } };
   (async () => {
     let first = null;
     for (const s of socks) { // one at a time: the message must be typed once
@@ -446,4 +522,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };

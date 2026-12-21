@@ -77,6 +77,9 @@ contextBridge.exposeInMainWorld('api', {
   onPtyExit: on('pty:exit'),
   onSessionsChanged: on('sessions:changed'),
   onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
+  onPlanShow: on('plan:show'), // a session's 편성안 for the 편성표 (squad.js · main.js planFromSession)
+  planAnswer: (a) => ipcRenderer.invoke('plan:answer', a),
+  planAsk: (id, goal) => ipcRenderer.invoke('plan:ask', { id, goal }),
   onShortcut: on('shortcut'),
   chatStart: (req) => ipcRenderer.invoke('chat:start', req),
   chatSend: (key, text, images) => ipcRenderer.invoke('chat:send', { key, text, images }),

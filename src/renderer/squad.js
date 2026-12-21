@@ -135,3 +135,97 @@ function mapLog() {
   const last = SQ.msgs.filter((m) => ids.has(m.from) && ids.has(m.to)).sort((a, b) => b.at - a.at).slice(0, 6);
   box.replaceChildren(...last.map((m) => el('div', { class: m.to === M.pid ? 'back' : 'to' }, el('b', { text: `${name(m.from)} → ${name(m.to)}` }), el('span', { text: String(m.text).replace(/\s+/g, ' ') }), el('em', { text: fmtAgo(m.at) }))));
 }
+
+// 편성표 :: a session's plan for several sub-sessions (ccm-send plan → main.js planFromSession → 'plan:show'), in the middle of the
+// window. The user edits the rows and starts them, sends the maker a memo to plan again, or cancels; × leaves it waiting on that
+// session's 「편성」 button above its terminal (planBtn), which otherwise asks the session for a plan (the user's goal, typed in)
+const PL = { list: [], cur: null };
+const PL_CLI = { claude: 'Claude', codex: 'Codex', agy: 'agy', samanda: 'SAMANDA' };
+const PL_ICON = '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h7.6M6 8.2v4.3a5.5 5.5 0 0 0 5.5 5.5h4.3"/>';
+const plOf = (id) => PL.list.filter((p) => p.lead.sessionId === id);
+api.onPlanShow((p) => {
+  p.rows = p.sessions.map((x, i) => ({ ...x, on: true, apart: false, from: i }));
+  PL.list.push(p); planBtnSync();
+  if (!PL.cur) planOpen(p);
+});
+function planOpen(p) {
+  const d = $('#dlg-plan'); PL.cur = p; p.shown = true;
+  $('#plan-lead').src = sqLogo(p.lead.cli);
+  $('#plan-title').textContent = `「${p.lead.name}」 가 하위 세션 ${p.sessions.length}개로 나눠 맡기려 합니다`;
+  $('#plan-why').textContent = p.why || '';
+  $('#plan-memo-box').hidden = true; $('#plan-memo').value = ''; $('#plan-fix').textContent = '고쳐 달라고 하기…';
+  $('#plan-err').hidden = !p.err; $('#plan-err').textContent = p.err || ''; delete p.err;
+  if (!$('#plan-codex-models')) { const dl = el('datalist', { id: 'plan-codex-models' }); d.append(dl); api.codexModels().then((l) => dl.replaceChildren(...(l || []).map((o) => el('option', { value: o.value })))).catch(() => {}); }
+  planRows();
+  d.onclose = () => { if (d.open) return; PL.cur = null; planBtnSync(); const next = PL.list.find((x) => !x.shown); if (next) planOpen(next); }; // late: shown again since
+  if (!d.open) { d.showModal(); d.focus(); } // not a field: keys the user was typing into a terminal must not edit the plan
+}
+function planRows() {
+  const p = PL.cur;
+  $('#plan-rows').replaceChildren(...p.rows.map((r, i) => {
+    const who = el('select', { class: 'pl-who', onchange: (e) => { r.cli = e.target.value; r.model = ''; planRows(); } }, ...Object.entries(PL_CLI).map(([k, v]) => el('option', { value: k, text: v })));
+    who.value = r.cli;
+    const on = el('input', { type: 'checkbox', class: 'pl-on', onchange: (e) => { r.on = e.target.checked; planRows(); } }); on.checked = r.on;
+    const apart = el('input', { type: 'checkbox', onchange: (e) => { r.apart = e.target.checked; planCheckUi(); } }); apart.checked = r.apart;
+    const list = r.cli === 'codex' ? 'plan-codex-models' : r.cli === 'agy' ? null : 'model-list';
+    return el('div', { class: 'pl-row' + (r.on ? '' : ' skip') }, on, el('span', { class: 'pl-no', text: '①②③④⑤⑥⑦⑧'[i] }),
+      el('div', { class: 'pl-c1' }, el('span', { class: 'pl-whobox' }, el('img', { src: sqLogo(r.cli), alt: '' }), who),
+        el('input', { class: 'pl-model', value: r.model, list, placeholder: r.cli === 'agy' ? '기본 모델 (agy /model)' : '기본 모델', spellcheck: 'false', oninput: (e) => { r.model = e.target.value.trim(); } })),
+      el('div', { class: 'pl-c2' }, el('input', { class: 'pl-name', value: r.name, placeholder: '세션 이름', oninput: (e) => { r.name = e.target.value; } }),
+        el('textarea', { class: 'pl-task', rows: 2, text: r.task, placeholder: '첫 지시 — 무엇을 어디까지 하고 무엇을 회신할지', oninput: (e) => { r.task = e.target.value; } })),
+      el('div', { class: 'pl-c3' }, el('div', { class: 'pl-roles' }, ...p.roles.map((k) => el('button', { class: k === r.role ? 'on' : '', text: k, onclick: () => { r.role = r.role === k ? '' : k; planRows(); } }))),
+        el('input', { class: 'pl-dir', value: r.dir.startsWith(api.home + '/') ? '~' + r.dir.slice(api.home.length) : r.dir, placeholder: '폴더', spellcheck: 'false', 'data-tip': r.dir, oninput: (e) => { r.dir = e.target.value.trim(); planCheckUi(); } }),
+        el('label', { class: 'pl-apart', 'data-tip': '같은 폴더에서 다른 세션도 파일을 고칠 때 — git worktree 로 작업 폴더를 따로 만들어 그 안에서 일하라고 지시에 붙입니다' }, apart, '작업 폴더 따로')));
+  }));
+  requestAnimationFrame(() => { for (const x of document.querySelectorAll('#plan-rows .pl-dir')) x.scrollLeft = x.scrollWidth; }); // the folder's end is what tells them apart
+  planCheckUi();
+}
+function planCheckUi() { // the 시작 count, and rows that would write in one folder at once
+  const p = PL.cur, on = p.rows.map((r, i) => [r, i]).filter(([r]) => r.on), n = on.length, go = $('#plan-go');
+  go.textContent = `${n}개 시작`; go.disabled = !n;
+  const by = new Map();
+  for (const [r, i] of on) { const d = r.dir.replace(/^~(?=$|[\\/])/, api.home); if (!['검토', '조사'].includes(r.role) && !r.apart) by.set(d, [...(by.get(d) || []), i]); }
+  const clash = [...by].filter(([, ix]) => ix.length > 1);
+  $('#plan-warn').hidden = !clash.length;
+  $('#plan-warn').textContent = clash.map(([dir, ix]) => `⚠ ${ix.map((i) => '①②③④⑤⑥⑦⑧'[i]).join('')} 가 같은 폴더 (${baseName(dir)}) 에서 파일을 고칩니다 — 한쪽에 「작업 폴더 따로」 를 켜면 부딪히지 않습니다`).join('\n');
+}
+function planDone(p) { PL.list = PL.list.filter((x) => x !== p); $('#dlg-plan').close(); }
+$('#dlg-plan').addEventListener('cancel', () => { /* Esc = × (나중에): the plan stays on the 편성 button */ });
+$('#plan-later').onclick = () => $('#dlg-plan').close();
+$('#plan-add').onclick = () => { const p = PL.cur; p.rows.push({ name: '', cli: 'claude', model: '', role: '', task: '', dir: p.lead.cwd || '', on: true, apart: false, from: -1 }); planRows(); $('#plan-rows').lastChild?.querySelector('.pl-name')?.focus(); };
+$('#plan-cancel').onclick = async () => { const p = PL.cur; if (!p) return; planDone(p); await api.planAnswer({ id: p.id, cancel: true }); };
+$('#plan-fix').onclick = async () => {
+  const box = $('#plan-memo-box'), memo = $('#plan-memo').value.trim();
+  if (box.hidden) { box.hidden = false; $('#plan-fix').textContent = '메모 보내기'; $('#plan-memo').focus(); return; }
+  if (!memo) { $('#plan-memo').focus(); return; }
+  const p = PL.cur; if (!p) return; planDone(p); await api.planAnswer({ id: p.id, memo });
+};
+$('#plan-go').onclick = async () => {
+  const p = PL.cur; if (!p) return;
+  const home = (d) => d.replace(/^~(?=$|[\\/])/, api.home);
+  const rows = p.rows.filter((r) => r.on).map(({ name, cli, model, role, task, dir, apart, from }) => ({ name: name.trim(), cli, model, role, task: task.trim(), dir: home(dir), apart, from }));
+  planDone(p); // making them takes a while (a Codex tab waits for its conversation): the window stays usable
+  const r = await api.planAnswer({ id: p.id, rows }).catch((e) => ({ error: e.message }));
+  if (r.error && !/이미 답한/.test(r.error)) { p.err = r.error; PL.list.push(p); planOpen(p); return; } // a row the check refused: back to the table
+  if (r.bad) askConfirm(`편성: ${r.text}`, { title: '편성', notice: true });
+};
+function planBtn(s) { // above the terminal, beside 셸: the plans waiting on this session, else a request for one
+  if (!s?.sessionId || s.local || typeof LAB_ON === 'undefined' || (!LAB_ON.has('team') && !LAB_ON.has('browser'))) return null;
+  const n = plOf(s.sessionId).length;
+  return el('button', { class: 'plan-btn' + (n ? ' wait' : ''), 'data-id': s.sessionId, onclick: () => planBtnClick(s.sessionId),
+    'data-tip': n ? `편성 확인 대기 ${n} — 눌러서 편성표 열기` : '편성 — 이 세션에게 할 일을 적어 보내면, 하위 세션 여럿으로 나눈 편성안을 냅니다 (편성표에서 확인한 뒤 시작)' },
+  svgIcon(PL_ICON), n ? `편성 확인 ${n}` : '편성');
+}
+function planBtnSync() { for (const b of document.querySelectorAll('.plan-btn')) { const nb = planBtn(S.sessions.find((x) => x.sessionId === b.dataset.id)); if (nb) b.replaceWith(nb); } }
+function planBtnClick(id) {
+  const wait = plOf(id)[0];
+  if (wait) { if (!PL.cur) planOpen(wait); return; }
+  const s = S.sessions.find((x) => x.sessionId === id), d = $('#dlg-plan-ask'); if (!s) return;
+  $('#plan-ask-to').textContent = s.name; $('#plan-ask-goal').value = '';
+  d.onclose = async () => {
+    const goal = $('#plan-ask-goal').value.trim(); if (d.returnValue !== 'ok' || !goal) return;
+    const r = await api.planAsk(id, goal).catch((e) => ({ error: e.message }));
+    if (r.error) askConfirm(r.error, { title: '편성', notice: true });
+  };
+  d.returnValue = ''; d.showModal(); $('#plan-ask-goal').focus();
+}

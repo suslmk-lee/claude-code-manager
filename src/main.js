@@ -449,8 +449,9 @@ const owns = () => (OWN ||= ccmsend.owners(OWNERS));
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
-async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
+async function sendFromSession(me, { to, text, list, cwd, model, cli, act, plan }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
+  if (plan) return planFromSession(me, plan);
   const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act });
   if (r.act) return haltFromSession(r);
@@ -482,6 +483,47 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli, act }) {
   if (back) { reloadWin(); if (d.text) d.text += ' · 보관함에서 꺼냄'; }
   return d;
 }
+// 편성표 (ccm-send plan · the 「편성」 button above a session's terminal): a session's plan for several sub-sessions, shown in the
+// window (squad.js). Nothing waits on it: the user's answer starts the rows as ccm-send new would — each checked by resolve as if
+// the maker had sent it — and the maker hears which, and what the user changed, by (알림)
+const PLANS = new Map(); // id → { me, plan, name, machine }
+async function planFromSession(me, input) {
+  const c = ccmsend.planCheck(input); if (c.error) return c;
+  if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
+  const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
+  const id = `plan-${Date.now().toString(36)}`;
+  PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '' });
+  send('plan:show', { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : lead.profile === 'samanda' ? 'samanda' : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan });
+  if (!win.isFocused()) notify('ccm-send :: 편성 확인', `${name} 가 하위 세션 ${n}개를 맡기려 합니다 — CCM 창의 편성표에서 확인해 주세요`);
+  return { text: `편성안 (하위 세션 ${n}개) 을 CCM 창의 편성표에 띄웠습니다. 사용자가 확인하면 CCM 이 만들어 시작하고 그 세션들의 짧은 id 를 (알림) 으로 알립니다 — 그동안 같은 일로 new · plan 을 다시 하지 말고 기다리세요.` };
+}
+ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
+  const p = PLANS.get(id); if (!p) return { error: '이미 답한 편성안입니다 (또는 CCM 을 다시 켜서 사라졌습니다).' };
+  const tell = async (text) => { const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === p.me); if (o) await deliver(o, text, '').catch(() => {}); };
+  if (cancel || memo) {
+    PLANS.delete(id);
+    await tell(memo ? `[CCM 편성표 → ${p.name}] 사용자가 편성안을 고쳐 달라고 합니다: ${String(memo).slice(0, 2000)}\n고친 편성안을 ccm-send plan 으로 다시 내 주세요.` : `(알림) [CCM → ${p.name}] 사용자가 편성안을 취소했습니다. 하위 세션은 만들지 않았습니다.`);
+    return { text: memo ? `${p.name} 에게 메모를 보냈습니다` : '편성안을 취소했습니다' };
+  }
+  const c = ccmsend.planCheck({ sessions: rows }); if (c.error) return c; // the window's edits, checked like the command's
+  PLANS.delete(id);
+  const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 })), out = [];
+  let bad = 0;
+  for (const [i, r] of got.entries()) {
+    const x = !p.machine && !fs.existsSync(r.dir) ? { error: `폴더가 없습니다: ${r.dir}` }
+      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }).catch((e) => ({ error: e.message }));
+    if (x.error) bad++;
+    out.push(`${'①②③④⑤⑥⑦⑧'[i]} ${x.text || `실패 — ${x.error}`}`);
+  }
+  const ch = ccmsend.planDiff(p.plan.sessions, got);
+  await tell(`(알림) [CCM → ${p.name}] 사용자가 편성안을 확인해 하위 세션 ${got.length}개를 시작했습니다${bad ? ` (${bad}개 실패)` : ''}.\n${out.join('\n')}\n${ch.length ? `사용자가 고친 점: ${ch.join(' · ')}` : '편성안 그대로입니다.'}`);
+  return { text: `${got.length - bad}개 시작${bad ? ` · ${bad}개 실패 (자세한 내용은 ${p.name} 에게 알림)` : ''}`, bad };
+});
+ipcMain.handle('plan:ask', async (_e, { id, goal }) => {
+  const t = (await allSessions().catch(() => [])).find((s) => s.sessionId === id);
+  if (!t) return { error: '이 세션에는 보낼 수 없습니다 (CCM 이 아는 실행 중인 세션이 아님).' };
+  return deliver(t, ccmsend.planAsk(t.name, String(goal).slice(0, 4000)), `${t.name} 에게 편성을 부탁했습니다`);
+});
 // into a session as typed text: a background one through its attach (woken first if it stopped), a terminal one by its inbox,
 // a Codex · agy one into its CCM tab or inbox
 async function deliver(t, text, sent) {

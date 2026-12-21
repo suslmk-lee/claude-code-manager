@@ -77,7 +77,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   An agy in a CCM tab gets messages typed into its terminal; any other agy gets them from its inbox through the hook —
   PreInvocation (as the user's next step, mid-turn too), Stop (`decision: continue`), SessionStart. PreInvocation runs before every
   model call, so the hook script exits in sh when no inbox has mail. An idle agy outside CCM reads it at its next input. 새 세션 › **agy** (shown when `agy` is installed: `~/.local/bin`,
-  Homebrew, `CCM_AGY_BIN`) runs `agy [-i <first prompt>]` in a terminal tab in the folder; once that agy holds a conversation's
+  Homebrew, `CCM_AGY_BIN`) runs `agy [--dangerously-skip-permissions] [-i <first prompt>]` in a terminal tab in the folder (권한 as for
+  Codex: YOLO by default — agy's own Auto mode stopped even a (회신) to the session that made it — or agy's settings); once that agy holds a conversation's
   presence lock the tab becomes that conversation (`cli:ptyOf`, like Codex tabs). 이어가기 = `agy --conversation <id>`;
   while agy runs it in another terminal the tab shows the live log instead. The list, titles and run state come from agy's own
   index `~/.gemini/antigravity-cli/conversation_summaries.db` (built-in `node:sqlite`, `mode=ro`, or `immutable=1` when agy
@@ -412,6 +413,18 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   waits for the user's approval in its tab — except ccm-send itself: both opening and reopening pass `--allowedTools` with the
   skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
   allowed and no settings file is touched.
+  편성 (`ccm-send plan`, 12/21): a session that would make two or more sub-sessions sends them at once — JSON on stdin
+  (`{"why", "sessions": [{name, cli: claude·codex·agy·samanda, model, role, task, dir}]}`, 1–8 rows, folders resolved on its PC;
+  `planCheck`). main.js `planFromSession` shows it in the window's 편성표 (squad.js `planOpen`, a Mac notification when the window is
+  not in front) and answers at once, so nothing times out while the user is away. One row per session: 누구로 · 모델 · 이름 · 첫 지시 ·
+  역할 (구현 · 검토 · 테스트 · 조사 · 문서: `PLAN_ROLES` puts that role's rule — 검토 · 조사 never edit files — before the task) ·
+  폴더 · 「작업 폴더 따로」 (tells the session to work in its own git worktree); rows can be switched off or added, and two that would
+  write in one folder get a warning. 「N개 시작」 runs every row through `sendFromSession` as if the maker had sent `new` (same checks,
+  trust questions and tabs; a row the check refuses brings the table back with the error), then tells the maker by `(알림)` what was
+  made — each answer with its short id — and what the user changed (`planDiff`). 「고쳐 달라고 하기」 sends the user's memo to the
+  maker to plan again; 취소 tells it nothing was made; × leaves the plan waiting on that session's 「편성 확인 N」 button. That
+  button (「편성」, above every session's terminal while ccm-send is on) otherwise asks the session for a plan: the user writes what
+  to build and how to split it, and it is typed into the session (`planAsk`) with the steps — look first, send a plan, don't build it.
   폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
   default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
   folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go

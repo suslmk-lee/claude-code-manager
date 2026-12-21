@@ -114,7 +114,7 @@
         <label class="no-codex"><span id="new-permission-cap">권한 모드</span> <select id="new-permission">
           <option value="">기본값</option><option>auto</option><option>acceptEdits</option><option>plan</option><option>manual</option><option>dontAsk</option><option>bypassPermissions</option>
         </select></label>
-        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 승인 · 샌드박스 없이</option><option value="ask">Codex 설정대로 (~/.codex/config.toml)</option></select></label>
+        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 묻지 않고 실행</option><option value="ask">그 CLI 설정대로 (Codex ~/.codex/config.toml · agy Auto)</option></select></label>
         <label class="no-team no-codex">Agent <input id="new-agent" placeholder="claude (기본)" autocomplete="off"></label>
       </div>
       </div>
@@ -180,6 +180,23 @@
       <p class="hint">새 경로 <span class="mono" id="move-to"></span></p>
       <div id="move-plan" class="move-plan"></div>
       <div class="row right"><button value="cancel">취소</button><button value="ok" id="move-ok" class="danger" disabled>이동</button></div>
+    </form>
+  </dialog>
+  <dialog id="dlg-plan" class="glass">
+    <div class="pl-hd"><img id="plan-lead" alt=""><div class="pl-ttl"><div id="plan-title"></div><div id="plan-why"></div></div><button id="plan-later" class="pl-x" data-tip="나중에 — 그 세션 터미널 위 「편성」 에서 다시 엽니다">×</button></div>
+    <div id="plan-rows"></div>
+    <button id="plan-add" class="pl-add">+ 하위 세션 추가</button>
+    <div id="plan-warn" class="pl-warn" hidden></div>
+    <div id="plan-err" class="pl-err" hidden></div>
+    <div id="plan-memo-box" class="pl-memo" hidden><textarea id="plan-memo" rows="2" placeholder="어떻게 고쳐 달라고 할지 — 이 메모가 그 세션에 가고, 세션이 편성안을 다시 냅니다"></textarea></div>
+    <div class="pl-ft"><button id="plan-cancel">취소</button><button id="plan-fix">고쳐 달라고 하기…</button><button id="plan-go" class="primary">시작</button></div>
+  </dialog>
+  <dialog id="dlg-plan-ask" class="glass">
+    <form method="dialog">
+      <h3>편성 — 하위 세션 여럿에게 나눠 맡기기</h3>
+      <p class="hint"><b id="plan-ask-to"></b> 에게 아래 내용을 보내면, 그 세션이 일을 살펴 역할별 편성안을 냅니다. 편성안은 편성표로 떠서 확인하고 고친 뒤 시작됩니다.</p>
+      <textarea id="plan-ask-goal" rows="6" placeholder="무엇을 만들려는지 · 어디까지 · 어떻게 나누고 싶은지 (예: Claude 가 구현, Codex 가 검토, agy 가 조사)"></textarea>
+      <div class="row right"><button value="cancel">취소</button><button value="ok" id="plan-ask-ok" class="primary">편성 부탁하기</button></div>
     </form>
   </dialog>
   <dialog id="dlg-confirm" class="glass">

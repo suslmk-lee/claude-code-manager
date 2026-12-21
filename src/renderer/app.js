@@ -803,7 +803,7 @@ function renderDetail() {
   if (foreign(s) && S.tab === 'memory') S.tab = 'transcript'; // 메모리는 Claude 것
   const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(foreign(s) ? [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>
     el('button', { class: k === S.tab ? 'active' : '', text: label, onclick: () => { S.tab = k; renderDetail(); } }))),
-    usageStrip(), shellToggleBtn());
+    usageStrip(), typeof planBtn === 'function' ? planBtn(s) : null, shellToggleBtn()); // 편성 (squad.js)
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
   const squad = el('div', { id: 'squad' }); squad.hidden = true; // 편대: 이 세션이 맡긴 하위 세션 카드 (squad.js)
   sec.replaceChildren(squad, tabs, pane); // the session head lives in the tool row now (renderAddr)
@@ -1357,7 +1357,7 @@ function teamFields() {
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
   for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || m === 'agy' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만 · agy :: 이름 · 첫 프롬프트만
   $('#new-model').closest('label').hidden = m === 'agy'; // agy 모델은 그 TUI 의 /model 로
-  for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex';
+  for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex' && m !== 'agy'; // 권한 (YOLO) :: Codex · agy
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
   const cx = m === 'codex', codexIds = CODEX_MODELS.map((o) => o.value);
   drawProfiles(who);
@@ -1390,7 +1390,7 @@ function nsSummary() {
   $('#new-sum').replaceChildren(`${cwd ? baseName(cwd) : '폴더를 고르세요'} 에서 · `, ...(away ? [el('b', { text: S.profiles.find((p) => p.id === ps.value)?.name || ps.value }), ' 의 '] : []),
     el('b', { text: WHO_NAME[WHO_OF[m]] }), ' · ', el('b', { text: RUN_NAME[m] }));
   const v = (id) => $(id).value.trim();
-  $('#new-adv-sum').textContent = (m === 'codex' ? [v('#new-model') || '기본 모델', v('#new-codex-yolo') === 'ask' ? 'Codex 설정대로' : 'YOLO']
+  $('#new-adv-sum').textContent = (m === 'codex' || m === 'agy' ? [m === 'codex' ? v('#new-model') || '기본 모델' : '', v('#new-codex-yolo') === 'ask' ? `${WHO_NAME[m]} 설정대로` : 'YOLO']
     : [v('#new-model') || '기본 모델', !$('#new-effort').disabled && v('#new-effort') ? `Effort ${v('#new-effort')}` : '', v('#new-permission') ? `권한 ${v('#new-permission')}` : '권한 기본',
       m !== 'team' && v('#new-agent') ? `Agent ${v('#new-agent')}` : '', m === 'team' && v('#new-member-model') ? `팀원 ${v('#new-member-model')}` : '']).filter(Boolean).join(' · ');
 }
@@ -1516,11 +1516,12 @@ dlg.onclose = async () => {
 };
 
 // a Codex · agy tab (the 새 세션 dialog's, ccm-send new --codex · --agy): a terminal that runs the CLI in cwd. Codex: --no-daemon
-// so this tab's codex holds the conversation itself (main.js cliPty), YOLO unless the dialog was set to ask. Its conversation,
+// so this tab's codex holds the conversation itself (main.js cliPty). Both YOLO unless the dialog was set to ask (agy: else its Auto
+// mode, whose safety check stops even a (회신) to the session that made it). Its conversation,
 // once there, takes the tab over (adoptCliTabs)
 function cliLocal(cli, { cwd, name, prompt, model, codexYolo }) {
   const args = cli === 'codex' ? ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(model ? ['-m', model] : []), ...(prompt ? [prompt] : [])]
-    : [...(model ? ['--model', model] : []), ...(prompt ? ['-i', prompt] : [])];
+    : [...(codexYolo === 'ask' ? [] : ['--dangerously-skip-permissions']), ...(model ? ['--model', model] : []), ...(prompt ? ['-i', prompt] : [])];
   return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${cli === 'codex' ? 'Codex' : 'agy'})`, cwd, args };
 }
 // ccm-send new --codex · --agy (main.js newCliFromSession): that tab added beside the others without taking the screen, its
