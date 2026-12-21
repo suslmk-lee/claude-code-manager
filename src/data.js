@@ -338,7 +338,8 @@ async function sdkLive(p = profile()) {
   return out;
 }
 // Live sessions whose turn is over while background work they started still runs (a Monitor, a background command): the
-// registry says status "shell", but `claude agents` still reports them busy, so the tab kept its 작업 중 ripple after the work ended
+// registry says status "shell", but `claude agents` still reports them busy, so the tab kept its 작업 중 ripple after the work ended —
+// they read as idle (alerts, lists) with bgWork set, and the tab shows a dim slow arc for it
 async function shellWaits(p = profile()) {
   const out = new Set();
   const dir = pdir(p, 'sessions');
@@ -392,7 +393,7 @@ async function listProfileSessions(p) {
     if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state
-    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: shell.has(a.sessionId) ? 'idle' : a.status, state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
+    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: shell.has(a.sessionId) ? 'idle' : a.status, bgWork: !!a.pid && shell.has(a.sessionId), state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
     byId.set(a.sessionId, s);
   }
   const out = [];

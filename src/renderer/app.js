@@ -645,7 +645,8 @@ const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', tex
 const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
 const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : 'claude');
 // 탭 맨 앞: 에이전트 로고가 상태 점을 겸함 — 작업 중이면 둘레를 호가 돌고, 입력 대기 · 완료는 테두리 색, 꺼지면 흑백. ⌘ 를 누르고 있으면 오른쪽 아래에 번호
-const tabIcon = (s, st, n) => { const k = cliKey(s); return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}`, 'data-tip': TAB_LOGO[k] },
+const tabIcon = (s, st, n) => { const k = cliKey(s), bg = s.bgWork && st === 'idle' && !fresh(s); // bg: the turn is over but background work it started still runs
+  return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}${bg ? ' bgw' : ''}`, 'data-tip': TAB_LOGO[k] + (bg ? '\n턴은 끝남 · 백그라운드 작업 진행 중' : '') },
   el('img', { src: `who-icons/${k}.png`, alt: '' }), n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null); };
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth · last · subs: the tree of sessions made by ccm-send new (renderSessionList)
