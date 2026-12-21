@@ -6,15 +6,16 @@ const SQ = { msgs: [], fold: localStorage.getItem('squadFold') === '1', key: '',
 const kidsOf = (id) => S.sessions.filter((x) => x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
 const SQ_SAY = { need: '입력 대기', work: '작업 중', done: '완료', idle: '쉬는 중', off: '꺼짐' };
-const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : 'Claude');
+const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : x.profile === 'samanda' ? 'SAMANDA' : 'Claude');
+const sqLogo = (cli) => `who-icons/${cli.toLowerCase()}.png`; // the 새 세션 「누구로」 card icons
 const sqAct = (x, st) => {
   const d = x.job?.detail || x.lastPrompt || x.job?.intent || '';
   return String(st === 'need' ? `? ${x.job?.needs || d || '답을 기다립니다'}` : st === 'work' ? `▸ ${d || '작업 중'}` : st === 'done' ? `✓ ${d || '끝났습니다'}`
     : st === 'idle' ? d || '다음 지시를 기다립니다' : '꺼져 있음').replace(/\s+/g, ' ');
 };
 const sqLast = (p, x) => SQ.msgs.findLast((m) => (m.from === x.sessionId && m.to === p) || (m.from === p && m.to === x.sessionId));
-const SQ_D = { spark: '<path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/>', ask: '<path d="M9 9.2a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.6v.6M12 17.4v.2"/>', ok: '<path d="M6 12.5l4 4L18 8.5"/>' };
-const sqGlyph = (st, cli) => (st === 'need' ? svgIcon(SQ_D.ask) : st === 'done' || st === 'idle' ? svgIcon(SQ_D.ok) : cli === 'Claude' ? svgIcon(SQ_D.spark) : el('b', { text: cli[0].toUpperCase() }));
+const SQ_D = { ask: '<path d="M9 9.2a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.6v.6M12 17.4v.2"/>', ok: '<path d="M6 12.5l4 4L18 8.5"/>' };
+const sqGlyph = (st, cli) => (st === 'need' ? svgIcon(SQ_D.ask) : st === 'done' || st === 'idle' ? svgIcon(SQ_D.ok) : el('img', { class: 'logo', src: sqLogo(cli), alt: '' }));
 
 api.onCcmMsg((m) => {
   if (!m?.from || !m.to) return;
@@ -86,7 +87,7 @@ function drawMap() {
   M.at = at; M.ids = kids.map((x) => x.sessionId);
   const edge = ([x, y]) => `M${px + 30},${py} C${px + 130},${py} ${x - 110},${y} ${x - 25},${y}`;
   const glyph = (st, cli) => (st === 'need' ? '<text class="q" y="5.5" text-anchor="middle">?</text>' : st === 'done' || st === 'idle' ? '<path class="g" d="M-6.5,0.5l4.3,4.3l9,-9.3"/>'
-    : cli === 'Claude' ? '<path class="g" d="M0,-7v14M-7,0h14M-5,-5l10,10M5,-5l-10,10"/>' : `<text class="l" y="4.5" text-anchor="middle">${cli[0].toUpperCase()}</text>`);
+    : `<image href="${sqLogo(cli)}" x="-13" y="-13" width="26" height="26" style="clip-path:circle(50%)"/>`);
   const node = ([x, st], [cx, cy]) => { const cli = sqCli(x); return `<g class="nd ${st}" data-id="${sqEsc(x.sessionId)}" transform="translate(${cx} ${cy})">${st === 'need' ? '<circle class="halo" r="18"/>' : ''}
     <circle class="core" r="17"/>${st === 'work' ? '<circle class="spin" r="21.5"/>' : st === 'done' || st === 'idle' ? '<circle class="ring" r="21.5"/>' : ''}${glyph(st, cli)}
     <text class="nm" x="33" y="-3">${sqEsc(clip(x.name, 34))}</text><text class="sub" x="33" y="14">${sqEsc(clip(`${cli} · ${sqAct(x, st)}`, 52))}</text></g>`; };
