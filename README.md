@@ -27,8 +27,12 @@ Install (Windows): run the NSIS setup, or `npm run install-app`, which copies `d
 `%LOCALAPPDATA%\Programs\Claude Code Manager` (a running copy is closed first, `taskkill /F` after 5s) and
 creates a Start Menu shortcut. No code signing, so SmartScreen may warn on a setup downloaded elsewhere.
 Windows pack/dist pass `-c.npmRebuild=false`: node-pty ships prebuilt binaries, so no Python / VS Build Tools.
-The bundle is unsigned (`identity: null`); a build made on this machine carries no quarantine flag and opens
-normally. node-pty's native binaries are unpacked from asar so the embedded terminal works when packaged.
+macOS builds are signed with `CCM Signing` (`build.mac.identity`), a self-signed code-signing cert in the login keychain of
+the Mac that builds releases (MAC_M1, trusted for code signing, valid to 2036). Its designated requirement pins that cert,
+so the keychain (Safe Storage) and folder (Desktop · Documents) permissions a user grants survive updates; an ad-hoc
+signature changed every build and was asked again each time. Building where the cert is missing fails (no silent ad-hoc).
+Not Apple-notarized: Gatekeeper still warns on the first open of a downloaded dmg. A build made on this machine carries
+no quarantine flag and opens normally. node-pty's native binaries are unpacked from asar so the embedded terminal works when packaged.
 The app icon is drawn in `build/icon.html` (SVG); `npm run icon` renders it to `build/icon.png`, which
 electron-builder converts to `icon.icns` (macOS) / `icon.ico` (Windows) at pack time. Dev runs (`npm start`) set the Dock icon from the PNG.
 The Agent SDK's optional platform packages (`@anthropic-ai/claude-agent-sdk-<platform>`, a bundled Claude

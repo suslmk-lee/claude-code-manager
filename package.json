@@ -49,7 +49,7 @@
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
-      "identity": "-",
+      "identity": "CCM Signing",
       "hardenedRuntime": false,
       "target": [
         "dir"
