@@ -1410,7 +1410,7 @@ $('#new-adv').onclick = () => { const open = $('#new-adv-body').hidden; $('#new-
 $('#new-persona-chips').onclick = (e) => { const b = e.target.closest('button[data-k]'); if (!b) return; $('#new-persona').value = PERSONAS[b.dataset.k]?.text || ''; drawTeam(); if (b.dataset.k === 'own') $('#new-persona').focus(); };
 for (const id of ['#new-persona', '#new-model', '#new-member-model']) $(id).addEventListener('input', drawTeam);
 $('#dlg-new .ic-lead').replaceWith(svgIcon(ICON.crown)); $('#dlg-new .ic-team').replaceWith(svgIcon(ICON.team));
-for (const [c, d] of Object.entries({ plus: ICON.plus, shell: ICON.shell, lock: ICON.lock, gear: ICON.gear, down: ICON.down })) $(`#dlg-new .ic-${c}`).replaceWith(svgIcon(d));
+for (const [c, d] of Object.entries({ plus: ICON.plus, lock: ICON.lock, gear: ICON.gear, down: ICON.down })) $(`#dlg-new .ic-${c}`)?.replaceWith(svgIcon(d)); // ?. :: 아이콘 자리를 html 에서 빼도 이후 초기화(세션 목록 …)가 멈추지 않게
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
 function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the workspace view's "여기서 새 세션"); addDirs: more folders it may read (--add-dir, 업무 건)
