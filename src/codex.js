@@ -41,7 +41,7 @@ const bin = () => findBin('codex', 'CCM_CODEX_BIN', [path.join(os.homedir(), '.l
   [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin')]); // Windows 설치 프로그램 자리
 
 // 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다 (agy 는 presence/<id>.lock, src/agy.js).
-// 파일이 남아 있을 수 있어 lsof 로 열린 것만 (2초 캐시) → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
+// 파일이 남아 있을 수 있어 lsof (Windows 는 winproc.js) 로 열린 것만 (2초 캐시) → Map<세션 id, 잠금을 연 pid> (ccm-send 가 이 pid 로 어느 탭의 codex 인지 찾는다)
 const LOCKS = path.join(HOME, 'thread-writer-locks');
 function lockWatch(dir) {
   let at = 0, key0 = '', map = new Map(), run = null; // run :: 도는 중인 조회 (동시에 불려도 lsof 는 한 번, 모두 그 결과를 기다림)
@@ -49,7 +49,7 @@ function lockWatch(dir) {
     const locks = (await fsp.readdir(dir).catch(() => [])).filter((f) => /^[0-9a-f-]{36}\.lock$/.test(f)), key = locks.join();
     if (Date.now() - at < 2000 && key === key0) return map; // 잠금이 새로 생기거나 사라졌으면 바로 다시 본다
     if (run?.key === key) return run.p;
-    const p = (!locks.length || process.platform === 'win32' ? Promise.resolve(new Map()) : new Promise((res) => execFile('lsof', ['-w', '-Fpn', '+d', dir], (_e, out) => { // exit 1 = 열린 것 일부만: 결과는 그대로
+    const p = (!locks.length ? Promise.resolve(new Map()) : process.platform === 'win32' ? require('./winproc').holders(dir) : new Promise((res) => execFile('lsof', ['-w', '-Fpn', '+d', dir], (_e, out) => { // exit 1 = 열린 것 일부만: 결과는 그대로
       const m = new Map(); let pid = 0;
       for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = Number(l.slice(1)); const id = l.match(/^n.*\/([0-9a-f-]{36})\.lock$/)?.[1]; if (id && !m.has(id)) m.set(id, pid); }
       res(m);

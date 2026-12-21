@@ -300,14 +300,13 @@ ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profi
 // a Codex session's lock holder → the CCM Codex tab it runs under. CCM 탭은 codex --no-daemon 으로 띄워 그 탭의 codex 가 잠금을 직접 쥔다;
 // 공유 백그라운드 서버 (codex app-server) 가 쥔 대화는 그 서버를 띄운 터미널 아래로 보여 탭과 짝지으면 안 된다 → Codex 탭 터미널만 본다
 const cliPtys = new Map(); // pty id → 'codex' | 'agy'
-function cliPty(pid, kind) {
-  if (!pid) return Promise.resolve(null);
-  return new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) => {
-    const parent = new Map(String(out || '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)));
-    const mine = new Map([...ptys].filter(([id]) => cliPtys.get(id) === kind).map(([id, p]) => [p.pid, id]));
-    for (let x = pid, n = 0; x > 1 && n < 30; x = parent.get(x), n++) if (mine.has(x)) return res(mine.get(x));
-    res(null);
-  }));
+async function cliPty(pid, kind) {
+  if (!pid) return null;
+  const parent = isWin ? await require('./winproc').parents() : await new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) =>
+    res(new Map(String(out || '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number))))));
+  const mine = new Map([...ptys].filter(([id]) => cliPtys.get(id) === kind).map(([id, p]) => [p.pid, id]));
+  for (let x = pid, n = 0; x > 1 && n < 30; x = parent.get(x), n++) if (mine.has(x)) return mine.get(x);
+  return null;
 }
 // Type a message into a running background session through its attach client (hidden one if the terminal tab is closed).
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

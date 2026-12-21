@@ -92,7 +92,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   is off and the `-shm` is gone); turns and tokens from `brain/<id>/.system_generated/logs/transcript_full.jsonl`. The index
   has the folder only for `agy -p`; a TUI conversation's folder comes from the run log `log/cli-*.log` (its workspace line and
   the conversation ids it names), then `cache/last_conversations.json`. Running = a process holds `presence/<id>.lock` open
-  (lsof, like Codex's locks); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
+  (lsof, like Codex's locks; on Windows `src/winproc.js`, one hidden PowerShell that also gives the parent pids); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
   events while agy runs, so the list reloads on `jetbox_summaries_proto.pb`, which agy swaps in at each start and finish.
   `AGY_HOME` points it elsewhere (tests).
 - **대화 tab: tool rows hidden by default** — ⚙ tool calls (Bash, Write, …) and their 도구 결과 rows are hidden
