@@ -220,6 +220,32 @@ test('writeMemory / deleteMemory keep MEMORY.md in sync', async () => {
   await assert.rejects(data.deleteMemory('/etc/hosts'));
 });
 
+test('agentsCached runs claude agents again only when the registry or a job state changes', async () => {
+  const bin = path.join(tmp, 'fake-claude.sh'), log = path.join(tmp, 'agents-calls'), reg = path.join(tmp, 'sessions', '126.json');
+  fs.writeFileSync(bin, `#!/bin/sh\necho x >> '${log}'\necho '[]'\n`, { mode: 0o755 });
+  fs.mkdirSync(path.join(tmp, 'sessions'), { recursive: true });
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0);
+  const saved = process.env.CLAUDE_BIN; process.env.CLAUDE_BIN = bin;
+  try {
+    fs.writeFileSync(reg, JSON.stringify({ pid: 126, sessionId: 'reg-change', kind: 'interactive', status: 'busy', updatedAt: 1 }));
+    await data.agentsCached(); await data.agentsCached();
+    assert.equal(calls(), 1, 'nothing changed: the last answer stands');
+    fs.writeFileSync(reg, JSON.stringify({ pid: 126, sessionId: 'reg-change', kind: 'interactive', status: 'busy', updatedAt: 2 }));
+    await data.agentsCached();
+    assert.equal(calls(), 1, 'a heartbeat (updatedAt) alone is not a change');
+    fs.writeFileSync(reg, JSON.stringify({ pid: 126, sessionId: 'reg-change', kind: 'interactive', status: 'waiting', updatedAt: 3 }));
+    await data.agentsCached();
+    assert.equal(calls(), 2, 'busy → waiting asks again');
+    fs.mkdirSync(path.join(tmp, 'jobs', 'reg-chan'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'jobs', 'reg-chan', 'state.json'), JSON.stringify({ state: 'blocked' }));
+    await data.agentsCached();
+    assert.equal(calls(), 3, 'a job state asks again');
+  } finally {
+    process.env.CLAUDE_BIN = saved;
+    fs.rmSync(reg, { force: true }); fs.rmSync(path.join(tmp, 'jobs', 'reg-chan'), { recursive: true, force: true });
+  }
+});
+
 test('liveVersions reads the sessions registry; cliVersion tolerates a missing CLI', async () => {
   fs.mkdirSync(path.join(tmp, 'sessions'), { recursive: true });
   fs.writeFileSync(path.join(tmp, 'sessions', '123.json'), JSON.stringify({ pid: 123, sessionId: sid, version: '2.1.290', kind: 'bg' }));

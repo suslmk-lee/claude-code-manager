@@ -128,6 +128,23 @@ async function listAgents(p = profile()) {
   if (code !== 0) return [];
   try { return JSON.parse(stdout); } catch { return []; }
 }
+// `claude agents` starts Claude Code (~0.4 s of CPU) and the list refreshed on every change — every 0.5 s while a session worked, about
+// half a core on each PC. What it reports comes from the registry (sessions/<pid>.json: which run, status busy · idle · waiting · shell)
+// and the jobs' state.json (working · blocked · done): its last answer stands while those still say the same, 30 s at most
+const agentsSeen = new Map(); // profile id → { key, at, list }
+async function agentsCached(p = profile()) {
+  const reg = [], jobs = [];
+  for (const f of (await fsp.readdir(pdir(p, 'sessions')).catch(() => [])).filter((f) => f.endsWith('.json')).sort()) {
+    const d = await readJson(pdir(p, 'sessions', f), null);
+    if (d) reg.push([d.pid, d.sessionId, d.status, d.name, d.cwd, d.kind]);
+  }
+  for (const j of (await fsp.readdir(pdir(p, 'jobs')).catch(() => [])).sort()) jobs.push([j, (await readJson(pdir(p, 'jobs', j, 'state.json'), null))?.state]);
+  const key = JSON.stringify([reg, jobs]), seen = agentsSeen.get(p.id);
+  if (seen && seen.key === key && Date.now() - seen.at < 30000) return seen.list;
+  const list = await listAgents(p);
+  agentsSeen.set(p.id, { key, at: Date.now(), list });
+  return list;
+}
 
 // history.jsonl: one line per prompt → cheap index of every session with its real cwd.
 async function readHistory(p = profile()) {
@@ -366,7 +383,7 @@ async function listSessions() {
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
-  const [agents, history, pins, versions, sdk, shell] = await Promise.all([listAgents(p), readHistory(p), readPins(p), liveVersions(p), sdkLive(p), shellWaits(p)]);
+  const [agents, history, pins, versions, sdk, shell] = await Promise.all([agentsCached(p), readHistory(p), readPins(p), liveVersions(p), sdkLive(p), shellWaits(p)]);
   const byId = new Map();
   const projects = pdir(p, 'projects');
   let dirs = [];
@@ -717,7 +734,7 @@ function parseFrontmatter(text) {
 async function projectLabels() {
   const map = {};
   for (const p of profiles()) {
-    const [history, agents] = await Promise.all([readHistory(p), listAgents(p)]);
+    const [history, agents] = await Promise.all([readHistory(p), agentsCached(p)]);
     for (const h of history.values()) if (h.project) map[encodeProject(h.project)] = h.project;
     for (const a of agents) if (a.cwd) map[encodeProject(a.cwd)] = a.cwd;
   }
@@ -994,5 +1011,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };
