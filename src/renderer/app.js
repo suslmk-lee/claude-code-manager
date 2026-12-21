@@ -294,7 +294,7 @@ function renderTabs() {
       el('span', { class: `glyph ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}` }),
       n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null, // shown while ⌘ is held (keys-held below)
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
-      isAway(s) ? null : tabLogo(s) || profileBadge(s), // 탭은 좁아 글자 대신 작은 로고 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
+      isAway(s) ? null : tabLogo(s), !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // 탭은 좁아 글자 대신 작은 로고 (Claude 의 다른 프로필은 그 이름도) // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       fam.has(s.sessionId) ? famRing(s, fam.get(s.sessionId)) : null,
@@ -652,8 +652,9 @@ const subTwig = (s) => { if (!s.madeBy) return null; const i = svgIcon(ICON.twig
 const SUBTREE = { mid: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/><path d="M5 12v18"/>', last: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/>' };
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' })
   : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
-const TAB_LOGO = { codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
-const tabLogo = (s) => { const k = isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : ''; return k ? el('img', { class: `tlogo ${k}`, src: `who-icons/${k}.png`, alt: '', 'data-tip': TAB_LOGO[k] }) : null; };
+const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
+const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : 'claude');
+const tabLogo = (s) => { const k = cliKey(s); return el('img', { class: `tlogo ${k}`, src: `who-icons/${k}.png`, alt: '', 'data-tip': TAB_LOGO[k] }); };
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth · last · subs: the tree of sessions made by ccm-send new (renderSessionList)
   const st = activity(s);
