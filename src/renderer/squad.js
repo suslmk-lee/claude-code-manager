@@ -66,7 +66,7 @@ function sqCard(x, st, act, m) {
 function sqTidy(e, list) {
   e.stopPropagation(); hideTip();
   const r = e.currentTarget.getBoundingClientRect(); // under the button, also when pressed from the keyboard
-  const many = list.length > 1, one = list[0], dels = list.filter((x) => !foreign(x)); // Codex · agy: CCM has no way to delete them
+  const many = list.length > 1, one = list[0];
   const run = async (fn) => {
     const fail = [];
     for (const x of list) { const s = S.sessions.find((y) => y.sessionId === x.sessionId); if (!s || (many && s.live)) continue; try { await fn(s); } catch (err) { fail.push(`${x.name}: ${String(err.message).replace(/^.*?Error: /, '')}`); } } // woken since the click: left alone
@@ -75,10 +75,10 @@ function sqTidy(e, list) {
   showMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
     el('div', { class: 'hd' }, el('b', { text: many ? `꺼진 하위 세션 ${list.length}개` : one.name })), ctxSep(),
     ctxItem(ICON.box, many ? '모두 보관' : '보관', () => run((s) => api.ccmsendArchive(s.sessionId)), '목록에서만 뺌 · 기록은 유지'),
-    dels.length ? ctxItem(ICON.trash, many ? '모두 삭제…' : '삭제…', async () => {
+    foreign(one) && !many && one.live ? null : ctxItem(ICON.trash, many ? '모두 삭제…' : '삭제…', async () => {
       if (!many) return deleteFlow(one, { purge: one.kind === 'background' });
-      if (await askConfirm(`꺼진 하위 세션 ${dels.length}개와 그 대화 기록을 모두 영구 삭제할까요?\n되돌릴 수 없습니다.\n\n${dels.map((x) => `· ${x.name}`).join('\n')}${dels.length < list.length ? '\n\nCodex · agy 세션은 삭제할 수 없어 그대로 둡니다 (보관은 됩니다).' : ''}`, { title: '하위 세션 삭제', ok: '삭제' })) run(async (s) => { if (foreign(s)) return; await purgeSession(s); closeTab(s.sessionId); });
-    }, '세션 + 대화 기록', 'danger') : null,
+      if (await askConfirm(`꺼진 하위 세션 ${list.length}개와 그 대화 기록을 모두 영구 삭제할까요?\n되돌릴 수 없습니다.\n\n${list.map((x) => `· ${x.name}`).join('\n')}`, { title: '하위 세션 삭제', ok: '삭제' })) run(async (s) => { await purgeSession(s); closeTab(s.sessionId); });
+    }, '세션 + 대화 기록', 'danger'),
   ]);
 }
 

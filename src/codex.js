@@ -219,4 +219,14 @@ function skillDescArgs() {
   }
   return descSeen.get(b)[1];
 }
-module.exports = { HOME, SESSIONS, LOCKS, bin, findBin, skillDescArgs, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+// 완전 삭제 :: 그 CLI 자신의 명령으로 (codex delete · agy conversations clean), 기록과 색인을 함께 지운다. 켜져 있는 대화는 지우지 않는다
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], list = listSessions, label = 'Codex' } = {}) {
+  if (!UUID.test(sessionId)) throw new Error('bad id'); // never an option of the command
+  if (!exe) throw new Error(`이 PC 에 ${label} CLI 가 없습니다.`);
+  if ((await list()).find((s) => s.sessionId === sessionId)?.live) throw new Error(`실행 중인 ${label} 세션입니다. 끝낸 뒤 삭제하세요.`);
+  const cmd = /\.cmd$/i.test(exe); // Windows: a .cmd runs only through the shell
+  await new Promise((res, rej) => require('child_process').execFile(cmd ? `"${exe}"` : exe, [...args, sessionId], { timeout: 30000, shell: cmd }, (e, out, err) => (e ? rej(new Error(`${label} 삭제 실패: ${String(err || out || e.message).trim().slice(-300)}`)) : res())));
+  return true;
+}
+module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };

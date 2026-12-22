@@ -81,6 +81,7 @@ ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
+ipcMain.handle('cli:delete', (_e, kind, id) => (kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
 ipcMain.handle('agy:usage', () => agy.usage());
 // 계정 창 :: 설치된 CLI (Codex · agy) 만 · 버전은 10분 캐시 (실행 파일을 띄워야 알 수 있음)
 const cliVer = new Map();
@@ -452,18 +453,18 @@ const owns = () => (OWN ||= ccmsend.owners(OWNERS));
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
-async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan }) {
+async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
   if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
     const m = ccmsend.pickModel({ model, why }, pickModels); if (m.error) return m;
-    const r = await sendFromSession(me, { to, text, cwd, model: m.model, cli });
+    const r = await sendFromSession(me, { to, text, cwd, model: m.model, cli, solo });
     return r.text ? { ...r, text: `${r.text} · ${m.note}` } : r;
   }
   const all = withOwners(await allSessions());
-  const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act });
+  const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo });
   if (r.act) return haltFromSession(r);
-  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra }; saveOwns(); };
+  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }) }; saveOwns(); };
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
   if (r.create?.samanda) return trustGate('samanda', r, () => newSamanda(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other

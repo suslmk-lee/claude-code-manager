@@ -1615,6 +1615,7 @@ function showCtx(e, s) {
     t?.ptyId ? ctxItem(ICON.stop, '끝내기', () => api.ptyKill(t.ptyId), `이 탭의 ${cliName(s)} · 기록은 그대로`)
       : !s.live && !s.local ? ctxItem(ICON.play, '이어가기', () => { openSession(id); S.tab = 'terminal'; renderDetail(); attach(s); }, isAgy(s) ? 'agy --conversation' : 'codex resume') : null,
     ctxSep(), close, kin,
+    s.live || s.local || isAway(s) ? null : ctxItem(ICON.trash, '완전 삭제…', () => deleteFlow(s), '세션 + 대화 기록', 'danger'),
   ] : [
     ...head, ...open,
     t?.ptyId ? ctxItem(t.direct ? ICON.stop : ICON.detach, t.direct ? '끝내기' : s.live ? '떼기' : '터미널 닫기', () => api.ptyKill(t.ptyId), t.direct ? '이 탭의 Claude · 기록은 그대로' : s.live ? 'detach' : null)
@@ -1693,7 +1694,10 @@ function askConfirm(body, { title = '확인', ok = '확인', danger = true, noti
   return new Promise((res) => { d.onclose = () => res(d.returnValue === 'ok'); d.returnValue = ''; d.showModal(); (notice ? b : c).focus(); });
 }
 async function deleteFlow(s, { purge = false } = {}) {
-  if (s.kind === 'background') {
+  if (foreign(s)) {
+    if (!(await askConfirm(`"${s.name}" ${cliName(s)} 세션과 대화 기록을 영구 삭제할까요?\n이 세션은 더 이상 이어갈 수 없습니다.`, { title: '완전 삭제', ok: '삭제' }))) return;
+    try { await purgeSession(s); } catch (e) { return alert(String(e.message).replace(/^.*?Error: /, '')); }
+  } else if (s.kind === 'background') {
     const what = purge ? '세션과 대화 기록(트랜스크립트)을 모두 영구 삭제할까요?\n이 세션은 더 이상 이어갈 수 없습니다.' : '백그라운드 세션을 삭제할까요?\n대화 기록(트랜스크립트)은 남아 「트랜스크립트만」 그룹에서 다시 이어갈 수 있습니다.';
     if (!(await askConfirm(`"${s.name}" ${s.live ? '(실행 중이라 먼저 중지합니다) ' : ''}${what}`, { title: purge ? '완전 삭제' : '세션 삭제', ok: '삭제' }))) return;
     if (s.live) await api.agentAction('stop', s.short, s.profile);
@@ -1753,13 +1757,14 @@ function renderArchive() {
     el('span', { class: 'f', text: `${fmtAgo(s.archived.at)} · ${s.archived.auto ? 'CCM 자동 정리' : s.archived.by}${s.archived.reason ? ` — ${s.archived.reason}` : ''}` }),
     el('span', { class: 'acts' },
       el('button', { type: 'button', text: '꺼내기', 'data-tip': '세션 목록으로 돌려놓음 (켜지는 않음)', onclick: () => api.ccmsendUnarchive(s.sessionId).then(loadSessions) }),
-      s.provider === 'codex' || s.provider === 'agy' ? null : el('button', { type: 'button', class: 'danger', text: '완전 삭제', onclick: () => deleteFlow(s, { purge: s.kind === 'background' }) }))))
+      el('button', { type: 'button', class: 'danger', text: '완전 삭제', onclick: () => deleteFlow(s, { purge: s.kind === 'background' }) }))))
     : [el('p', { class: 'msg', text: '보관한 세션이 없습니다' })]));
 }
 $('#btn-archive').onclick = () => { renderArchive(); $('#dlg-archive').showModal(); };
 // main.js archive :: a session just archived leaves the tabs (even the one on screen) and the list
 function ccmArchived(id) { if (S.tabs.includes(id)) closeTab(id); return loadSessions(); }
 async function purgeSession(s) { // not live
+  if (foreign(s)) return api.cliDelete(s.provider, s.sessionId);
   if (s.kind === 'background') { const r = await api.agentAction('rm', s.short, s.profile); if (!r.ok) throw new Error(r.output || 'rm 실패'); }
   if (s.file) await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile });
 }

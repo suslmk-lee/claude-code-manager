@@ -260,6 +260,8 @@ function wmWorkCard(m, answer) {
   const field = (label, value, set, opt = {}) => el('div', { class: 'wmr-row' }, el('label', { text: label }),
     el(opt.area ? 'textarea' : 'input', { class: 'wmr-in' + (opt.mono ? ' mono' : ''), [opt.area ? 'text' : 'value']: value, placeholder: opt.ph || '', rows: opt.area ? 4 : undefined, spellcheck: false, oninput: (e) => { set(e.target.value); changed(); } }));
   const url = field('주소', ed.url || '', (v) => { ed.url = v.trim(); }, { mono: true, ph: 'https://git… 또는 git@…' });
+  const more = el('div', { class: 'wmr-row' }, el('label', { text: '하위' }), el('input', { class: 'wmr-in', 'aria-label': '하위 폴더 추가', placeholder: '하위 폴더 이름 · Enter 로 추가 (예: 회의)', spellcheck: false,
+    onchange: (e) => { const v = e.target.value.trim(); e.target.value = ''; if (v && !(ed.subfolders || []).includes(v)) { ed.subfolders = [...(ed.subfolders || []), v]; changed(); } } })); // change: Enter, or leaving the box for 만들기
   const draw = () => {
     flow.replaceChildren(...wmFlow(pl, ed, (s) => { ed.subfolders = (ed.subfolders || []).filter((x) => x.replace(/\/+$/, '').trim() !== s); changed(); }));
     top.replaceChildren(...[
@@ -287,7 +289,7 @@ function wmWorkCard(m, answer) {
   }, 250); };
   draw(); if (m.title) make.disabled = true;
   const card = el('div', { class: 'ccmy-msg confirm wmr' }, head, top, flow, where, err,
-    el('div', { class: 'wmr-ctl' }, field('이름', ed.name || '', (v) => { ed.name = v; }, { ph: '사람이 읽는 이름' }), field('폴더', ed.folder || '', (v) => { ed.folder = v.trim(); }, { mono: true, ph: '영문 소문자 · 숫자 · 하이픈' }), code, url,
+    el('div', { class: 'wmr-ctl' }, field('이름', ed.name || '', (v) => { ed.name = v; }, { ph: '사람이 읽는 이름' }), field('폴더', ed.folder || '', (v) => { ed.folder = v.trim(); }, { mono: true, ph: '영문 소문자 · 숫자 · 하이픈' }), more, code, url,
       ed.session && !m.title ? field('세션', ed.session.name, (v) => { ed.session.name = v; }) : null, ed.session ? field('첫 지시', ed.session.prompt, (v) => { ed.session.prompt = v; }, { area: true, ph: '비워 두면 세션 없이 만듭니다' }) : null),
     el('div', { class: 'wmr-lock' }, '이미 있는 폴더 · 줄은 덮어쓰지 않습니다 · 개인 폴더는 WORKMAP.md 에 넣지 않습니다'),
     el('div', { class: 'ccmy-acts' }, ...acts));
@@ -296,7 +298,7 @@ function wmWorkCard(m, answer) {
 }
 // 업무 건 화면의 「새 업무」 · 「하위 건」: CCMy 와 같은 카드를 빈 채로 창에 띄우고, 누르면 모델 없이 바로 만든다. 끝나면 같은 결과 카드
 const wmBlank = (pl, ed) => { const up = WM.data.items.find((x) => x.name === ed.parent), folder = ed.folder || '폴더-이름', cat = up?.cat || ed.category;
-  return { ...pl, own: ed.own, name: ed.name.trim() || '이름 없음', folder, cat, catTitle: ed.own ? '개인 폴더' : up?.catTitle || WM_CATS.find(([k]) => k === cat)[1], parent: up?.name || null, subs: [], code: null, doc: ed.own ? folder : `${up ? up.docs[0] : `biz/${cat}`}/${folder}` }; };
+  return { ...pl, own: ed.own, name: ed.name.trim() || '이름 없음', folder, cat, catTitle: ed.own ? '개인 폴더' : up?.catTitle || WM_CATS.find(([k]) => k === cat)[1], parent: up?.name || null, subs: ed.subfolders || [], code: null, doc: ed.own ? folder : `${up ? up.docs[0] : `biz/${cat}`}/${folder}` }; };
 function wmNew(parent) {
   const d = WM.data, dlg = $('#dlg-work'), inp = { name: '', folder: '', category: 'internal', ...(parent ? { parent } : {}), session: { name: '', prompt: '' } };
   const m = { state: 'ask', title: parent ? '하위 건 추가' : '새 업무', inp, plan: wmBlank({ root: d.root, create: !d.exists, parents: d.items.filter((x) => x.docs.length).map((x) => ({ name: x.name, catTitle: x.catTitle })) }, inp) };

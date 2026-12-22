@@ -122,3 +122,14 @@ test('skillDescArgs turns skill descriptions back on only for a Codex that has t
     assert.deepEqual(codex.skillDescArgs(), []);
   } finally { if (was === undefined) delete process.env.CCM_CODEX_BIN; else process.env.CCM_CODEX_BIN = was; }
 });
+test('remove: the CLI\'s own delete with that id, never a running one or something that is not an id', { skip: process.platform === 'win32' }, async () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), { remove } = require('../src/codex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-rm-')), exe = path.join(dir, 'codex'), id = '01a29c79-0000-7000-8000-000000000001';
+  try {
+    fs.writeFileSync(exe, `#!/bin/sh\necho "$@" >> "${dir}/ran"\n[ "$3" = "${id}" ] || { echo nope >&2; exit 1; }\n`, { mode: 0o755 });
+    const go = (x, live) => remove(x, { exe, list: async () => [{ sessionId: x, live }] });
+    await assert.rejects(go(id, true), /실행 중/); await assert.rejects(go('--all', false), /bad id/); assert.ok(!fs.existsSync(path.join(dir, 'ran')));
+    await go(id, false); assert.equal(fs.readFileSync(path.join(dir, 'ran'), 'utf8'), `delete --force ${id}\n`);
+    await assert.rejects(go(id.replace(/1$/, '2'), false), /삭제 실패: nope/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

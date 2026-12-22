@@ -170,6 +170,7 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   // ccm-send new: a session to start on the sender's PC and profile, its first message headed like any other
   const n = ccmsend.resolve(all, 's-2', { to: 'api', text: '로그인 만들어', cwd: '/w/api' });
   assert.deepEqual(n.create, { cwd: '/w/api', name: 'api', profile: '@MAC_M1' }); assert.match(n.text, /^\[CCM \(c502e4a2\) → api\] 로그인 만들어\n\(결과를 돌려줄 때는 ccm-send 스킬로 `ccm-send c502e4a2 \(회신\)/);
+  assert.equal(ccmsend.resolve(all, 's-2', { to: 'api', text: '로그인 만들어', cwd: '/w/api', solo: true }).text, '[CCM (c502e4a2) → api] 로그인 만들어'); // --solo: no (회신) asked for
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'dup', text: 'x', cwd: '/w' }).error, /이미 실행 중/);
   assert.ok(ccmsend.resolve(all, 's-2', { to: 'dup', text: 'x', cwd: '/w' }).create); // that name runs on another PC only
   // --model: a value only (never an option of its own); --codex · --agy: a tab in this CCM's window, no profile, not from a 원격 PC

@@ -66,11 +66,17 @@ test('원격 PC host: ccm-show sends the files up as an event', { skip: process.
     p.stdin.write(JSON.stringify({ id: 7, fn: 'msgDone', args: [msg.id, { text: '보냄: mate (aaaa1111)' }] }) + '\n');
     assert.deepEqual(await sent, { code: 0, out: '보냄: mate (aaaa1111)\n' });
     // ccm-send new from here: its folder (on this PC) and options go up too, or the CCM takes the name for a session to send to
-    const made = new Promise((res) => { const c = spawn(send, ['new', '--model', 'opus', work, 'api', '로그인'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
+    const made = new Promise((res) => { const c = spawn(send, ['new', '--model', 'opus', '--why', '설계', '--solo', work, 'api', '로그인'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
     let nw; for (const t0 = Date.now(); !(nw = evs.find((e) => e.ev === 'msg' && e.args.cwd)) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
-    assert.deepEqual(nw.args, { to: 'api', text: '로그인', cwd: work, model: 'opus' });
+    assert.deepEqual(nw.args, { to: 'api', text: '로그인', cwd: work, model: 'opus', why: '설계', solo: true });
     p.stdin.write(JSON.stringify({ id: 8, fn: 'msgDone', args: [nw.id, { text: '만듦' }] }) + '\n');
     assert.equal(await made, 0);
+    // ccm-send plan from here: the whole plan goes up (the CCM's window shows it)
+    const planned = new Promise((res) => { const c = spawn(send, ['plan', JSON.stringify({ sessions: [{ name: 'a', dir: work, task: '일' }] })], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
+    let pl; for (const t0 = Date.now(); !(pl = evs.find((e) => e.ev === 'msg' && e.args.plan)) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual([Object.keys(pl.args), pl.args.plan.sessions[0].name, pl.args.plan.sessions[0].dir], [['plan'], 'a', work]);
+    p.stdin.write(JSON.stringify({ id: 10, fn: 'msgDone', args: [pl.id, { text: '띄움' }] }) + '\n');
+    assert.equal(await planned, 0);
     // ccm-send stop from here: the act and its reason go up (the CCM checks who made the session)
     const halted = new Promise((res) => { const c = spawn(send, ['stop', 'f3cb3828', '다른', '모델로', '넘어감'], { env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-9' } }); c.on('close', res); });
     let st; for (const t0 = Date.now(); !(st = evs.find((e) => e.ev === 'msg' && e.args.act)) && Date.now() - t0 < 10000;) await new Promise((r) => setTimeout(r, 50));
