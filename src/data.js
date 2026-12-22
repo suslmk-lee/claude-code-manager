@@ -599,17 +599,24 @@ function ingestTurn(line, turns) {
     if (!(last?.kind === 'recap' && last.text === d.content)) turns.push({ ...base, role: 'meta', kind: 'recap', text: String(d.content) });
   }
 }
-const TR_CACHE = new Map(); // sessionId → { size, mtime, turns } — ponytail: small LRU, whole-file parse
+const TR_CACHE = new Map(); // sessionId → { file, ino, offset, turns, ctx, run } — small LRU. Transcripts only grow: after the first read, only what was added
 async function loadTurns(file, sessionId) {
   const st = await fsp.stat(file);
-  const c = TR_CACHE.get(sessionId);
-  if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.turns;
-  const turns = [], ctx = {};
-  await streamLines(file, 0, turnReader(file, turns, ctx));
-  turns.forEach((t, i) => { t.i = i; });
-  TR_CACHE.set(sessionId, { size: st.size, mtime: st.mtimeMs, turns });
-  if (TR_CACHE.size > 8) TR_CACHE.delete(TR_CACHE.keys().next().value);
-  return turns;
+  let c = TR_CACHE.get(sessionId);
+  if (!c || c.file !== file || c.ino !== st.ino || st.size < c.offset) {
+    c = { file, ino: st.ino, offset: 0, turns: [], ctx: {}, run: Promise.resolve() };
+    TR_CACHE.set(sessionId, c);
+    if (TR_CACHE.size > 8) TR_CACHE.delete(TR_CACHE.keys().next().value);
+  }
+  const mine = c;
+  mine.run = mine.run.then(async () => { // one read at a time: two at once would add the same lines twice
+    if (st.size <= mine.offset) return;
+    const n = mine.turns.length;
+    mine.offset = await streamLines(file, mine.offset, turnReader(file, mine.turns, mine.ctx));
+    for (let i = n; i < mine.turns.length; i++) mine.turns[i].i = i;
+  });
+  try { await mine.run; } catch (e) { if (TR_CACHE.get(sessionId) === mine) TR_CACHE.delete(sessionId); throw e; } // half read: start over next time
+  return mine.turns;
 }
 async function findTranscript(sessionId) {
   if (!UUID.test(sessionId)) return null;

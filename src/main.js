@@ -56,6 +56,7 @@ function createWindow() {
   // Everything the page owns dies with the page: on close, and on a reload (보기 → Reload) too. Reusing a live attach pty
   // after a reload would hand the fresh xterm a TUI whose init (alternate screen, mouse tracking…) was sent to the old one.
   const releasePageResources = () => { for (const p of ptys.values()) p.kill(); ptys.clear(); attachPtys.clear(); ptyLast.clear(); chat.closeAll(); ccmy.close(); stopTail(); };
+  win.on('blur', () => send('win:rest', true)); win.on('focus', () => send('win:rest', false)); // endless animations stop while another app is in front (style.css --rest)
   win.on('closed', () => { win = null; releasePageResources(); });
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) releasePageResources(); });
   // links in rendered markdown open in the browser; the window itself never navigates away

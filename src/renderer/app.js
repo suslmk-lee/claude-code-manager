@@ -134,7 +134,7 @@ async function loadSessions() {
   syncTeam();
   renderSessionList();
   renderTabs(); paintFolds();
-  for (const a of document.getAnimations()) if (a.animationName === 'ripple') a.startTime = 0; // the rebuilt dots ripple on one shared clock: restarting each refresh (~1s, the ripple is 2s) made them blink
+  for (const a of document.getAnimations()) if (a.animationName === 'ripple' && a.playState === 'running') a.startTime = 0; // the rebuilt dots ripple on one shared clock: restarting each refresh (~1s, the ripple is 2s) made them blink
   const s = cur(); renderAddr(); // live refresh touches the tool row only, so the terminal keeps focus
   if (typeof renderSquad === 'function') renderSquad(); // the cards of the sessions it made, redrawn only when they changed
   // the other terminal ran /background (or ←): the session is now daemon-owned, so swap the live log for the real TUI
@@ -888,6 +888,10 @@ function newXterm({ localClicks, swallow } = {}) {
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, ...xtermOptions() }); // theme + font from termlook.js (user-chosen, persisted)
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  // xterm 5.5 keeps a record for every link drawn, and a fullscreen TUI's screen never scrolls them away: a redrawn link added about 1KB each
+  // time, for as long as the tab was open. The address as its id makes a redraw reuse the record it has. xterm internals, guarded.
+  const links = term._core?._oscLinkService;
+  if (links?.registerLink) { const reg = links.registerLink.bind(links); links.registerLink = (d) => reg(d.id ? d : { ...d, id: d.uri }); }
   const box = el('div', { class: 'term-box' });
   term.open(box);
   term.attachCustomKeyEventHandler((e) => {
@@ -1913,6 +1917,7 @@ function brButton(s) {
 
 // ---------- live updates ----------
 api.onSessionsChanged(loadSessions);
+api.onRest((on) => document.documentElement.classList.toggle('rest', on));
 api.onTeamChanged(() => loadSessions()); // 협업 모드: a member added or taken out (src/team.js)
 api.onMemoryChanged(() => { S.memory = null; if (S.view === 'memory') loadMemory(); });
 function refreshAll() { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); } // 설정 › 정보 · 업데이트, palette

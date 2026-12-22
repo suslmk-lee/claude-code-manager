@@ -178,6 +178,16 @@ test('transcript turns and full-text search', async () => {
   const hits = await data.searchTranscripts('needle');
   assert.deepEqual(hits.map((h) => [h.i, h.role]).sort(), [[0, 'user'], [2, 'tool']]);
   assert.equal(await data.transcript('../etc'), null);
+  // grown: only the added lines are read (the start of the file is no longer what it was, and nobody notices), once even when asked twice at the same time
+  const fd = fs.openSync(f, 'r+'); fs.writeSync(fd, 'x'.repeat(20), 0); fs.closeSync(fd);
+  const add = line({ type: 'assistant', timestamp: '2026-10-07T01:00:09.000Z', uuid: 'a3', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'More.' }] } });
+  fs.appendFileSync(f, add + add.slice(0, 40)); // the second line is still being written
+  const [g1, g2] = await Promise.all([data.transcript(sid2), data.transcript(sid2)]);
+  assert.deepEqual([g1.total, g2.total, g1.turns[7].text, g1.turns[7].i], [8, 8, 'More.', 7]);
+  fs.appendFileSync(f, add.slice(40));
+  assert.equal((await data.transcript(sid2)).total, 9);
+  fs.writeFileSync(f, add); // written anew, shorter: from the start again
+  assert.deepEqual((await data.transcript(sid2)).turns.map((x) => [x.i, x.text]), [[0, 'More.']]);
 });
 
 test('tailTurns :: 파일 끝만 · 긴 답도 자르지 않음 (끝 질문), 바뀌지 않으면 캐시', async () => {
