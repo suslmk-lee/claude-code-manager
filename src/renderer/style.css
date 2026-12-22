@@ -1510,14 +1510,14 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 .sq-card.off { opacity:.75; }
 .sq-av { position:relative; width:40px; height:40px; border-radius:50%; flex:none; display:grid; place-items:center; color:var(--dim); background:color-mix(in srgb, var(--dim) 35%, transparent); }
 .sq-av::after { content:''; position:absolute; inset:3px; border-radius:50%; background:var(--cb); }
-.sq-av > svg, .sq-av > img { position:relative; z-index:1; }
+.sq-av > img { position:relative; z-index:1; }
 .sq-av img.logo { width:calc(100% - 8px); height:calc(100% - 8px); border-radius:50%; } /* inside the 3px state ring */
 .sq-av img.logo.flat { filter:grayscale(1); opacity:.7; } /* 완료 · 쉼 · 꺼짐 */
-.sq-av svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .sq-av.work { color:var(--acc); background:color-mix(in srgb, var(--acc) 22%, transparent); }
 .sq-av .orb { position:absolute; inset:0; border-radius:50%; background:conic-gradient(transparent 0 45%, var(--acc)); animation:sq-spin 1.4s linear infinite; }
 .sq-av.need { color:var(--warn); background:var(--warn); }
 .sq-av .halo { position:absolute; inset:-2px; border-radius:50%; border:2px solid var(--warn); animation:sq-halo 1.8s ease-out infinite; }
+.sq-av .q { position:absolute; right:-4px; bottom:-3px; z-index:2; width:16px; height:16px; border-radius:50%; display:grid; place-items:center; background:var(--warn); color:#1a1608; font-size:11px; font-weight:800; line-height:1; box-shadow:0 0 0 2px var(--cb); } /* 입력 대기: over the logo */
 .sq-av.done { color:var(--ok); background:var(--ok); }
 .sq-av.off { background:none; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--dim) 60%, transparent); } .sq-av.off::after { display:none; }
 .sq-meta { flex:1; min-width:0; }
@@ -1542,7 +1542,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 @container (max-width: 330px) { .sq-meta .t .age, .sq-go.ok { display:none; } }
 @container (max-width: 220px) { .sq-meta .t .md { display:none; } } /* outlives the CLI badge (the logo says that); the tip still has it */
 @container (max-width: 280px) { .sq-meta .t .pbadge, .sq-meta .last { display:none; } .sq-go { height:24px; padding:0 8px; font-size:11px; } }
-@container (max-width: 225px) { .sq-av { width:32px; height:32px; } .sq-av svg { width:15px; height:15px; } .sq-go { display:none; } }
+@container (max-width: 225px) { .sq-av { width:32px; height:32px; } .sq-go { display:none; } }
 @keyframes sq-scan { from { background-position:-60% 0; } to { background-position:160% 0; } }
 @keyframes sq-need { 0%, 100% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 18%, transparent), 0 0 16px -8px var(--warn); } 50% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent), 0 0 26px -6px var(--warn); } }
 @keyframes sq-spin { to { transform:rotate(360deg); } }
@@ -1575,7 +1575,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #sqmap .nd .g { stroke:var(--dim); }
 #sqmap .nd.work .g { stroke:var(--acc); fill:none; }
 #sqmap .nd .spin { fill:none; stroke:var(--acc); stroke-width:2.4; stroke-linecap:round; stroke-dasharray:40 95; transform-box:fill-box; transform-origin:center; animation:sq-spin 1.3s linear infinite; }
-#sqmap .nd.need .core { fill:color-mix(in srgb, var(--warn) 14%, var(--panel)); stroke:var(--warn); } #sqmap .nd.need .q { fill:var(--warn); font-size:16px; font-weight:800; } #sqmap .nd.need .sub { fill:var(--warn); }
+#sqmap .nd.need .core { fill:color-mix(in srgb, var(--warn) 14%, var(--panel)); stroke:var(--warn); } #sqmap .nd.need .qb { fill:var(--warn); stroke:var(--panel); stroke-width:2; } #sqmap .nd.need .q { fill:#1a1608; font-size:11px; font-weight:800; } #sqmap .nd.need .sub { fill:var(--warn); }
 #sqmap .nd .halo { fill:none; stroke:var(--warn); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:sq-halo 1.7s ease-out infinite; }
 #sqmap .nd.done .core { fill:color-mix(in srgb, var(--ok) 14%, var(--panel)); stroke:color-mix(in srgb, var(--ok) 70%, transparent); } #sqmap .nd.done .g { stroke:var(--ok); stroke-width:2.4; }
 #sqmap .nd .ring { fill:none; stroke:var(--ok); stroke-width:1.6; opacity:.85; } #sqmap .nd.idle .ring { stroke:var(--dim); opacity:.5; }

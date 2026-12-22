@@ -14,8 +14,7 @@ const sqAct = (x, st) => {
     : st === 'idle' ? d || '다음 지시를 기다립니다' : '꺼져 있음').replace(/\s+/g, ' ');
 };
 const sqLast = (p, x) => SQ.msgs.findLast((m) => (m.from === x.sessionId && m.to === p) || (m.from === p && m.to === x.sessionId));
-const SQ_D = { ask: '<path d="M9 9.2a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.6v.6M12 17.4v.2"/>' };
-const sqGlyph = (st, cli) => (st === 'need' ? svgIcon(SQ_D.ask) : el('img', { class: `logo${['done', 'idle', 'off'].includes(st) ? ' flat' : ''}`, src: sqLogo(cli), alt: '' })); // 완료 · 쉼 · 꺼짐: the logo stays, its colour goes
+const sqGlyph = (st, cli) => el('img', { class: `logo${['done', 'idle', 'off'].includes(st) ? ' flat' : ''}`, src: sqLogo(cli), alt: '' }); // 완료 · 쉼 · 꺼짐: the logo stays, its colour goes
 
 api.onCcmMsg((m) => {
   if (!m?.from || !m.to) return;
@@ -52,7 +51,7 @@ function renderSquad(force) {
 function sqCard(x, st, act, m) {
   const go = () => openSession(x.sessionId), cli = sqCli(x), model = modelLabel(x.lastModel || ''); // of its last answer: none before the first
   return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${model ? `모델 ${model}\n` : ''}${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 단독 세션으로 분리` },
-    el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : st === 'need' ? el('i', { class: 'halo' }) : null, sqGlyph(st, cli)),
+    el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : st === 'need' ? el('i', { class: 'halo' }) : null, sqGlyph(st, cli), st === 'need' ? el('b', { class: 'q', text: '?' }) : null),
     el('div', { class: 'sq-meta' },
       el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), model ? el('span', { class: 'md', text: model }) : null, el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),
       el('div', { class: 'act', text: act }),
@@ -86,7 +85,7 @@ function drawMap() {
   const at = kids.map((_, i) => { const y = n === 1 ? py : 48 + (i * (H - 96)) / (n - 1), t = (y - py) / (H / 2); return [px + 160 + 160 * Math.sqrt(Math.max(0, 1 - t * t)), y]; }); // an arc round the maker
   M.at = at; M.ids = kids.map((x) => x.sessionId);
   const edge = ([x, y]) => `M${px + 30},${py} C${px + 130},${py} ${x - 110},${y} ${x - 25},${y}`;
-  const glyph = (st, cli) => (st === 'need' ? '<text class="q" y="5.5" text-anchor="middle">?</text>' : `<image href="${sqLogo(cli)}" x="-13" y="-13" width="26" height="26" style="clip-path:circle(50%)${['done', 'idle', 'off'].includes(st) ? ';filter:grayscale(1);opacity:.7' : ''}"/>`);
+  const glyph = (st, cli) => `<image href="${sqLogo(cli)}" x="-13" y="-13" width="26" height="26" style="clip-path:circle(50%)${['done', 'idle', 'off'].includes(st) ? ';filter:grayscale(1);opacity:.7' : ''}"/>${st === 'need' ? '<circle class="qb" cx="13" cy="13" r="7.5"/><text class="q" x="13" y="17" text-anchor="middle">?</text>' : ''}`;
   const node = ([x, st], [cx, cy]) => { const cli = sqCli(x); return `<g class="nd ${st}" data-id="${sqEsc(x.sessionId)}" transform="translate(${cx} ${cy})">${st === 'need' ? '<circle class="halo" r="18"/>' : ''}
     <circle class="core" r="17"/>${st === 'work' ? '<circle class="spin" r="21.5"/>' : st === 'done' || st === 'idle' ? '<circle class="ring" r="21.5"/>' : ''}${glyph(st, cli)}
     <text class="nm" x="33" y="-3">${sqEsc(clip(x.name, 34))}</text><text class="sub" x="33" y="14">${sqEsc(clip([cli, modelLabel(x.lastModel || ''), sqAct(x, st)].filter(Boolean).join(' · '), 52))}</text></g>`; };
