@@ -1505,7 +1505,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #squad .sq-up:hover { color:var(--fg); border-color:var(--line2); background:var(--hover); }
 #squad.fold .sq-up { align-self:center; margin:0; }
 .sq-card.work::before { content:''; position:absolute; left:0; right:0; top:0; height:2px; background:linear-gradient(90deg, transparent, var(--acc), #ffcf9e, var(--acc), transparent) no-repeat; background-size:45% 100%; animation:sq-scan 2.2s linear infinite; }
-.sq-card.need { flex-grow:1.4; border-color:color-mix(in srgb, var(--warn) 60%, transparent); animation:sq-need 2.2s ease-in-out infinite; }
+.sq-card.need { flex-grow:1.4; border-color:var(--warn); } /* no pulse: an endless box-shadow animation repaints every frame (GPU) */
 .sq-card.done { background:linear-gradient(180deg, color-mix(in srgb, var(--ok) 7%, transparent), transparent), var(--cb); }
 .sq-card.off { opacity:.75; }
 .sq-av { position:relative; width:40px; height:40px; border-radius:50%; flex:none; display:grid; place-items:center; color:var(--dim); background:color-mix(in srgb, var(--dim) 35%, transparent); }
@@ -1516,7 +1516,6 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 .sq-av.work { color:var(--acc); background:color-mix(in srgb, var(--acc) 22%, transparent); }
 .sq-av .orb { position:absolute; inset:0; border-radius:50%; background:conic-gradient(transparent 0 45%, var(--acc)); animation:sq-spin 1.4s linear infinite; }
 .sq-av.need { color:var(--warn); background:var(--warn); }
-.sq-av .halo { position:absolute; inset:-2px; border-radius:50%; border:2px solid var(--warn); animation:sq-halo 1.8s ease-out infinite; }
 .sq-av .q { position:absolute; right:-4px; bottom:-3px; z-index:2; width:16px; height:16px; border-radius:50%; display:grid; place-items:center; background:var(--warn); color:#1a1608; font-size:11px; font-weight:800; line-height:1; box-shadow:0 0 0 2px var(--cb); } /* 입력 대기: over the logo */
 .sq-av.done { color:var(--ok); background:var(--ok); }
 .sq-av.off { background:none; box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--dim) 60%, transparent); } .sq-av.off::after { display:none; }
@@ -1544,9 +1543,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 @container (max-width: 280px) { .sq-meta .t .pbadge, .sq-meta .last { display:none; } .sq-go { height:24px; padding:0 8px; font-size:11px; } }
 @container (max-width: 225px) { .sq-av { width:32px; height:32px; } .sq-go { display:none; } }
 @keyframes sq-scan { from { background-position:-60% 0; } to { background-position:160% 0; } }
-@keyframes sq-need { 0%, 100% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 18%, transparent), 0 0 16px -8px var(--warn); } 50% { box-shadow:0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent), 0 0 26px -6px var(--warn); } }
 @keyframes sq-spin { to { transform:rotate(360deg); } }
-@keyframes sq-halo { from { transform:scale(1); opacity:.9; } to { transform:scale(1.55); opacity:0; } }
 
 /* ---- 별자리 (squad.js drawMap): 편대의 ⤢. 맡긴 세션과 하위 세션이 선으로, 오가는 말이 빛 알갱이로 ---- */
 #sqmap { position:fixed; inset:0; z-index:900; display:grid; place-items:center; background:rgba(0,0,0,.5); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); animation:sqm-in .18s ease-out; }
@@ -1576,7 +1573,6 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #sqmap .nd.work .g { stroke:var(--acc); fill:none; }
 #sqmap .nd .spin { fill:none; stroke:var(--acc); stroke-width:2.4; stroke-linecap:round; stroke-dasharray:40 95; transform-box:fill-box; transform-origin:center; animation:sq-spin 1.3s linear infinite; }
 #sqmap .nd.need .core { fill:color-mix(in srgb, var(--warn) 14%, var(--panel)); stroke:var(--warn); } #sqmap .nd.need .qb { fill:var(--warn); stroke:var(--panel); stroke-width:2; } #sqmap .nd.need .q { fill:#1a1608; font-size:11px; font-weight:800; } #sqmap .nd.need .sub { fill:var(--warn); }
-#sqmap .nd .halo { fill:none; stroke:var(--warn); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:sq-halo 1.7s ease-out infinite; }
 #sqmap .nd.done .core { fill:color-mix(in srgb, var(--ok) 14%, var(--panel)); stroke:color-mix(in srgb, var(--ok) 70%, transparent); } #sqmap .nd.done .g { stroke:var(--ok); stroke-width:2.4; }
 #sqmap .nd .ring { fill:none; stroke:var(--ok); stroke-width:1.6; opacity:.85; } #sqmap .nd.idle .ring { stroke:var(--dim); opacity:.5; }
 #sqmap .nd.off .core { fill:none; stroke-dasharray:3 3; } #sqmap .nd.off { opacity:.7; }
@@ -1591,7 +1587,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 @keyframes sqm-hit { 0% { filter:none; } 30% { filter:brightness(1.8) drop-shadow(0 0 8px #fff); } 100% { filter:none; } }
 @keyframes sqm-in { from { opacity:0; } }
 @keyframes sqm-pop { from { opacity:0; transform:scale(.96) translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, .sq-av .halo, #sqmap * { animation:none !important; } }
+@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, #sqmap * { animation:none !important; } }
 /* 편성표 (squad.js planOpen): a session's plan for several sub-sessions, one row each */
 #dlg-plan { width:min(960px, 95vw); padding:0; }
 #dlg-plan input, #dlg-plan select, #dlg-plan textarea { margin-top:0; font-size:12.5px; padding:5px 8px; }
