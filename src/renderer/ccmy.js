@@ -528,7 +528,7 @@ const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_wai
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     const c = m.message?.content || [], text = c.filter((b) => b.type === 'text').map((b) => b.text).join('').trim(), use = c.find((b) => b.type === 'tool_use');
-    if (text) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${text.replace(CCMY_SUGGEST, '').replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(text.replace(CCMY_SUGGEST, '').replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
+    if (text) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${ccmyPlain(text).replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(ccmyPlain(text).replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
     if (use) CCMY.status = CCMY_TOOL[use.name.replace('mcp__ccm__', '')] || '작업 중…';
   } else if (m.type === 'result') {
     { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) { const [t] = CCMY.turns.splice(i, 1); if (t.link) ccmyLeadFree(t.link); } } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
@@ -545,6 +545,12 @@ api.onCcmyEvent((m) => {
 // A reply the agent proposes ends with "[[보내기: <id> | <버튼 이름> | <보낼 글>]]" (src/ccmy.js SYSTEM): shown as a button. The
 // button opens the same 보내기 / 취소 card and, on 보내기, types the text straight into that session (no second LLM turn).
 const CCMY_SUGGEST = /\[\[보내기:\s*([0-9a-f]{8})\s*\|\s*([^|\]]+?)\s*\|\s*([\s\S]*?)\]\]/g;
+// A question with a few answers ends with "[[선택: <답> | <답 (추천)> | …]]": a button each, sent as what the user said. Only on the
+// question still open: nothing said since, and asked in this run (the conversation does not outlive the app)
+const CCMY_CHOICE = /\[\[선택:\s*([^\]]+?)\s*\]\]/g;
+const ccmyPlain = (t) => t.replace(CCMY_SUGGEST, '').replace(CCMY_CHOICE, '');
+const ccmyChoices = (t) => ([...t.matchAll(CCMY_CHOICE)].pop()?.[1] || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 4).map((x) => ({ text: x.replace(/\s*\(추천\)/, ''), best: x.includes('(추천)') })).filter((x, i, all) => all.length > 1); // one answer is no choice (an open question)
+const ccmyOpenQ = (m) => !m.cap && m.at > performance.timeOrigin && !CCMY.msgs.slice(CCMY.msgs.indexOf(m) + 1).some((x) => x.who === 'me' || (x.who === 'bot' && !x.cap));
 function ccmySuggest(short, text) {
   const s = S.sessions.find((x) => x.short === short);
   if (!s) { CCMY.msgs.push({ who: 'error', text: '그 세션을 찾지 못했습니다.' }); return ccmyThreadRender(); }
@@ -566,7 +572,9 @@ function ccmyThreadRender() {
   };
   const bot = (m) => {
     const acts = [...m.text.matchAll(CCMY_SUGGEST)].slice(0, 3).map(([, short, label, text]) => el('button', { class: 'p', text: label, 'data-tip': text, onclick: () => ccmySuggest(short, text.trim()) }));
-    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(m.text.replace(CCMY_SUGGEST, '').trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null);
+    const picks = ccmyOpenQ(m) ? ccmyChoices(m.text) : [];
+    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(ccmyPlain(m.text).trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null,
+      picks.length ? el('div', { class: 'ccmy-acts ccmy-picks', role: 'group', 'aria-label': '답 고르기' }, ...picks.map((p) => el('button', { class: p.best ? 'p' : '', onclick: () => ccmyAsk(p.text) }, p.text, p.best ? el('small', { text: '추천' }) : null))) : null);
     return m.cap ? el('div', { class: 'ccmy-msg bot alert ' + m.kind }, el('div', { class: 'ccmy-cap', text: `${m.kind === 'done' ? '✓' : m.kind === 'auto' ? '↻' : '●'} ${m.cap} · ${ccmyAgo(m.at)}` }), body) : el('div', { class: 'ccmy-msg bot' }, body);
   };
   const f = document.activeElement, keep = f && ccmyThread.contains(f) ? [f, f.selectionStart, f.selectionEnd] : null; // typing in a card (업무 등록) survives a redraw

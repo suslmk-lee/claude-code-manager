@@ -22,3 +22,14 @@ test('agent options are not lost behind a mid-line comment (tools: [] / mcpServe
   const fs = require('fs'), path = require('path');
   for (const f of ['ccmy.js', 'chat.js']) fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').split('\n').forEach((l, i) => assert.ok(!/\/\/[^'"`]*\b(tools|mcpServers|strictMcpConfig|allowedTools|canUseTool)\s*:/.test(l), `${f}:${i + 1}`));
 });
+test('question buttons: the window reads [[선택: …]] the way the prompt writes it', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/ccmy.js'), 'utf8');
+  const code = src.slice(src.indexOf('const CCMY_SUGGEST'), src.indexOf('const ccmyOpenQ'));
+  const { choices, plain } = new Function(`${code}; return { choices: ccmyChoices, plain: ccmyPlain };`)();
+  const q = '어느 세션에 보낼까요?\n[[선택: 백엔드 | 프론트 (추천) | 둘 다]]';
+  assert.deepEqual(choices(q), [{ text: '백엔드', best: false }, { text: '프론트', best: true }, { text: '둘 다', best: false }]);
+  assert.equal(plain(q).trim(), '어느 세션에 보낼까요?');
+  assert.deepEqual(choices('질문 없음'), []);
+  assert.deepEqual(choices('이름은요?\n[[선택: 직접 알려 주기 ]]'), []);
+  assert.match(require('../src/ccmy').SYSTEM, /\[\[선택: /);
+});

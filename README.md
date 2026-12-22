@@ -202,7 +202,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   sessions or tell it what a session should do; its only tools are list sessions, read a session's recent turns, open a
   session, and type into a running background session — the last one only after a 보내기 click on the confirm card. A
   needs-input / finished alert is handed to it, so it reads the session and briefs (one-line peek beside the bubble; the
-  panel opens on a click only). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
+  panel opens on a click only). A question of its own with two to four answers comes as buttons (`[[선택: …]]` at the end of
+  the reply, one marked 추천; a click says that answer, typing one still works). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
   5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu. 세션: the plain card list. Drag to move; 설정 › 알림 hides it or turns the briefing off.
 - **CCMy 도구 (추가)** — `check_repo`: read-only git facts of a session's folder (branch, uncommitted files, change
   size, last commits, one file's diff), so a session's "done" is checked rather than believed. `start_session` /
