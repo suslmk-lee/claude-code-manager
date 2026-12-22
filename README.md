@@ -383,6 +383,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   and the strip stays (a made session's view shows its maker's strip, its card outlined, with 「↩ 맡긴 세션」 back). ⤢ opens 별자리: the maker in the
   middle, the sessions it made on an arc, a line to each (flowing while it works or waits), a trail of light along the line for
   each message (to it violet, back cyan), the last six messages under it; a dot opens that session, Esc closes.
+  A card that is not working or asking has a bin (보관 · 삭제 = session and transcript, asked first); with two or more ended ones the
+  strip has one for all of them. Codex · agy sessions can only be archived.
   단독 세션으로 분리 (right-click on its tab, list row or card; `solo` in ccmsend-owners.json, IPC `ccmsend:solo`): the session leaves the
   family for a tab of its own right after it, is out of 자동 정리 and the safeguard reports, and its maker can no longer stop · close ·
   remove it (messages still pass). 「다시 묶기」 in the same menu puts it back. A running maker hears of both by (알림).

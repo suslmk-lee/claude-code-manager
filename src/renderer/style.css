@@ -1496,6 +1496,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #squad .sq-tools { display:flex; gap:4px; margin-top:5px; }
 #squad.fold .sq-tools { margin:0 0 0 auto; }
 #squad .sq-b { width:24px; height:22px; padding:0; border-radius:7px; border:1px solid var(--line); background:none; color:var(--dim); font-size:12px; line-height:1; cursor:pointer; display:grid; place-items:center; }
+#squad .sq-b svg { width:13px; height:13px; } #squad .sq-del { flex:none; border-color:transparent; }
 #squad .sq-b:hover { color:var(--fg); border-color:var(--line2); background:var(--hover); }
 #squad .sq-cards { flex:1; min-width:0; display:flex; gap:10px; overflow-x:auto; scrollbar-width:none; padding-block:2px; margin-block:-2px; } /* overflow-x clips y too: room for the hover lift (1px) */
 #squad .sq-cards::-webkit-scrollbar { display:none; }

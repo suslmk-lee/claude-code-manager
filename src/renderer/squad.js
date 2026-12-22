@@ -40,6 +40,8 @@ function renderSquad(force) {
   const tools = el('div', { class: 'sq-tools' },
     el('button', { class: 'sq-b', text: '⤢', 'data-tip': '별자리로 크게 보기 — 맡긴 세션과 하위 세션, 오가는 말', onclick: () => openSquadMap(p.sessionId) }),
     el('button', { class: 'sq-b', text: SQ.fold ? '▾' : '▴', 'data-tip': SQ.fold ? '카드 펼치기' : '카드 접기 (한 줄로)', onclick: () => { SQ.fold = !SQ.fold; localStorage.setItem('squadFold', SQ.fold ? '1' : '0'); renderSquad(true); } }));
+  const off = rows.filter((r) => r[1] === 'off').map((r) => r[0]);
+  if (off.length > 1) tools.append(el('button', { class: 'sq-b', 'aria-label': `꺼진 하위 세션 ${off.length}개 정리`, 'data-tip': `꺼진 하위 세션 ${off.length}개를 한 번에 보관하거나 삭제`, onclick: (e) => sqTidy(e, off) }, svgIcon(ICON.trash)));
   const back = up ? el('button', { class: 'sq-up', text: '↩ 맡긴 세션', 'data-tip': `${p.name} — 아래 화면을 맡긴 세션으로`, onclick: () => openSession(p.sessionId) }) : null;
   box.className = SQ.fold ? 'fold' : '';
   if (SQ.fold) return box.replaceChildren(el('b', { class: 'sq-n', text: `하위 세션 ${kids.length}` }), sum(), back,
@@ -50,14 +52,34 @@ function renderSquad(force) {
 }
 function sqCard(x, st, act, m) {
   const go = () => openSession(x.sessionId), cli = sqCli(x), model = modelLabel(x.lastModel || ''); // of its last answer: none before the first
-  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${model ? `모델 ${model}\n` : ''}${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 단독 세션으로 분리` },
+  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${model ? `모델 ${model}\n` : ''}${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 보관 · 삭제 · 단독 세션으로 분리` },
     el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : null, sqGlyph(st, cli), st === 'need' ? el('b', { class: 'q', text: '?' }) : null),
     el('div', { class: 'sq-meta' },
       el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), model ? el('span', { class: 'md', text: model }) : null, el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),
       el('div', { class: 'act', text: act }),
       m ? el('div', { class: 'last' }, el('i', { text: m.from === x.sessionId ? '↩' : '→' }), String(m.text).replace(/\s+/g, ' ')) : null),
     st === 'need' ? el('button', { class: 'sq-go need', text: '답하기', onclick: (e) => { e.stopPropagation(); go(); } })
-      : st === 'done' ? el('button', { class: 'sq-go ok', text: '결과', onclick: (e) => { e.stopPropagation(); go(); } }) : null);
+      : st === 'done' ? el('button', { class: 'sq-go ok', text: '결과', onclick: (e) => { e.stopPropagation(); go(); } })
+      : el('button', { class: 'sq-b sq-del', hidden: st === 'work' ? '' : null, 'aria-label': `${x.name} 정리`, 'data-tip': '보관 또는 삭제', onclick: (e) => sqTidy(e, [x]) }, svgIcon(ICON.trash)));
+}
+// 다 쓴 하위 세션 정리 (카드의 휴지통 · 편대의 「꺼진 것 모두」): 보관 = 기록은 두고 목록에서만, 삭제 = 세션과 대화 기록까지
+function sqTidy(e, list) {
+  e.stopPropagation(); hideTip();
+  const r = e.currentTarget.getBoundingClientRect(); // under the button, also when pressed from the keyboard
+  const many = list.length > 1, one = list[0], dels = list.filter((x) => !foreign(x)); // Codex · agy: CCM has no way to delete them
+  const run = async (fn) => {
+    const fail = [];
+    for (const x of list) { const s = S.sessions.find((y) => y.sessionId === x.sessionId); if (!s || (many && s.live)) continue; try { await fn(s); } catch (err) { fail.push(`${x.name}: ${String(err.message).replace(/^.*?Error: /, '')}`); } } // woken since the click: left alone
+    await loadSessions(); if (fail.length) alert(fail.join('\n'));
+  };
+  showMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
+    el('div', { class: 'hd' }, el('b', { text: many ? `꺼진 하위 세션 ${list.length}개` : one.name })), ctxSep(),
+    ctxItem(ICON.box, many ? '모두 보관' : '보관', () => run((s) => api.ccmsendArchive(s.sessionId)), '목록에서만 뺌 · 기록은 유지'),
+    dels.length ? ctxItem(ICON.trash, many ? '모두 삭제…' : '삭제…', async () => {
+      if (!many) return deleteFlow(one, { purge: one.kind === 'background' });
+      if (await askConfirm(`꺼진 하위 세션 ${dels.length}개와 그 대화 기록을 모두 영구 삭제할까요?\n되돌릴 수 없습니다.\n\n${dels.map((x) => `· ${x.name}`).join('\n')}${dels.length < list.length ? '\n\nCodex · agy 세션은 삭제할 수 없어 그대로 둡니다 (보관은 됩니다).' : ''}`, { title: '하위 세션 삭제', ok: '삭제' })) run(async (s) => { if (foreign(s)) return; await purgeSession(s); closeTab(s.sessionId); });
+    }, '세션 + 대화 기록', 'danger') : null,
+  ]);
 }
 
 // ---- 별자리: the map in front of the window (Esc · 바깥 · × closes; a session's dot opens it) ----

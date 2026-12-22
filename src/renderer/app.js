@@ -1759,6 +1759,10 @@ function renderArchive() {
 $('#btn-archive').onclick = () => { renderArchive(); $('#dlg-archive').showModal(); };
 // main.js archive :: a session just archived leaves the tabs (even the one on screen) and the list
 function ccmArchived(id) { if (S.tabs.includes(id)) closeTab(id); return loadSessions(); }
+async function purgeSession(s) { // not live
+  if (s.kind === 'background') { const r = await api.agentAction('rm', s.short, s.profile); if (!r.ok) throw new Error(r.output || 'rm 실패'); }
+  if (s.file) await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile });
+}
 // background: claude rm (out of the daemon's list) and its transcript; others: the transcript. Then the list reloads, so the
 // deleted sessions leave every view at once (list · tabs · workspace · stats)
 async function runCleanup() {
@@ -1767,8 +1771,7 @@ async function runCleanup() {
   for (const [i, s] of list.entries()) {
     ok.textContent = `삭제 중… ${i}/${list.length}`;
     try {
-      if (s.kind === 'background') { const r = await api.agentAction('rm', s.short, s.profile); if (!r.ok) throw new Error(r.output || 'rm 실패'); }
-      if (s.file) await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile });
+      await purgeSession(s);
       S.tabs = S.tabs.filter((id) => id !== s.sessionId);
     } catch (e) { fail.push(`${s.name}: ${e.message}`); }
   }
