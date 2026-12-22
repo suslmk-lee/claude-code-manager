@@ -1595,7 +1595,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #plan-lead { width:30px; height:30px; border-radius:7px; flex:none; }
 .pl-ttl { flex:1; min-width:0; } #plan-title { font-weight:700; font-size:14.5px; color:var(--strong); } #plan-why { color:var(--dim); font-size:12px; margin-top:2px; }
 .pl-x { flex:none; padding:2px 9px; font-size:16px; line-height:1; }
-#plan-rows { max-height:min(58vh, 560px); overflow:auto; padding:6px 10px; }
+#plan-rows { position:static; /* select.js hangs the open list on the offset parent: the dialog, so this scroll box does not clip it */ max-height:min(58vh, 560px); overflow:auto; padding:6px 10px; }
 .pl-row { display:grid; grid-template-columns:16px 14px 180px 1fr 260px; gap:10px; align-items:start; padding:10px 8px; border-radius:9px; }
 .pl-row + .pl-row { border-top:1px solid color-mix(in srgb, var(--fg) 6%, transparent); }
 .pl-row.skip > :not(.pl-on) { opacity:.42; }
@@ -1603,6 +1603,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 .pl-c1, .pl-c2, .pl-c3 { display:flex; flex-direction:column; gap:5px; min-width:0; }
 .pl-whobox { display:flex; align-items:center; gap:7px; } .pl-whobox img { width:20px; height:20px; border-radius:5px; flex:none; }
 .pl-mwhy { font-size:11px; line-height:1.4; color:var(--dim); overflow-wrap:anywhere; }
+#dlg-plan .pl-model.combo { padding-right:30px; }
 #dlg-plan .pl-name { font-weight:650; }
 #dlg-plan .pl-task { resize:vertical; min-height:3.3em; line-height:1.45; }
 .pl-roles { display:flex; gap:4px; flex-wrap:wrap; }

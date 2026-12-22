@@ -23,8 +23,8 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 
 - 받을 수 있는 세션 보기: \`"${bin}" list\`
 - 보내기: \`"${bin}" <세션 이름 또는 짧은 id> <메시지>\` — 메시지를 안 주면 표준입력 (긴 글은 heredoc)
-- 새 세션 만들기: \`"${bin}" new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --samanda] <폴더> <세션 이름> <첫 지시>\` — 사용자가 새 세션 · 서브세션 · 하위 세션에 일을 맡기라고 할 때 (Agent 도구 대신 이것: CCM 편대에 하위 세션으로 보이고, 사용자가 직접 보고 지시할 수 있음). 그 폴더에서 백그라운드 세션이 첫 지시로 일을 시작하고, 사용자가 보는 CCM 에 탭으로 열립니다 (보던 화면은 그대로) — 따로 열어 달라고 할 필요 없습니다. 이어서 \`"${bin}" <세션 이름> <지시>\` 로 계속 지시하고, 그 세션은 일을 마치면 \`(회신)\` 으로 결과를 돌려줍니다. 폴더는 미리 있어야 하고, Claude Code 가 아직 신뢰하지 않는 폴더면 사용자가 CCM 의 새 세션(+)으로 한 번 열어야 합니다.
-  - \`--model\`: 사용자가 모델을 정했으면 그 모델 그대로 (예: \`claude-sonnet-5-5\` · \`opus\`, Codex · agy 는 그 CLI 의 모델 이름), \`--why\` 없이. 정하지 않았으면 맡길 일을 보고 이 세션이 고르고 \`--why "이유 한 줄"\` 을 꼭 붙입니다:
+- 새 세션 만들기: \`"${bin}" new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --samanda] <폴더> <세션 이름> <첫 지시>\` — 사용자가 새 세션 · 서브세션 · 하위 세션에 일을 맡기라고 할 때 (Agent 도구 대신 이것: CCM 편대에 하위 세션으로 보이고, 사용자가 직접 보고 지시할 수 있음). 그 폴더에서 백그라운드 세션이 첫 지시로 일을 시작하고, 사용자가 보는 CCM 에 탭으로 열립니다 (보던 화면은 그대로) — 따로 열어 달라고 할 필요 없습니다. 이어서 \`"${bin}" <세션 이름> <지시>\` 로 계속 지시하고, 그 세션은 일을 마치면 \`(회신)\` 으로 결과를 돌려줍니다. 폴더는 그 일의 프로젝트 폴더로 (여러 프로젝트가 같이 쓰는 최상위 폴더 말고) 미리 있어야 하고, Claude Code 가 아직 신뢰하지 않는 폴더면 사용자가 CCM 의 새 세션(+)으로 한 번 열어야 합니다.
+  - \`--model\`: 사용자가 모델을 정했으면 그 모델 그대로 (예: \`claude-sonnet-5-6\` · \`opus\`, Codex · agy 는 그 CLI 의 모델 이름), \`--why\` 없이. 정하지 않았으면 맡길 일을 보고 이 세션이 고르고 \`--why "이유 한 줄"\` 을 꼭 붙입니다:
     - \`haiku\`: 단순 반복 · 형식 변환 · 목록 정리. \`sonnet\`: 조사 · 문서 · 테스트 · 범위가 분명한 수정. \`opus\`: 구현 · 설계 · 원인 찾기 · 코드 검토. \`fable\`: opus 로 풀리지 않은 어려운 일 — 한도가 따로라 plan 에서만 추천합니다 (new 는 거절됨).
     - 역할 이름만 보지 말고 난도와 틀렸을 때의 피해로 정합니다. 애매하면 \`--model\` 없이 (그 프로필의 기본 모델) — Codex · agy · SAMANDA 도 사용자가 정하지 않았으면 기본 모델로 둡니다.
     - 만든 뒤 어떤 모델을 왜 골랐는지 사용자에게 한 줄로 말합니다. CCM 설정이 「항상 기본 모델」 이면 고른 모델은 쓰이지 않습니다 (답에 나옴).
@@ -36,11 +36,11 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   "${bin}" plan <<'EOF'
   {"why": "어떻게 나눴는지 한 줄", "sessions": [
     {"name": "로그인 API 구현", "cli": "claude", "model": "opus", "modelWhy": "인증 흐름 설계가 필요", "role": "구현", "dir": "~/work/app", "task": "첫 지시 — 무엇을 어디까지 하고 무엇을 회신할지"},
-    {"name": "API 코드 검토", "cli": "codex", "role": "검토", "task": "…"}
+    {"name": "API 코드 검토", "cli": "codex", "role": "검토", "dir": "~/work/app", "task": "…"}
   ]}
   EOF
   \`\`\`
-  - \`cli\`: claude (기본) · codex · agy · samanda. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. 사용자가 정하지 않았으면 위 기준으로 골라 \`modelWhy\` 에 이유를 한 줄 (편성표에 추천으로 미리 선택되고 이유가 보임). \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 없으면 이 세션의 폴더. 8개까지.
+  - \`cli\`: claude (기본) · codex · agy · samanda. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. 사용자가 정하지 않았으면 위 기준으로 골라 \`modelWhy\` 에 이유를 한 줄 (편성표에 추천으로 미리 선택되고 이유가 보임). \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 꼭 적습니다 — 그 일의 파일이 있는 프로젝트 폴더 (지시에 나오는 파일들의 폴더). \`~/workspace\` 처럼 여러 프로젝트가 같이 쓰는 최상위 폴더는 이 세션이 거기서 돌고 있어도 쓰지 않습니다. 8개까지.
   - 같은 폴더에서 둘 이상이 파일을 고치면 서로 부딪힙니다 — 폴더를 나누거나, 사용자가 편성표에서 「작업 폴더 따로」 를 켭니다.
 - 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 하루 동안 지시가 없을 때 CCM 이 보관합니다.
 
@@ -475,7 +475,8 @@ function main() {
     let p; try { p = JSON.parse((rest.length ? rest.join(' ') : fs.readFileSync(0, 'utf8')).trim()); } catch (e) { done(`편성안 JSON 을 읽지 못했습니다: ${e.message}`, 1); }
     for (const x of Array.isArray(p?.sessions) ? p.sessions : []) {
       if (!x || typeof x !== 'object') continue;
-      x.dir = path.resolve(String(x.dir || '.').replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where that session starts
+      if (!x.dir) done(`dir (일할 프로젝트 폴더) 이 없습니다: ${x.name || '이름 없음'}`, 1);
+      x.dir = path.resolve(String(x.dir).replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where that session starts
       if (!fs.statSync(x.dir, { throwIfNoEntry: false })?.isDirectory()) done(`폴더가 없습니다: ${x.dir} (${x.name || '이름 없음'})`, 1);
     }
     const c = planCheck(p); if (c.error) done(c.error, 1);

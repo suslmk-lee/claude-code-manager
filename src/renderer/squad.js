@@ -154,11 +154,13 @@ function planOpen(p) {
   $('#plan-why').textContent = p.why || '';
   $('#plan-memo-box').hidden = true; $('#plan-memo').value = ''; $('#plan-fix').textContent = '고쳐 달라고 하기…';
   $('#plan-err').hidden = !p.err; $('#plan-err').textContent = p.err || ''; delete p.err;
-  if (!$('#plan-codex-models')) { const dl = el('datalist', { id: 'plan-codex-models' }); d.append(dl); api.codexModels().then((l) => dl.replaceChildren(...(l || []).map((o) => el('option', { value: o.value })))).catch(() => {}); }
+  if (!CODEX_MODELS.length) api.codexModels().then((l) => { CODEX_MODELS = l || []; }).catch(() => {});
   planRows();
   d.onclose = () => { if (d.open) return; PL.cur = null; planBtnSync(); const next = PL.list.find((x) => !x.shown); if (next) planOpen(next); }; // late: shown again since
   if (!d.open) { d.showModal(); d.focus(); } // not a field: keys the user was typing into a terminal must not edit the plan
 }
+// a row's model list, for select.js's themed combo (it reads __opts each time the list opens)
+const planModels = (cli) => (cli === 'codex' ? CODEX_MODELS : cli === 'samanda' ? [S.profiles.find((x) => x.id === 'samanda')?.model].filter(Boolean).map((v) => ({ value: v, text: v })) : $('#new-member-model').__opts);
 function planRows() {
   const p = PL.cur;
   $('#plan-rows').replaceChildren(...p.rows.map((r, i) => {
@@ -168,10 +170,11 @@ function planRows() {
     const apart = el('input', { type: 'checkbox', onchange: (e) => { r.apart = e.target.checked; planCheckUi(); } }); apart.checked = r.apart;
     const rec = p.sessions[r.from], tip = rec?.modelWhy ? el('div', { class: 'pl-mwhy', text: `추천 · ${rec.modelWhy}`, 'data-tip': rec.modelWhy }) : null; // why the lead chose it, while that choice stands
     const tipSync = () => { if (tip) tip.hidden = r.cli !== rec.cli || r.model !== rec.model; }; tipSync();
-    const list = r.cli === 'codex' ? 'plan-codex-models' : r.cli === 'agy' ? null : 'model-list';
+    const model = el('input', { class: 'pl-model' + (r.cli === 'agy' ? '' : ' combo'), value: r.model, placeholder: r.cli === 'agy' ? '기본 모델 (agy /model)' : '기본 모델', spellcheck: 'false', autocomplete: 'off', oninput: (e) => { r.model = e.target.value.trim(); tipSync(); } });
+    Object.defineProperty(model, '__opts', { get: () => planModels(r.cli) });
     return el('div', { class: 'pl-row' + (r.on ? '' : ' skip') }, on, el('span', { class: 'pl-no', text: '①②③④⑤⑥⑦⑧'[i] }),
       el('div', { class: 'pl-c1' }, el('span', { class: 'pl-whobox' }, el('img', { src: sqLogo(r.cli), alt: '' }), who),
-        el('input', { class: 'pl-model', value: r.model, list, placeholder: r.cli === 'agy' ? '기본 모델 (agy /model)' : '기본 모델', spellcheck: 'false', oninput: (e) => { r.model = e.target.value.trim(); tipSync(); } }), tip),
+        model, tip),
       el('div', { class: 'pl-c2' }, el('input', { class: 'pl-name', value: r.name, placeholder: '세션 이름', oninput: (e) => { r.name = e.target.value; } }),
         el('textarea', { class: 'pl-task', rows: 2, text: r.task, placeholder: '첫 지시 — 무엇을 어디까지 하고 무엇을 회신할지', oninput: (e) => { r.task = e.target.value; } })),
       el('div', { class: 'pl-c3' }, el('div', { class: 'pl-roles' }, ...p.roles.map((k) => el('button', { class: k === r.role ? 'on' : '', text: k, onclick: () => { r.role = r.role === k ? '' : k; planRows(); } }))),
@@ -187,8 +190,9 @@ function planCheckUi() { // the 시작 count, and rows that would write in one f
   const by = new Map();
   for (const [r, i] of on) { const d = r.dir.replace(/^~(?=$|[\\/])/, api.home); if (!['검토', '조사'].includes(r.role) && !r.apart) by.set(d, [...(by.get(d) || []), i]); }
   const clash = [...by].filter(([, ix]) => ix.length > 1);
-  $('#plan-warn').hidden = !clash.length;
-  $('#plan-warn').textContent = clash.map(([dir, ix]) => `⚠ ${ix.map((i) => '①②③④⑤⑥⑦⑧'[i]).join('')} 가 같은 폴더 (${baseName(dir)}) 에서 파일을 고칩니다 — 한쪽에 「작업 폴더 따로」 를 켜면 부딪히지 않습니다`).join('\n');
+  const tops = [api.home, ...wsRoots()], top = on.filter(([r]) => tops.includes(r.dir.replace(/^~(?=$|[\\/])/, api.home).replace(/[\\/]+$/, ''))).map(([, i]) => i);
+  $('#plan-warn').hidden = !clash.length && !top.length;
+  $('#plan-warn').textContent = (top.length ? [`⚠ ${top.map((i) => '①②③④⑤⑥⑦⑧'[i]).join('')} 의 폴더가 여러 프로젝트가 같이 쓰는 최상위 폴더입니다 — 일할 프로젝트 폴더로 바꾸세요`] : []).concat(clash.map(([dir, ix]) => `⚠ ${ix.map((i) => '①②③④⑤⑥⑦⑧'[i]).join('')} 가 같은 폴더 (${baseName(dir)}) 에서 파일을 고칩니다 — 한쪽에 「작업 폴더 따로」 를 켜면 부딪히지 않습니다`)).join('\n');
 }
 function planDone(p) { PL.list = PL.list.filter((x) => x !== p); $('#dlg-plan').close(); }
 $('#dlg-plan').addEventListener('cancel', () => { /* Esc = × (나중에): the plan stays on the 편성 button */ });

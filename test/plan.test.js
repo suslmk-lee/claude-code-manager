@@ -52,13 +52,15 @@ test('ccm-send plan: stdin JSON, folders resolved on this PC, sent as one plan',
     p.on('close', (code) => r({ code, out, err })); p.stdin.end(input);
   });
   try {
-    let r = await run(JSON.stringify({ why: 'w', sessions: [{ name: 'a', task: 't' }, { name: 'b', cli: 'agy', role: '조사', task: 'u', dir: 'app' }] }));
+    let r = await run(JSON.stringify({ why: 'w', sessions: [{ name: 'a', task: 't', dir: '.' }, { name: 'b', cli: 'agy', role: '조사', task: 'u', dir: 'app' }] }));
     assert.equal(r.code, 0, r.err); assert.equal(r.out, '편성표에 띄움\n');
-    const base = got[0].args.plan.sessions[0].dir; // no dir: where the command ran (the tmp dir, maybe through /private)
+    const base = got[0].args.plan.sessions[0].dir; // '.': where the command ran (the tmp dir, maybe through /private)
     assert.equal(fs.realpathSync(base), fs.realpathSync(dir));
     assert.deepEqual(got[0], { me: 'sess-1', fn: 'msg', args: { plan: { why: 'w', sessions: [
       { name: 'a', cli: 'claude', model: '', role: '', task: 't', dir: base },
       { name: 'b', cli: 'agy', model: '', role: '조사', task: 'u', dir: path.join(base, 'app') }] } } });
+    r = await run('{"sessions": [{"name": "a", "task": "t"}]}'); // no dir: refused, never the sender's own folder
+    assert.equal(r.code, 1); assert.match(r.err, /dir .*없습니다: a/);
     r = await run('{"sessions": [{"name": "a", "task": "t", "dir": "nope"}]}');
     assert.equal(r.code, 1); assert.match(r.err, /폴더가 없습니다: .*nope/);
     r = await new Promise((ok) => { const p = spawn(process.execPath, [path.join(__dirname, '../src/ccmsend.js'), sock, 'new', '--model', 'haiku', '--why', '목록 정리', dir, 'n', '일'], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1' } }); p.on('close', (code) => ok({ code })); });

@@ -424,7 +424,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
   allowed and no settings file is touched.
   편성 (`ccm-send plan`, 12/21): a session that would make two or more sub-sessions sends them at once — JSON on stdin
-  (`{"why", "sessions": [{name, cli: claude·codex·agy·samanda, model, role, task, dir}]}`, 1–8 rows, folders resolved on its PC;
+  (`{"why", "sessions": [{name, cli: claude·codex·agy·samanda, model, role, task, dir}]}`, 1–8 rows, `dir` required and resolved on its PC;
   `planCheck`). main.js `planFromSession` shows it in the window's 편성표 (squad.js `planOpen`, a Mac notification when the window is
   not in front) and answers at once, so nothing times out while the user is away. One row per session: 누구로 · 모델 · 이름 · 첫 지시 ·
   역할 (구현 · 검토 · 테스트 · 조사 · 문서: `PLAN_ROLES` puts that role's rule — 검토 · 조사 never edit files — before the task) ·
