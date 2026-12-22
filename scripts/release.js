@@ -30,4 +30,9 @@ if (!exists) { spawnSync('git', ['fetch', '-q', '--tags'], { cwd: root }); fs.wr
 const r = exists ? run('gh', ['release', 'upload', tag, ...files, '--clobber'])
   : run('gh', ['release', 'create', tag, ...files, '--title', tag, '--notes-file', notesFile, '--target', sha])
 if (!r.status) console.log(`${exists ? 'added to' : 'published'} release ${tag}: ${files.join(', ')}`)
+if (!r.status) try { // only after the upload; a failure here does not fail the release
+  const tags = spawnSync('git', ['tag', '-l', 'v*'], { cwd: root, encoding: 'utf8' }).stdout.split('\n')
+  const gone = require('./prune-dist').pruneDist(path.join(root, 'dist'), tags)
+  if (gone.length) console.log(`dist: removed old installers ${gone.join(', ')}`)
+} catch (e) { console.error(`dist: old installers not removed: ${e.message}`) }
 process.exit(r.status == null ? 1 : r.status)

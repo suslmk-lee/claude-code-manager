@@ -196,6 +196,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   folder) downloads the Setup exe and, once the app quits, runs it silently (`installWin`: `/S --force-run`, which relaunches).
   Elsewhere the installer goes to ~/Downloads and is opened. `npm run release` writes the body from commit subjects
   (`scripts/release-notes.js`: 새 기능 · 고친 점 · 그 밖의 변경, the last 5 versions) and uploads a `.sha256` per installer.
+  Then `dist/` keeps the installers of the newest 3 versions (`scripts/prune-dist.js`; only released ones are removed).
   The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
   hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
 - **성능 기록** (`src/perflog.js`) — CCM's own memory and CPU, a line every 10 minutes in `<userData>/perf.jsonl` (version, minutes
