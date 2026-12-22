@@ -272,12 +272,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   new item (`biz/<구분>/<folder>`, at the end of that table), subfolders CCMy picks for the job, an optional code folder
   (`clone` into `repos/<remote path>`, reused if already there with that origin or if a clone with that origin is elsewhere in the workspace · `local` = `sandbox/<folder>` with `git init`,
   noted in 비고) and an optional new session in the 문서 folder with the code folder added. The confirm card shows the plan as a
-  flow (item → folders · WORKMAP line · session) and lets the user change 구분 · 자리 · 코드 · names · the first prompt or drop a
-  subfolder; every change is re-planned by `src/workmap.js` (an existing folder or item blocks the buttons), and what was changed
+  flow (item → folders · WORKMAP line · session) and lets the user choose 어디에 (새 건 with its 구분 · 기존 건 아래 with the parent from a list · 개인 폴더 = `own`: a folder right under the
+  workspace, not in WORKMAP.md), 코드 · names · the first prompt, or drop a subfolder; CCMy fills in its best guess instead of asking; every change is re-planned by `src/workmap.js` (an existing folder or item blocks the buttons), and what was changed
   goes back to CCMy as the user's choice. On an empty PC (no workspace folder, no WORKMAP.md) it does not stop: the card says
   which workspace it uses and that the folder and WORKMAP.md will be made, and they are made first, in the same format. Typing a message instead closes the card so CCMy re-plans from it. Nothing is
   overwritten; after it runs, a result card links to the item in 업무 건, Finder, the new session — or, when Claude Code does not
   trust the folder yet, opens the new-session dialog there with the name and prompt filled in.
+  The view's 「새 업무」 (and 「하위 건」 on a card, parent filled in) opens the same card empty in a dialog and runs the same code
+  (`ccmy.registerWork`) without the model; an empty 첫 지시 makes no session.
 - **스킬 보관함** (실험 기능 `skills`, CCMy) — skills a session wrote straight into a skills folder have no other copy; CCMy
   shows where every skill sits and keeps those in the user's own git repo (private, e.g. `github.com/<me>/ccm-skills`).
   `src/skills.js` reads and writes the places of one PC — each Claude profile's `skills`, `~/.codex/skills`, agy's

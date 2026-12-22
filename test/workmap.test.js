@@ -159,3 +159,23 @@ test('empty PC: no workspace folder, no WORKMAP.md — create makes both; regist
   assert.equal((text.match(/biz\/customer\/acme\/demo/g) || []).length, 1, 'the new folder only as the new row');
   assert.deepEqual((await wm.read(old)).problems, []);
 });
+
+test('개인 폴더 (own): only the folder, WORKMAP.md untouched; registerWork starts the session, as a tab when the new folder is not trusted yet', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wm-')), file = path.join(root, 'WORKMAP.md');
+  await wm.create(root); await wm.register(root, { name: '제품 A', folder: 'a', category: 'product' });
+  const before = fs.readFileSync(file, 'utf8');
+  const p = await wm.plan(root, { name: '연습', folder: 'play', own: true, category: 'product', code: 'local' });
+  assert.deepEqual([p.doc, p.own, p.code, p.parents], ['play', true, null, [{ name: '제품 A', catTitle: '제품' }]]);
+  for (const folder of ['biz', 'repos', '../x', '']) assert.ok((await wm.plan(root, { name: 'x', folder, own: true })).error, folder);
+  const data = require('../src/data'), ccmy = require('../src/ccmy'), real = data.newSession, seen = [];
+  const deps = { workRoot: async () => root, newOpts: async () => ({ profile: '@pc', model: 'opus' }), changed: async (id) => seen.push(id), tabSession: async (o) => { seen.push(o.cwd, o.profile); return '12345678-aaaa'; } };
+  try {
+    data.newSession = async (o) => { assert.equal(o.profile, undefined); return { ok: false, untrusted: true, output: '' }; };
+    const r = await ccmy.registerWork({ name: '연습', folder: 'play', own: true, session: { name: '연습', prompt: '시작' } }, deps);
+    assert.deepEqual([r.own, r.docDir, r.session.id], [true, path.join(root, 'play'), '12345678']);
+    assert.deepEqual(seen, [path.join(root, 'play'), 'default', '12345678']);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    await assert.rejects(ccmy.registerWork({ name: '연습', folder: 'play', own: true }, deps), /이미 있습니다/);
+  } finally { data.newSession = real; fs.rmSync(root, { recursive: true, force: true }); }
+  assert.match(ccmy.workDiff({ name: 'a', category: 'internal' }, { name: 'a', own: true }), /개인 폴더로 바꿈/);
+});

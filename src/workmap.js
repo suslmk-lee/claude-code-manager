@@ -198,6 +198,12 @@ async function plan(root, p = {}) {
   const { items } = parse(text), name = cell(p.name), folder = String(p.folder || '').trim(), fail = (error) => ({ error });
   const parent = p.parent ? items.find((x) => x.name === nfc(p.parent).trim()) : null;
   if (!name) return fail('이름이 비었습니다.');
+  const parents = items.filter((x) => x.docs.length).map((x) => ({ name: x.name, catTitle: x.catTitle })); // 카드의 「상위 건」 목록
+  if (p.own) { // 개인 폴더: 업무가 아닌 일 :: 워크스페이스 바로 아래 폴더만, WORKMAP.md 는 건드리지 않는다
+    if (!SLUG.test(folder) || ['biz', 'repos', 'sandbox'].includes(folder)) return fail('폴더 이름은 영문 소문자 · 숫자 · 하이픈으로 씁니다 (40자까지, biz · repos · sandbox 제외).');
+    if (fs.existsSync(abs(root, folder))) return fail(`${folder} 폴더가 이미 있습니다. 다른 폴더 이름으로 주세요.`);
+    return { root, own: true, create: false, rootMissing: !fs.existsSync(root), name, catTitle: '개인 폴더', parent: null, parents, folder, doc: folder, subs: [], code: null, row: '' };
+  }
   if (items.some((x) => x.name === nfc(name))) return fail(`「${name}」 건이 이미 있습니다. 다른 이름으로 주세요.`);
   if (p.parent && !parent) return fail(`「${p.parent}」 건이 WORKMAP.md 에 없습니다.`);
   if (parent && !parent.docs.length) return fail(`「${parent.name}」 건에는 문서 폴더가 없어 그 아래에 둘 수 없습니다.`);
@@ -223,13 +229,14 @@ async function plan(root, p = {}) {
   }
   const note = [cell(p.note), code?.kind === 'local' ? `코드 \`${code.rel}\` (원격 없음)` : ''].filter(Boolean).join(' · ');
   const row = `| ${name} | \`${doc}\` | ${code?.remote ? `\`${code.remote}\`` : '-'} | ${note} |`;
-  return { root, create, rootMissing: !fs.existsSync(root), name, cat, catTitle, parent: parent?.name || null, parentDoc, folder, doc, subs, code, row, line: addRow(text, { cat, catTitle, parentDoc, row }).line };
+  return { root, create, rootMissing: !fs.existsSync(root), name, cat, catTitle, parent: parent?.name || null, parents, parentDoc, folder, doc, subs, code, row, line: addRow(text, { cat, catTitle, parentDoc, row }).line };
 }
 
 const git = (args) => new Promise((resolve, reject) => require('child_process').execFile('git', args, { timeout: 600000, maxBuffer: 1 << 20, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
   (e, _o, se) => (e ? reject(new Error(String(se || e.message).trim().split('\n').pop().replace(/\/\/[^@\s/]+@/g, '//'))) : resolve()))); // 주소에 박힌 토큰은 메시지에 남기지 않음
 async function register(root, p) {
   const pl = await plan(root, p); if (pl.error) throw new Error(pl.error);
+  if (pl.own) { const docDir = abs(pl.root, pl.doc); await fsp.mkdir(pl.root, { recursive: true }); await fsp.mkdir(docDir); return { ...pl, docDir, codeDir: null, problems: [] }; }
   if (pl.code && !pl.code.reuse) { // 코드부터: clone 이 실패하면 아무것도 남지 않는다
     const dir = abs(pl.root, pl.code.rel);
     await fsp.mkdir(path.dirname(dir), { recursive: true });

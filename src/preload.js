@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   workmapRead: (root) => ipcRenderer.invoke('workmap:read', root),
   workmapCreate: (root) => ipcRenderer.invoke('workmap:create', root),
   workmapPlan: (root, p) => ipcRenderer.invoke('workmap:plan', { root, p }),
+  workmapRegister: (root, p) => ipcRenderer.invoke('workmap:register', { root, p }),
   workmapUnplan: (root, name) => ipcRenderer.invoke('workmap:unplan', { root, name }),
   workmapRemove: (root, name) => ipcRenderer.invoke('workmap:remove', { root, name }),
   transcript: (sessionId, opts) => ipcRenderer.invoke('transcript:read', { sessionId, opts }),

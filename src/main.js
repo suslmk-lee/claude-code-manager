@@ -102,6 +102,7 @@ ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
 ipcMain.handle('workmap:read', (_e, root) => (lab.enabled('workmap') ? require('./workmap').read(root) : null)); // 업무 건 (실험 기능)
 ipcMain.handle('workmap:create', (_e, root) => (lab.enabled('workmap') ? require('./workmap').create(root) : null));
 ipcMain.handle('workmap:plan', (_e, { root, p }) => (lab.enabled('workmap') ? require('./workmap').plan(root, p) : null)); // CCMy 업무 등록 카드에서 고칠 때마다
+ipcMain.handle('workmap:register', (_e, { root, p }) => (lab.enabled('workmap') ? ccmy.registerWork(p, { ...ccmyDeps, workRoot: async () => root }).catch((e) => ({ error: e.message })) : null)); // 업무 건 「새 업무」
 // 업무 건 「삭제」 (세션 없는 건만 버튼이 보임) :: 물어볼 내용 → 확인 뒤 지움 — 지울 때 다시 계획해 그 사이 바뀐 폴더 · 줄을 본다
 ipcMain.handle('workmap:unplan', (_e, { root, name }) => (lab.enabled('workmap') ? require('./workmap').unplan(root, name) : null));
 ipcMain.handle('workmap:remove', async (_e, { root, name }) => {
@@ -369,7 +370,7 @@ const ccmyDeps = {
     if (!data.trusts(cwd, { up: true })) return null;
     const id = require('crypto').randomUUID();
     trustYes.set(`${profile}\n${cwd}`, Date.now());
-    const ptyId = await samandaTab({ id, cwd, name, profile, args: ['--session-id', id, ...data.sessionFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode }), '--', prompt] });
+    const ptyId = await samandaTab({ id, cwd, name, profile, args: ['--session-id', id, ...data.sessionFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, addDirs: opts.addDirs }), '--', prompt] });
     return ptyId ? id : null;
   },
   discard: (sessionId) => win.webContents.executeJavaScript(`ccmyDiscard(${JSON.stringify(sessionId)})`), // discard_session :: 카드에서 확인한 뒤 (묻지 않고 지움)
