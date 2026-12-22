@@ -435,6 +435,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   maker to plan again; 취소 tells it nothing was made; × leaves the plan waiting on that session's 「편성 확인 N」 button. That
   button (「편성」, above every session's terminal while ccm-send is on) otherwise asks the session for a plan: the user writes what
   to build and how to split it, and it is typed into the session (`planAsk`) with the steps — look first, send a plan, don't build it.
+  모델 고르기 (12/22): when the user names no model, the skill has the asking session pick one by the work (haiku · sonnet · opus;
+  Codex · agy · SAMANDA stay on their default) and say why — `new --model X --why "…"`, `modelWhy` in a plan (shown as 추천 under
+  the model until it is changed). No reason = the user's own choice, never touched. `ccmsend.pickModel` refuses fable from `new`
+  (its weekly limit is separate: only through the 편성표) and, with 설정 › 실험 기능 off, starts on the default instead.
   폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
   default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
   folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go

@@ -167,10 +167,12 @@ function planRows() {
     who.value = r.cli;
     const on = el('input', { type: 'checkbox', class: 'pl-on', onchange: (e) => { r.on = e.target.checked; planRows(); } }); on.checked = r.on;
     const apart = el('input', { type: 'checkbox', onchange: (e) => { r.apart = e.target.checked; planCheckUi(); } }); apart.checked = r.apart;
+    const rec = p.sessions[r.from], tip = rec?.modelWhy ? el('div', { class: 'pl-mwhy', text: `추천 · ${rec.modelWhy}`, 'data-tip': rec.modelWhy }) : null; // why the lead chose it, while that choice stands
+    const tipSync = () => { if (tip) tip.hidden = r.cli !== rec.cli || r.model !== rec.model; }; tipSync();
     const list = r.cli === 'codex' ? 'plan-codex-models' : r.cli === 'agy' ? null : 'model-list';
     return el('div', { class: 'pl-row' + (r.on ? '' : ' skip') }, on, el('span', { class: 'pl-no', text: '①②③④⑤⑥⑦⑧'[i] }),
       el('div', { class: 'pl-c1' }, el('span', { class: 'pl-whobox' }, el('img', { src: sqLogo(r.cli), alt: '' }), who),
-        el('input', { class: 'pl-model', value: r.model, list, placeholder: r.cli === 'agy' ? '기본 모델 (agy /model)' : '기본 모델', spellcheck: 'false', oninput: (e) => { r.model = e.target.value.trim(); } })),
+        el('input', { class: 'pl-model', value: r.model, list, placeholder: r.cli === 'agy' ? '기본 모델 (agy /model)' : '기본 모델', spellcheck: 'false', oninput: (e) => { r.model = e.target.value.trim(); tipSync(); } }), tip),
       el('div', { class: 'pl-c2' }, el('input', { class: 'pl-name', value: r.name, placeholder: '세션 이름', oninput: (e) => { r.name = e.target.value; } }),
         el('textarea', { class: 'pl-task', rows: 2, text: r.task, placeholder: '첫 지시 — 무엇을 어디까지 하고 무엇을 회신할지', oninput: (e) => { r.task = e.target.value; } })),
       el('div', { class: 'pl-c3' }, el('div', { class: 'pl-roles' }, ...p.roles.map((k) => el('button', { class: k === r.role ? 'on' : '', text: k, onclick: () => { r.role = r.role === k ? '' : k; planRows(); } }))),

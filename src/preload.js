@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('api', {
   focusWindow: () => ipcRenderer.send('win:focus'),
   zoomApp: (d) => ipcRenderer.send('win:zoom', d), // 1 · -1 · 0 (실제 크기)
   ccmsendAutoStop: (on) => ipcRenderer.invoke('ccmsend:autoStop', on), // ccm-send 안전장치 자동 멈춤 (main.js onSafeguard)
+  ccmsendPickModels: (on) => ipcRenderer.invoke('ccmsend:pickModels', on), // 하위 세션의 모델을 맡긴 세션이 고름 (ccmsend.js pickModel)
   ccmsendArchiveHours: (h) => ipcRenderer.invoke('ccmsend:archiveHours', h), // 자동 정리 (main.js sweepArchive)
   ccmsendArchive: (sessionId) => ipcRenderer.invoke('ccmsend:archive', sessionId), // 보관 · 꺼내기 (ccm-send new 로 만든 세션)
   ccmsendSolo: (sessionId, on) => ipcRenderer.invoke('ccmsend:solo', sessionId, on), // 단독 세션으로 분리 · 다시 묶기

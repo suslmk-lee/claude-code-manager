@@ -1606,6 +1606,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #dlg-plan .pl-on { width:auto; margin-top:8px; } .pl-no { color:var(--dim); margin-top:5px; font-size:12px; }
 .pl-c1, .pl-c2, .pl-c3 { display:flex; flex-direction:column; gap:5px; min-width:0; }
 .pl-whobox { display:flex; align-items:center; gap:7px; } .pl-whobox img { width:20px; height:20px; border-radius:5px; flex:none; }
+.pl-mwhy { font-size:11px; line-height:1.4; color:var(--dim); overflow-wrap:anywhere; }
 #dlg-plan .pl-name { font-weight:650; }
 #dlg-plan .pl-task { resize:vertical; min-height:3.3em; line-height:1.45; }
 .pl-roles { display:flex; gap:4px; flex-wrap:wrap; }

@@ -32,6 +32,15 @@ test('planText puts the role rule and the own-folder rule around the task; planD
     ['① b: 모델 gpt-5.5 → 기본, 할 일 고침, 작업 폴더 따로', '② c 추가', '「a」 뺌']);
 });
 
+test('a model the asking session chose carries its reason: kept in the plan, checked by pickModel; one the user named is left alone', () => {
+  const s = (o) => ccmsend.planCheck({ sessions: [{ name: 'a', task: 't', dir: '/w', ...o }] }).plan.sessions[0];
+  assert.equal(s({ model: 'sonnet', modelWhy: ' 문서\n정리 ' }).modelWhy, '문서 정리');
+  assert.ok(!('modelWhy' in s({ model: 'opus' })) && !('modelWhy' in s({ modelWhy: '모델 없음' })));
+  assert.deepEqual(ccmsend.pickModel({ model: 'sonnet', why: '문서' }, true), { model: 'sonnet', note: '모델: sonnet — 문서' });
+  assert.equal(ccmsend.pickModel({ model: 'sonnet', why: '문서' }, false).model, undefined); // 항상 기본 모델
+  for (const m of ['fable', 'claude-fable-5-2']) assert.match(ccmsend.pickModel({ model: m, why: 'x' }, true).error, /편성안/);
+});
+
 test('ccm-send plan: stdin JSON, folders resolved on this PC, sent as one plan', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccmplan-')), sock = path.join(dir, 's.sock'), got = [];
   fs.mkdirSync(path.join(dir, 'app'));
@@ -52,6 +61,8 @@ test('ccm-send plan: stdin JSON, folders resolved on this PC, sent as one plan',
       { name: 'b', cli: 'agy', model: '', role: '조사', task: 'u', dir: path.join(base, 'app') }] } } });
     r = await run('{"sessions": [{"name": "a", "task": "t", "dir": "nope"}]}');
     assert.equal(r.code, 1); assert.match(r.err, /폴더가 없습니다: .*nope/);
+    r = await new Promise((ok) => { const p = spawn(process.execPath, [path.join(__dirname, '../src/ccmsend.js'), sock, 'new', '--model', 'haiku', '--why', '목록 정리', dir, 'n', '일'], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1' } }); p.on('close', (code) => ok({ code })); });
+    assert.equal(r.code, 0); assert.deepEqual(got.pop().args, { to: 'n', text: '일', cwd: dir, model: 'haiku', why: '목록 정리' });
     r = await run('not json');
     assert.equal(r.code, 1); assert.match(r.err, /JSON/);
     assert.equal(got.length, 1); // refused ones never reach CCM

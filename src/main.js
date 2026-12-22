@@ -444,14 +444,20 @@ team.init(app.getPath('userData'), {
 // ccm-send (src/ccmsend.js): a session types a message into another session this app shows, a 원격 PC's too (its attach goes over ssh)
 // ccm-send's records (ccmsend.js owners): who made which session with new, its safeguard events, a stop
 const OWNERS = path.join(app.getPath('userData'), 'ccmsend-owners.json');
-let OWN = null, autoStop = true; // autoStop :: 설정 › 실험 기능 (ccmsend:autoStop), 기본 켬
+let OWN = null, autoStop = true, pickModels = true; // pickModels :: 하위 세션의 모델을 맡긴 세션이 고름 (ccmsend:pickModels)
+// autoStop :: 설정 › 실험 기능 (ccmsend:autoStop), 기본 켬
 const owns = () => (OWN ||= ccmsend.owners(OWNERS));
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
-async function sendFromSession(me, { to, text, list, cwd, model, cli, act, plan }) {
+async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan }) {
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
+  if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
+    const m = ccmsend.pickModel({ model, why }, pickModels); if (m.error) return m;
+    const r = await sendFromSession(me, { to, text, cwd, model: m.model, cli });
+    return r.text ? { ...r, text: `${r.text} · ${m.note}` } : r;
+  }
   const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act });
   if (r.act) return haltFromSession(r);
@@ -489,6 +495,7 @@ async function sendFromSession(me, { to, text, list, cwd, model, cli, act, plan 
 const PLANS = new Map(); // id → { me, plan, name, machine }
 async function planFromSession(me, input) {
   const c = ccmsend.planCheck(input); if (c.error) return c;
+  if (!pickModels) for (const x of c.plan.sessions) if (x.modelWhy) { x.model = ''; delete x.modelWhy; } // 항상 기본 모델
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
   const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
   const id = `plan-${Date.now().toString(36)}`;
@@ -684,6 +691,7 @@ async function onSafeguard(e, ev) {
   const o = all.find((s) => s.sessionId === e.owner.sessionId); // the maker, once; not woken when it is off
   if (o?.live) await deliver(o, `(알림) [CCM → ${o.name}] ${line}`, '').catch(() => {});
 }
+ipcMain.handle('ccmsend:pickModels', (_e, on) => { pickModels = !!on; return pickModels; });
 ipcMain.handle('ccmsend:autoStop', (_e, on) => { autoStop = !!on; return autoStop; });
 // ccm-send new --codex · --agy: Codex · agy have no background sessions, so a tab like the 새 세션 dialog's opens in the window
 // (beside the others, the screen stays where it is) and its terminal starts the CLI with the first message. The conversation
