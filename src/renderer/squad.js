@@ -31,7 +31,7 @@ function renderSquad(force) {
   const up = s && !kidsOf(s.sessionId).length && s.madeById ? S.sessions.find((x) => x.sessionId === s.madeById) : null;
   const p = up || s, kids = p ? kidsOf(p.sessionId) : [];
   const rows = kids.map((x) => { const st = sqState(x); return [x, st, sqAct(x, st), sqLast(p.sessionId, x)]; });
-  const key = JSON.stringify([p?.sessionId, S.sel, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, st, act, m?.at, fmtAgo(x.lastActivity)])]);
+  const key = JSON.stringify([p?.sessionId, S.sel, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, x.lastModel, st, act, m?.at, fmtAgo(x.lastActivity)])]);
   drawMap();
   if (key === SQ.key && !force) return; // unchanged: the cards keep running their animations
   SQ.key = key; box.hidden = !kids.length;
@@ -50,11 +50,11 @@ function renderSquad(force) {
     el('div', { class: 'sq-cards' }, ...rows.map(([x, st, act, m]) => sqCard(x, st, act, m))));
 }
 function sqCard(x, st, act, m) {
-  const go = () => openSession(x.sessionId), cli = sqCli(x);
-  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 단독 세션으로 분리` },
+  const go = () => openSession(x.sessionId), cli = sqCli(x), model = modelLabel(x.lastModel || ''); // of its last answer: none before the first
+  return el('div', { class: `sq-card ${st}${x.sessionId === S.sel ? ' on' : ''}`, onclick: go, oncontextmenu: (e) => showCtx(e, x), 'data-tip': `${x.name} — ${SQ_SAY[st]}\n${model ? `모델 ${model}\n` : ''}${shortPath(x.cwd)}\n누르면 아래 화면이 이 세션으로 (편대는 그대로) · 오른쪽 클릭: 단독 세션으로 분리` },
     el('div', { class: `sq-av ${st}` }, st === 'work' ? el('i', { class: 'orb' }) : st === 'need' ? el('i', { class: 'halo' }) : null, sqGlyph(st, cli)),
     el('div', { class: 'sq-meta' },
-      el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),
+      el('div', { class: 't' }, el('span', { class: 'nm', text: x.name }), el('span', { class: `pbadge ${cli.toLowerCase()}`, text: cli }), model ? el('span', { class: 'md', text: model }) : null, el('span', { class: 'age', text: fmtAgo(x.lastActivity) })),
       el('div', { class: 'act', text: act }),
       m ? el('div', { class: 'last' }, el('i', { text: m.from === x.sessionId ? '↩' : '→' }), String(m.text).replace(/\s+/g, ' ')) : null),
     st === 'need' ? el('button', { class: 'sq-go need', text: '답하기', onclick: (e) => { e.stopPropagation(); go(); } })
@@ -79,7 +79,7 @@ function drawMap() {
   const p = S.sessions.find((x) => x.sessionId === M.pid), kids = p ? kidsOf(p.sessionId) : [];
   if (!kids.length) return closeSquadMap();
   const rows = kids.map((x) => [x, sqState(x)]);
-  const key = JSON.stringify([p.name, rows.map(([x, st]) => [x.sessionId, x.name, st, sqAct(x, st)])]);
+  const key = JSON.stringify([p.name, rows.map(([x, st]) => [x.sessionId, x.name, x.lastModel, st, sqAct(x, st)])]);
   if (key === M.key) return;
   M.key = key;
   const n = kids.length, W = 880, H = Math.max(360, n * 66 + 80), px = 118, py = H / 2;
@@ -89,7 +89,7 @@ function drawMap() {
   const glyph = (st, cli) => (st === 'need' ? '<text class="q" y="5.5" text-anchor="middle">?</text>' : `<image href="${sqLogo(cli)}" x="-13" y="-13" width="26" height="26" style="clip-path:circle(50%)${['done', 'idle', 'off'].includes(st) ? ';filter:grayscale(1);opacity:.7' : ''}"/>`);
   const node = ([x, st], [cx, cy]) => { const cli = sqCli(x); return `<g class="nd ${st}" data-id="${sqEsc(x.sessionId)}" transform="translate(${cx} ${cy})">${st === 'need' ? '<circle class="halo" r="18"/>' : ''}
     <circle class="core" r="17"/>${st === 'work' ? '<circle class="spin" r="21.5"/>' : st === 'done' || st === 'idle' ? '<circle class="ring" r="21.5"/>' : ''}${glyph(st, cli)}
-    <text class="nm" x="33" y="-3">${sqEsc(clip(x.name, 34))}</text><text class="sub" x="33" y="14">${sqEsc(clip(`${cli} · ${sqAct(x, st)}`, 52))}</text></g>`; };
+    <text class="nm" x="33" y="-3">${sqEsc(clip(x.name, 34))}</text><text class="sub" x="33" y="14">${sqEsc(clip([cli, modelLabel(x.lastModel || ''), sqAct(x, st)].filter(Boolean).join(' · '), 52))}</text></g>`; };
   const cnt = (st) => rows.filter((r) => r[1] === st).length;
   M.wrap.firstChild.innerHTML = `<div class="sqm-hd"><b>${sqEsc(p.name)}</b><span>가 맡긴 하위 세션 ${n}</span>
       ${[['work', '작업'], ['need', '입력'], ['done', '완료']].filter(([k]) => cnt(k)).map(([k, w]) => `<span class="c ${k}"><i></i>${w} ${cnt(k)}</span>`).join('')}<button class="x" data-tip="닫기 (Esc)">×</button></div>

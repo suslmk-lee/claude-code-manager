@@ -1523,7 +1523,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 .sq-meta { flex:1; min-width:0; }
 .sq-meta .t { display:flex; align-items:center; gap:6px; white-space:nowrap; min-width:0; font-weight:600; font-size:12.5px; color:var(--fg); }
 .sq-meta .t .nm { overflow:hidden; text-overflow:ellipsis; min-width:0; } .sq-meta .t > :not(.nm) { flex:none; }
-.sq-meta .t .pbadge { margin:0; } .sq-meta .t .age { margin-left:auto; color:var(--dim); font-weight:400; font-size:11px; }
+.sq-meta .t .pbadge { margin:0; } .sq-meta .t .md { max-width:110px; overflow:hidden; text-overflow:ellipsis; color:var(--dim); font-weight:500; font-size:11px; } .sq-meta .t .age { margin-left:auto; color:var(--dim); font-weight:400; font-size:11px; }
 #squad .pbadge.claude, #sqmap .pbadge.claude { background:color-mix(in srgb, var(--acc) 20%, var(--panel)); color:color-mix(in srgb, var(--acc) 75%, #fff); }
 .sq-meta .act { margin-top:3px; font:11.5px ui-monospace, Menlo, monospace; color:color-mix(in srgb, var(--fg) 85%, transparent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sq-card.need .act { color:var(--warn); }
@@ -1540,6 +1540,7 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 /* the strip (#squad) narrows: the lead keeps its count · each card (its own container) drops what its width cannot hold — time, 결과, CLI badge, last word, then the button */
 @container (max-width: 760px) { #squad .sq-lead .sq-what, #squad .sq-lead .sq-sum { display:none; } #squad .sq-lead { width:auto; } }
 @container (max-width: 330px) { .sq-meta .t .age, .sq-go.ok { display:none; } }
+@container (max-width: 220px) { .sq-meta .t .md { display:none; } } /* outlives the CLI badge (the logo says that); the tip still has it */
 @container (max-width: 280px) { .sq-meta .t .pbadge, .sq-meta .last { display:none; } .sq-go { height:24px; padding:0 8px; font-size:11px; } }
 @container (max-width: 225px) { .sq-av { width:32px; height:32px; } .sq-av svg { width:15px; height:15px; } .sq-go { display:none; } }
 @keyframes sq-scan { from { background-position:-60% 0; } to { background-position:160% 0; } }

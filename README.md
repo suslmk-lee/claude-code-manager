@@ -375,7 +375,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   「maker › kid」 (that kid's logo and state in front, the maker's and the other kids' behind it; the maker's name goes back to the maker), and the 편대 cards below move
   between the kids. Tabs in a 나란히 보기 group stay out of families.
   편대 (squad.js): the maker's session view has a strip of cards above 터미널 · 대화 · 통계, one per session it made (in the order
-  made, `madeAt`): its state, what it does or asks, the last message between the two (main.js sends each ccm-send message as
+  made, `madeAt`): its state, the model of its last answer, what it does or asks, the last message between the two (main.js sends each ccm-send message as
   `ccm:msg`; only those since the window opened), and 답하기 / 결과. Each card is its own container and drops time, 결과, the CLI
   badge, the last message and the button as it narrows; ▴ folds the strip to one line of dots. A card opens that session below
   and the strip stays (a made session's view shows its maker's strip, its card outlined, with 「↩ 맡긴 세션」 back). ⤢ opens 별자리: the maker in the
