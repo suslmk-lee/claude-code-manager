@@ -294,7 +294,7 @@ function renderTabs() {
       tabIcon(s, st, n),
       el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // Claude 의 다른 프로필은 그 이름도 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
-      typeof brDriving === 'function' && brDriving(s.sessionId) && !(s.sessionId === S.sel && S.view === 'sessions' && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
+      typeof brDriving === 'function' && brDriving(s.sessionId) && !(brSeen(s.sessionId) && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       fam.has(s.sessionId) ? famRing(s, fam.get(s.sessionId)) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
@@ -735,7 +735,7 @@ function buildHead(s) {
     actions.push(el('button', { text: '재시작', onclick: () => act('respawn', s) }), el('button', { class: 'danger', text: '삭제', onclick: () => deleteFlow(s) }));
   }
   if (s.job) actions.unshift(el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }));
-  if (!s.local || s.chatNew) actions.unshift(el('button', { class: typeof BR !== 'undefined' && BR.get(s.sessionId)?.open ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }));
+  if (!s.local || s.chatNew) actions.unshift(el('button', { class: typeof BR !== 'undefined' && brOn(s) ? 'toggled' : '', text: '브라우저', 'data-tip': '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }));
   return el('div', { class: 'detail-head', id: 'detail-head' },
     el('h2', {}, s.name, mateBadge(s), profileBadge(s)),
     el('span', { class: 'path', text: `${shortPath(s.cwd)}  ·  ${s.sessionId}` }),
@@ -1914,7 +1914,7 @@ document.addEventListener('keydown', (e) => {
 // the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
 function brButton(s) {
   const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
-  return el('button', { class: b?.open ? 'toggled' : bg ? 'br-bg' : '', 'data-tip': bg ? `${agentName(s)} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
+  return el('button', { class: bg ? 'br-bg' : typeof BR !== 'undefined' && brOn(s) ? 'toggled' : '', 'data-tip': bg ? `${agentName(s)} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
     ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
 }
 

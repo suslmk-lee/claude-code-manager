@@ -540,6 +540,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 
 In a session tab, "브라우저" (right of the sub-tabs) opens a browser panel beside the terminal or chat: a
 persistent `<webview>` (its own cookie store, URL remembered per project, draggable divider, devtools).
+A sub-session (편대) whose own browser is closed keeps its maker's on screen (`brOn`, not in a 나란히 보기 group), marked 「↩ maker」 in
+the toolbar; what is picked there goes to the session being looked at, and closing it closes the maker's.
 Tabs: up to 8 per session above the toolbar (＋, ×, middle-click); a link or `window.open` that opens a window opens a
 tab instead (`main.js` turns the popup into `ccmBrowserPopup`), except a sized `window.open` (a sign-in popup: Google · Apple
 on claude.ai): that one is a real popup window on the same cookie store, so it keeps `window.opener` and can hand the sign-in

@@ -633,7 +633,8 @@ html[data-surface="brutal"] #br-tabs .btab.on::before, html[data-surface="brutal
 #br-tabs .gap { flex:1; } #br-tabs .lbl { flex:none; align-self:center; margin:0 2px 3px 6px; font-size:11.5px; color:var(--dim); white-space:nowrap; }
 /* the pane's bar: the top bar's icon buttons and address box (their card-style rules list #br-toolbar too) */
 #br-toolbar { display:flex; gap:2px; align-items:center; padding:5px 8px; background:var(--bar); border-bottom:1px solid var(--line); }
-.br-urlw { flex:1; min-width:0; position:relative; margin:0 4px; }
+.br-urlw { flex:1; min-width:0; position:relative; margin:0 4px; display:flex; align-items:center; gap:6px; } .br-urlw .br-url { flex:1; min-width:0; }
+.br-up { flex:none; max-width:40%; padding:2px 8px; border-radius:8px; font-size:11.5px; color:var(--sub); background:color-mix(in srgb, var(--sub) 14%, transparent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* 맡긴 세션의 브라우저 */
 #br-status { position:absolute; right:12px; top:50%; transform:translateY(-50%); max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--dim); pointer-events:none; }
 #br-toolbar button .n { min-width:15px; height:15px; margin-left:-3px; padding:0 4px; border-radius:8px; background:var(--warn); color:#14110f; font-size:10px; font-weight:700; line-height:15px; } #br-toolbar button .n.bad { background:var(--bad); color:#fff; }
 #br-views { flex:1; min-height:0; display:flex; background:#fff; }

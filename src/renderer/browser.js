@@ -23,7 +23,17 @@ function brState(s) {
   }
   return b;
 }
-function toggleBrowser(s) { const b = brState(s); slide(() => { b.open = !b.open; renderDetail(); }); } // renderDetail syncs the pane
+// the browser on screen for s: its own when open, else that of the session that made it (편대: a card changes only what is below it)
+function brOn(s) {
+  const own = s && BR.get(s.sessionId);
+  if (!s || own?.open || !s.madeById || gOf(s.sessionId)) return own?.open ? own : null;
+  const up = BR.get(s.madeById);
+  return up?.open ? up : null;
+}
+const brSeen = (sid) => S.view === 'sessions' && (cur()?.sessionId === sid || brOn(cur())?.s.sessionId === sid);
+const pickFor = (b) => (brOn(cur()) === b ? cur() : b.s); // what is picked goes to the session being looked at
+// its own when it is being driven behind the maker's: the button then says so
+function toggleBrowser(s) { const own = brState(s), b = driving(own) ? own : brOn(s) || own; slide(() => { b.open = !b.open; renderDetail(); }); } // renderDetail syncs the pane
 // the pane comes and goes (and 나란히 보기 folds or unfolds round it) by sliding between a picture of before and after (a view
 // transition, style.css): the real layout changes at once, so terminals and the page resize once instead of on every frame
 function slide(fn) {
@@ -33,7 +43,7 @@ function slide(fn) {
 const ensureTab = (b) => b.cur || brNewTab(b, b.url);
 const ready = (t) => (t.domReady ? null : new Promise((r) => { t.view.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); }));
 // redraw the pane if this session's is the one on screen
-function refresh(b) { if (cur()?.sessionId === b.s.sessionId && S.view === 'sessions') syncBrowserPane(b.s); }
+function refresh(b) { if (brSeen(b.s.sessionId)) syncBrowserPane(cur()); }
 
 // 브라우저 계정 (src/vault.js) :: 「저장할까요?」 over the page after the user logged in by hand (webview-preload.js grab).
 // The password stays in this closure until 저장 · 안 함; logins CCM typed are already saved and never ask
@@ -74,7 +84,7 @@ function brNewTab(b, url, bg) {
   const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
   const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
   v.addEventListener('ipc-message', (e) => {
-    if (e.channel === 'picked') { const p = { kind: 'element', ...e.args[0] }; b.picks.push(p); renderChips(b); shotElement(t, p); if (typeof onElementPicked === 'function') onElementPicked(b.s); } // 'picking' reports whether the picker stayed on (shift-click)
+    if (e.channel === 'picked') { const p = { kind: 'element', ...e.args[0] }; b.picks.push(p); renderChips(b); shotElement(t, p); if (typeof onElementPicked === 'function') onElementPicked(pickFor(b)); } // 'picking' reports whether the picker stayed on (shift-click)
     else if (e.channel === 'picking') { t.picking = !!e.args[0]; bar(); }
     else if (e.channel === 'ready') { t.ready = true; bar(); }
     else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
@@ -151,8 +161,8 @@ function setSplit(b, dir) {
 
 // Show the pane for this session (its tab, or the two of 나란히, visible; every other page hidden) or hide it.
 function syncBrowserPane(s) {
-  const b = s && BR.get(s.sessionId);
-  const open = !!(b && b.open && S.view === 'sessions');
+  const b = brOn(s);
+  const open = !!b && S.view === 'sessions';
   pane.classList.toggle('hidden', !open);
   // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
   $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!gOf(s.sessionId));
@@ -201,7 +211,7 @@ function renderToolbar(b) {
     ib('back', '뒤로', () => v.canGoBack() && v.goBack()),
     ib('fwd', '앞으로', () => v.canGoForward() && v.goForward()),
     ib('reload', '새로고침', () => v.reload()),
-    el('div', { class: 'br-urlw' }, url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
+    el('div', { class: 'br-urlw' }, pickFor(b).sessionId === b.s.sessionId ? null : el('span', { class: 'br-up', text: `↩ ${b.s.name}`, 'data-tip': `맡긴 세션 「${b.s.name}」 의 브라우저입니다\n선택한 요소는 지금 보는 세션에 전달됩니다` }), url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
     el('div', { class: 'br-zoom' }, ib('minus', '축소 (⌘−)', () => zoomTab(t, -1)),
       el('button', { class: 'pct' + ((t.zoom || 1) === 1 ? ' one' : ''), text: `${Math.round((t.zoom || 1) * 100)}%`, 'data-tip': '누르면 100% (슬라이드는 칸 너비에 맞춤)\n트랙패드 핀치로도 확대됩니다', onclick: () => zoomTab(t, 0) }),
       ib('plus', '확대 (⌘+)', () => zoomTab(t, 1))),
@@ -266,7 +276,7 @@ async function ccmBrowserEnsure(sid, what, label, n) {
   if (b.tab !== t) b.cx = b.cy = null;
   if (LOOK.browserOpen === 'always') b.open = true; // 기본은 백그라운드: the pane opens only when the user should look (ccmBrowserReveal)
   b.busy = true; b.agent = { what, label, at: Date.now() }; b.tab = t;
-  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening && b.open) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening && b.open) slide(show); else show(); }
   if (!vis(t)) t.w.classList.add('hidden', 'agent'); // style.css: drawn while hidden (until AGENT_IDLE passes: ccmBrowserDone)
   renderAgent(b);
   if (!was) renderTabs();
@@ -314,7 +324,7 @@ async function ccmBrowserShow(sid, url, name = decodeURIComponent(url.split('/')
   t.shown = name;
   const opening = !b.open;
   b.open = true;
-  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: ${name}`, { body: '브라우저 칸에 띄웠습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* the tab is there */ }
   return { text: `CCM 브라우저 칸에 띄웠습니다: ${name}${again ? ' (같은 이름의 탭을 새로 고침)' : ''}` };
 }
@@ -364,10 +374,10 @@ function ccmBrowserDone(sid) {
   if (!b) return;
   b.busy = false; if (b.agent) b.agent.at = Date.now();
   renderAgent(b);
-  if (cur()?.sessionId === sid) renderAddr();
+  if (brSeen(sid)) renderAddr();
   clearTimeout(b.idleT); b.idleT = setTimeout(() => {
     if (!driving(b)) for (const x of b.tabs) x.w.classList.remove('agent'); // off screen and idle: no longer drawn (a page drawn for nothing costs GPU)
-    renderAgent(b); renderTabs(); if (cur()?.sessionId === sid) renderAddr();
+    renderAgent(b); renderTabs(); if (brSeen(sid)) renderAddr();
   }, AGENT_IDLE + 100);
 }
 // ccm-browser reveal · a login that needs the user: open the pane (the user should look). Off screen: a notification leads to it
@@ -377,7 +387,7 @@ async function ccmBrowserReveal(sid, why) {
   const opening = !b.open;
   b.open = true;
   if (b.tab && b.tab !== b.cur) brFocusTab(b.tab);
-  if (cur()?.sessionId === sid && S.view === 'sessions') { const show = () => { syncBrowserPane(s); renderAddr(); }; if (opening) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: 브라우저를 봐 주세요`, { body: why || 'Claude 가 브라우저 칸을 열었습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* it is open there */ }
   return { text: '브라우저 칸을 열었습니다. 사용자가 보고 있습니다.' };
 }
@@ -445,30 +455,31 @@ async function shotPage(b) {
   try {
     const shot = await api.captureShot(b.cur.view.getWebContentsId(), null, 'page');
     b.picks.push({ kind: 'screenshot', url: b.cur.url, file: shot.file, thumb: shot.thumb });
-    renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(b.s);
+    renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(pickFor(b));
   } catch (e) { $('#br-status').textContent = '스크린샷 실패: ' + e.message; }
 }
 function attachConsole(b) {
   const t = b.cur;
   if (!t.console.length) return;
   b.picks.push({ kind: 'console', url: t.url, items: t.console.slice(-20) });
-  t.console = []; renderToolbar(b); renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(b.s);
+  t.console = []; renderToolbar(b); renderChips(b); if (typeof onElementPicked === 'function') onElementPicked(pickFor(b));
 }
 async function openSource(b, p) {
   const r = await api.openSource(b.s.cwd, p.source.loc);
   $('#br-status').textContent = r.ok ? `열림 (${r.via})` : r.error || '열기 실패';
 }
-function pickedBlock(sessionId) { const b = BR.get(sessionId); return b?.picks.length ? b.picks.map(elementBlock).join('\n\n') : ''; }
-function takePickedBlock(sessionId) { const t = pickedBlock(sessionId); const b = BR.get(sessionId); if (b) { b.picks = []; renderChips(b); } return t; }
+const picksOf = (id) => brOn(S.sessions.find((x) => x.sessionId === id)) || BR.get(id);
+function pickedBlock(sessionId) { const b = picksOf(sessionId); return b?.picks.length ? b.picks.map(elementBlock).join('\n\n') : ''; }
+function takePickedBlock(sessionId) { const t = pickedBlock(sessionId); const b = picksOf(sessionId); if (b) { b.picks = []; renderChips(b); } return t; }
 
 function renderChips(b) {
   const box = $('#br-chips');
   if (!b.picks.length) { box.replaceChildren(); return; }
-  const t = S.terms.get(b.s.sessionId);
+  const to = pickFor(b).sessionId, t = S.terms.get(to);
   box.replaceChildren(
     el('div', { class: 'chips-head' },
       el('span', { text: `선택한 요소 ${b.picks.length}개 · 다음 챗 메시지에 함께 전달됩니다` }),
-      t?.ptyId ? el('button', { text: '터미널에 붙여넣기', 'data-tip': '프롬프트 입력란에 블록으로 붙입니다 (전송은 직접)', onclick: () => { api.ptyWrite(t.ptyId, '\x1b[200~' + pickedBlock(b.s.sessionId) + '\n\x1b[201~'); b.picks = []; renderChips(b); } }) : null,
+      t?.ptyId ? el('button', { text: '터미널에 붙여넣기', 'data-tip': '프롬프트 입력란에 블록으로 붙입니다 (전송은 직접)', onclick: () => { api.ptyWrite(t.ptyId, '\x1b[200~' + pickedBlock(to) + '\n\x1b[201~'); b.picks = []; renderChips(b); } }) : null,
       el('button', { text: '지우기', onclick: () => { b.picks = []; renderChips(b); } })),
     ...b.picks.map((p, i) => el('div', { class: 'chip', 'data-tip': elementBlock(p) },
       p.thumb ? el('img', { class: 'chip-thumb', src: p.thumb }) : null,
@@ -493,7 +504,7 @@ function renderChips(b) {
 // 나란히: the grip between the two halves sets their shares
 (() => {
   const views = $('#br-views'); let b = null;
-  $('#br-grip').onmousedown = (e) => { b = cur() && BR.get(cur().sessionId); if (!b?.split) { b = null; return; } e.preventDefault(); document.body.classList.add('dragging', b.split.dir === 'row' ? 'cols' : 'rows'); };
+  $('#br-grip').onmousedown = (e) => { b = brOn(cur()); if (!b?.split) { b = null; return; } e.preventDefault(); document.body.classList.add('dragging', b.split.dir === 'row' ? 'cols' : 'rows'); };
   window.addEventListener('mousemove', (e) => {
     if (!b?.split || !document.body.classList.contains('dragging')) return;
     const r = views.getBoundingClientRect(), sp = b.split;
