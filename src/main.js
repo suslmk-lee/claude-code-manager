@@ -1005,6 +1005,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, '..', 'build', 'icon.png')); // dev runs show our icon too
   buildMenu();
   createWindow();
+  require('./perflog').start({ app, win: () => (win && !win.isDestroyed() ? win : null), warn: (mb) => notify(`CCM 메모리 ${(mb / 1024).toFixed(1)}GB`, '세션들이 쉬고 있을 때 CCM 을 껐다 켜면 줄어듭니다. 백그라운드 세션은 그대로 돕니다') });
   watch(path.join(data.HOME, 'sessions'), {}, 'sessions:changed');
   watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
   watch(codex.SESSIONS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('.jsonl')); // Codex 의 작업 중 · 완료 (목록은 덧붙은 부분만 읽음)

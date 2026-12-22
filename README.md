@@ -198,6 +198,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (`scripts/release-notes.js`: 새 기능 · 고친 점 · 그 밖의 변경, the last 5 versions) and uploads a `.sha256` per installer.
   The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
   hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
+- **성능 기록** (`src/perflog.js`) — CCM's own memory and CPU, a line every 10 minutes in `<userData>/perf.jsonl` (version, minutes
+  up, tabs · terminals · browser pages open, MB and CPU % (100 = one core) of the window · main · GPU · page processes; no names; newest ~2 weeks,
+  this PC only). The window past 2 GB: one notification per run suggests a restart.
 - **CCMy** — a floating agent in the corner (`src/ccmy.js`, Agent SDK, haiku, not saved as a session). 대화: ask about
   sessions or tell it what a session should do; its only tools are list sessions, read a session's recent turns, open a
   session, and type into a running background session — the last one only after a 보내기 click on the confirm card. A
