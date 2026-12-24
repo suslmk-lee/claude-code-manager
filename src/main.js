@@ -1057,13 +1057,19 @@ app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e, prefs) => { prefs.nodeIntegration = false; prefs.contextIsolation = true; });
 });
 app.on('window-all-closed', () => app.quit());
-// node-pty aborts the app ("예기치 않게 종료") when a terminal's exit arrives while Electron is taking Node down: end them all first, then go on (1 s at most)
+// node-pty aborts the app ("예기치 않게 종료") when a terminal's exit arrives while Electron is taking Node down: end them all first, then go on.
+// One that ignores the hang-up is killed after 3 s: Node's own teardown would wait for it for as long as it runs
 let ptysEnded = false;
 app.on('will-quit', (e) => {
   if (ptysEnded || !livePtys.size) return;
   ptysEnded = true; e.preventDefault();
-  for (const p of livePtys) try { p.kill(); } catch { /* already gone */ }
-  const t0 = Date.now(), wait = setInterval(() => { if (livePtys.size && Date.now() - t0 < 1000) return; clearInterval(wait); app.quit(); }, 20);
+  const end = (sig) => { for (const p of livePtys) try { p.kill(sig); } catch { /* already gone */ } };
+  end();
+  const t0 = Date.now(), wait = setInterval(() => {
+    const ms = Date.now() - t0;
+    if (livePtys.size && ms < 5000) { if (ms > 3000 && process.platform !== 'win32') end('SIGKILL'); return; } // ConPTY takes no signal: its kill() already ends the process
+    clearInterval(wait); app.quit();
+  }, 20);
 });
 // 끌 때 남은 사용 분을 보낸다 (2초 이내); 보낼 것이 없으면 바로 끝난다
 let usageFlushed = false;
