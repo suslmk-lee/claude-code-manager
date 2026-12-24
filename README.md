@@ -387,9 +387,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   made, `madeAt`): its state, the model of its last answer, what it does or asks, the last message between the two (main.js sends each ccm-send message as
   `ccm:msg`; only those since the window opened), and 답하기 / 결과. Each card is its own container and drops time, 결과, the CLI
   badge, the last message and the button as it narrows; ▴ folds the strip to one line of dots. A card opens that session below
-  and the strip stays (a made session's view shows its maker's strip, its card outlined, with 「↩ 맡긴 세션」 back). ⤢ opens 별자리: the maker in the
-  middle, the sessions it made on an arc, a line to each (flowing while it works or waits), a trail of light along the line for
-  each message (to it violet, back cyan), the last six messages under it; a dot opens that session, Esc closes.
+  and the strip stays (a made session's view shows its maker's strip, its card outlined, with 「↩ 맡긴 세션」 back). ⤢ opens 작업 무대: a lane per
+  session it made, whose pixel character (drawn in squad.js, one per 편성표 role, `role` on the owner record; without a role, the CLI's
+  shirt) walks to the place of its state — 지시 (쉼 · 꺼짐) → 작업 → 질문 → 회신 — with what it does and for how long above it. A letter
+  crosses the lane for each message, the last six messages are listed below; a lane opens that session, Esc closes. CSS motion only,
+  nothing runs while it is closed, and the endless part holds still while CCM is not in front.
   A card that is not working or asking has a bin (보관 · 삭제 = session and transcript, asked first); with two or more ended ones the
   strip has one for all of them. Codex · agy sessions are deleted by their own command
   (`codex delete`, `agy conversations clean`; `codex.js remove`), never while running.

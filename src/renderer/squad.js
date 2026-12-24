@@ -1,7 +1,7 @@
 'use strict';
-// 편대 · 별자리 :: 세션이 ccm-send new 로 맡긴 하위 세션들을 그 세션 화면에서 보여 준다 (탭 줄의 가족은 app.js tabFamilies).
-// 편대 = 세션 화면 위쪽의 카드 줄 — 상태 · 하는 일 · 마지막으로 오간 말 · 답하기. 별자리 = 편대의 ⤢ 로 여는 지도 — 맡긴 세션과
-// 하위 세션이 선으로 이어지고, 오가는 말이 빛 알갱이로 지나간다. 오간 말은 main.js sendFromSession 이 'ccm:msg' 로 알린다 (이 창이 켜진 뒤의 것)
+// 편대 · 작업 무대 :: 세션이 ccm-send new 로 맡긴 하위 세션들을 그 세션 화면에서 보여 준다 (탭 줄의 가족은 app.js tabFamilies).
+// 편대 = 세션 화면 위쪽의 카드 줄 — 상태 · 하는 일 · 마지막으로 오간 말 · 답하기. 작업 무대 = 편대의 ⤢ 로 여는 화면 — 하위 세션마다
+// 한 줄, 역할 캐릭터가 지시 → 작업 → 질문 → 회신 자리를 옮겨 다니고, 오가는 말이 편지로 지나간다. 오간 말은 main.js sendFromSession 이 'ccm:msg' 로 알린다 (이 창이 켜진 뒤의 것)
 const SQ = { msgs: [], fold: localStorage.getItem('squadFold') === '1', key: '', map: null };
 const kidsOf = (id) => S.sessions.filter((x) => x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
@@ -38,7 +38,7 @@ function renderSquad(force) {
   const n = (st) => rows.filter((r) => r[1] === st).length;
   const sum = () => { const c = [['work', '작업'], ['need', '입력'], ['done', '완료']].filter(([k]) => n(k)); return c.length ? el('span', { class: 'sq-sum' }, ...c.map(([k, w]) => el('span', { class: k, text: `${w} ${n(k)}` }))) : null; };
   const tools = el('div', { class: 'sq-tools' },
-    el('button', { class: 'sq-b', text: '⤢', 'data-tip': '별자리로 크게 보기 — 맡긴 세션과 하위 세션, 오가는 말', onclick: () => openSquadMap(p.sessionId) }),
+    el('button', { class: 'sq-b', text: '⤢', 'data-tip': '작업 무대로 크게 보기 — 하위 세션마다 어디까지 왔는지, 오가는 말', onclick: () => openSquadMap(p.sessionId) }),
     el('button', { class: 'sq-b', text: SQ.fold ? '▾' : '▴', 'data-tip': SQ.fold ? '카드 펼치기' : '카드 접기 (한 줄로)', onclick: () => { SQ.fold = !SQ.fold; localStorage.setItem('squadFold', SQ.fold ? '1' : '0'); renderSquad(true); } }));
   const off = rows.filter((r) => r[1] === 'off').map((r) => r[0]);
   if (off.length > 1) tools.append(el('button', { class: 'sq-b', 'aria-label': `꺼진 하위 세션 ${off.length}개 정리`, 'data-tip': `꺼진 하위 세션 ${off.length}개를 한 번에 보관하거나 삭제`, onclick: (e) => sqTidy(e, off) }, svgIcon(ICON.trash)));
@@ -82,74 +82,104 @@ function sqTidy(e, list) {
   ]);
 }
 
-// ---- 별자리: the map in front of the window (Esc · 바깥 · × closes; a session's dot opens it) ----
-const SVGNS = 'http://www.w3.org/2000/svg', sqEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+// ---- 작업 무대: in front of the window (Esc · 바깥 · × closes; a session's lane opens it). Drawn only while open; a lane is
+// kept and changed in place, so its character walks (a CSS transform) to the place its new state has ----
+const STAGE = ['지시', '작업', '질문', '회신'], STAGE_X = [8, 31, 57, 84]; // % of the floor
+const stageAt = (st) => ({ work: 1, need: 2, done: 3 }[st] ?? 0);
+// 12 × 16 pixel characters, one per 편성표 role (hair, shirt, what they wear); a session without a role has its CLI's shirt
+const GUYS = { 구현: ['#c65a2e', '#6b4fb3', 'phones'], 테스트: ['#3b2c25', '#e8edf2', 'goggles'], 검토: ['#7a5b3a', '#2f6f8f', 'glasses'], 조사: ['#4a3a2a', '#8a7a3c', 'hat'], 문서: ['#2a2a33', '#b0485e', 'beret'],
+  Claude: ['#5a4030', '#d97757'], Codex: ['#2f2f36', '#7f8b99'], agy: ['#4a3a2a', '#4285f4'], SAMANDA: ['#2a2a33', '#e0405f'] };
+const WEAR = { // [x, y, w, h, colour]
+  phones: [[3, 0, 6, 1, '#20242e'], [1, 3, 1, 3, '#4cc9d6'], [10, 3, 1, 3, '#4cc9d6']],
+  goggles: [[2, 4, 8, 1, '#4cc9d6'], [4, 4, 1, 1, '#0d3a40'], [7, 4, 1, 1, '#0d3a40'], [5, 7, 2, 5, '#c5cdd6']],
+  glasses: [[3, 4, 6, 1, '#15171c'], [4, 4, 1, 1, '#fff'], [7, 4, 1, 1, '#fff']],
+  hat: [[3, 0, 6, 2, '#b08a4a'], [1, 2, 10, 1, '#8f6d36']],
+  beret: [[2, 0, 7, 2, '#d9774f'], [8, 1, 3, 1, '#d9774f']] };
+const BODY = ['...HHHHHH', '..HHHHHHHH', '..HSSSSSSH', '..SSESSESS', '..SSSSSSSS', '...SSSSSS', '..CCCCCCCC', '.CCCCCCCCCC', '.CCCCCCCCCC', '.SCCCCCCCCS', '..CCCCCCCC', '..PPPPPPPP', '..PPP..PPP', '..PPP..PPP', '..BBB..BBB'];
+const PROPS = [ // 16 × 13: the inbox, the desk, the question sign, the letter box
+  [[2, 3, 10, 10, '#4a5263'], [3, 5, 8, 1, '#7d8799'], [3, 8, 8, 1, '#7d8799'], [4, 10, 6, 2, '#0d0f14']],
+  [[0, 7, 15, 2, '#6b5226'], [1, 9, 2, 4, '#4a3a1e'], [12, 9, 2, 4, '#4a3a1e'], [4, 1, 9, 6, '#2b303b'], [5, 2, 7, 4, '#4cc9d6'], [6, 3, 4, 1, '#0d3a40']],
+  [[6, 6, 2, 7, '#6e6240'], [2, 0, 10, 7, '#e0b341'], [6, 1, 3, 1, '#3b2f0c'], [8, 2, 1, 1, '#3b2f0c'], [7, 3, 1, 1, '#3b2f0c'], [7, 5, 1, 1, '#3b2f0c']],
+  [[2, 3, 11, 10, '#2f6b4b'], [3, 5, 9, 2, '#1c4630'], [2, 2, 11, 1, '#4caf7d']]];
+const pix = new Map(); // key → a CSS url(), drawn once
+function pixels(key, w, h, draw) {
+  if (!pix.has(key)) {
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d');
+    draw((x, y, pw, ph, color) => { g.fillStyle = color; g.fillRect(x, y, pw, ph); }, (...r) => g.clearRect(...r));
+    pix.set(key, `url(${c.toDataURL()})`);
+  }
+  return pix.get(key);
+}
+const propPix = (i) => pixels(`prop${i}`, 16, 13, (put) => PROPS[i].forEach((r) => put(...r)));
+const guyPix = (who) => pixels(who, 36, 16, (put, clear) => { // three frames: standing · a step (also the hands at work) · a hand up
+  const [hair, shirt, wear] = GUYS[who], skin = '#f0c39b', C = { H: hair, S: skin, E: '#1c1c22', C: shirt, P: '#4a5670', B: '#23262e' };
+  for (let f = 0; f < 3; f++) {
+    const at = f * 12;
+    BODY.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) put(at + x, y + 1, 1, 1, C[ch]); }));
+    if (f === 1) { put(at + 1, 10, 1, 1, shirt); put(at + 10, 10, 1, 1, shirt); put(at + 1, 9, 1, 1, skin); put(at + 10, 9, 1, 1, skin); clear(at + 2, 15, 3, 1); put(at + 2, 14, 3, 1, C.B); }
+    if (f === 2) { clear(at + 10, 8, 2, 3); put(at + 10, 3, 1, 6, shirt); put(at + 10, 1, 1, 2, skin); }
+    for (const [x, y, w, h, c] of WEAR[wear] || []) put(at + x, y, w, h, c);
+  }
+});
 function openSquadMap(pid) {
   closeSquadMap();
   const wrap = el('div', { id: 'sqmap', onclick: (e) => { if (e.target === wrap) closeSquadMap(); } }, el('div', { class: 'sqm-card' }));
   document.body.append(wrap);
-  SQ.map = { pid, wrap, key: '' };
+  SQ.map = { pid, wrap, key: '', ids: [] };
   drawMap();
   for (const m of SQ.msgs.filter((x) => Date.now() - x.at < 8000)) mapPulse(m); // what was said just now still crosses
 }
 function closeSquadMap() { SQ.map?.wrap.remove(); SQ.map = null; }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && SQ.map) { e.preventDefault(); e.stopPropagation(); closeSquadMap(); } }, true);
+function stageLane(x) {
+  const who = GUYS[x.role] ? x.role : sqCli(x);
+  const guy = el('i', { class: 'guy' }); guy.style.backgroundImage = guyPix(who);
+  const floor = el('div', { class: 'floor' }, ...STAGE_X.map((at, i) => { const p = el('i', { class: 'prop' }); p.style.left = `${at}%`; p.style.backgroundImage = propPix(i); return p; }), guy, el('span', { class: 'say' }));
+  return el('button', { class: 'lane', 'data-id': x.sessionId, onclick: () => { closeSquadMap(); openSession(x.sessionId); } },
+    el('span', { class: 'who' }, el('img', { src: sqLogo(sqCli(x)), alt: '' }), el('span', {}, el('b'), el('em'))), floor);
+}
 function drawMap() {
   const M = SQ.map; if (!M) return;
   const p = S.sessions.find((x) => x.sessionId === M.pid), kids = p ? kidsOf(p.sessionId) : [];
   if (!kids.length) return closeSquadMap();
-  const rows = kids.map((x) => [x, sqState(x)]);
-  const key = JSON.stringify([p.name, rows.map(([x, st]) => [x.sessionId, x.name, x.lastModel, st, sqAct(x, st)])]);
+  const rows = kids.map((x) => {
+    const st = sqState(x), since = st === 'work' && workingSince.get(x.sessionId), min = since ? Math.floor((Date.now() - since) / 60000) : 0;
+    return [x, st, sqAct(x, st).replace(/^[?▸✓] /, '') + (min ? ` · ${min < 60 ? '' : `${Math.floor(min / 60)}시간 `}${min % 60}분` : ''), [x.role, modelLabel(x.lastModel || '') || sqCli(x)].filter(Boolean).join(' · ')];
+  });
+  const key = JSON.stringify([p.name, rows.map(([x, ...r]) => [x.sessionId, x.name, ...r])]);
   if (key === M.key) return;
   M.key = key;
-  const n = kids.length, W = 880, H = Math.max(360, n * 66 + 80), px = 118, py = H / 2;
-  const at = kids.map((_, i) => { const y = n === 1 ? py : 48 + (i * (H - 96)) / (n - 1), t = (y - py) / (H / 2); return [px + 160 + 160 * Math.sqrt(Math.max(0, 1 - t * t)), y]; }); // an arc round the maker
-  M.at = at; M.ids = kids.map((x) => x.sessionId);
-  const edge = ([x, y]) => `M${px + 30},${py} C${px + 130},${py} ${x - 110},${y} ${x - 25},${y}`;
-  const glyph = (st, cli) => `<image href="${sqLogo(cli)}" x="-13" y="-13" width="26" height="26" style="clip-path:circle(50%)${['done', 'idle', 'off'].includes(st) ? ';filter:grayscale(1);opacity:.7' : ''}"/>${st === 'need' ? '<circle class="qb" cx="13" cy="13" r="7.5"/><text class="q" x="13" y="17" text-anchor="middle">?</text>' : ''}`;
-  const node = ([x, st], [cx, cy]) => { const cli = sqCli(x); return `<g class="nd ${st}" data-id="${sqEsc(x.sessionId)}" transform="translate(${cx} ${cy})">
-    <circle class="core" r="17"/>${st === 'work' ? '<circle class="spin" r="21.5"/>' : st === 'done' || st === 'idle' ? '<circle class="ring" r="21.5"/>' : ''}${glyph(st, cli)}
-    <text class="nm" x="33" y="-3">${sqEsc(clip(x.name, 34))}</text><text class="sub" x="33" y="14">${sqEsc(clip([cli, modelLabel(x.lastModel || ''), sqAct(x, st)].filter(Boolean).join(' · '), 52))}</text></g>`; };
-  const cnt = (st) => rows.filter((r) => r[1] === st).length;
-  M.wrap.firstChild.innerHTML = `<div class="sqm-hd"><b>${sqEsc(p.name)}</b><span>가 맡긴 하위 세션 ${n}</span>
-      ${[['work', '작업'], ['need', '입력'], ['done', '완료']].filter(([k]) => cnt(k)).map(([k, w]) => `<span class="c ${k}"><i></i>${w} ${cnt(k)}</span>`).join('')}<button class="x" data-tip="닫기 (Esc)">×</button></div>
-    <svg viewBox="0 0 ${W} ${H}"><defs>
-      <linearGradient id="sqm-eg" gradientUnits="userSpaceOnUse" x1="${px}" y1="0" x2="${px + 300}" y2="0"><stop offset="0" class="s-acc"/><stop offset=".35" class="s-sub"/><stop offset="1" class="s-sub2"/></linearGradient>
-      <radialGradient id="sqm-core" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#ffc2a6"/><stop offset=".55" class="s-acc"/><stop offset="1" stop-color="#7a3720"/></radialGradient>
-      <radialGradient id="sqm-aura"><stop offset="0" class="s-acc" stop-opacity=".26"/><stop offset="1" class="s-acc" stop-opacity="0"/></radialGradient>
-      <filter id="sqm-glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      <pattern id="sqm-dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" class="dot"/></pattern>
-      ${at.map((a, i) => `<path id="sqm-e${i}" d="${edge(a)}"/>`).join('')}</defs>
-      <rect width="${W}" height="${H}" fill="url(#sqm-dots)"/><circle cx="${px}" cy="${py}" r="300" class="orbit-far"/><circle cx="${px}" cy="${py}" r="80" fill="url(#sqm-aura)"/>
-      ${rows.map(([, st], i) => `<use href="#sqm-e${i}" class="eg ${st}"/>${st === 'work' || st === 'need' ? `<use href="#sqm-e${i}" class="flow ${st}"/>` : ''}`).join('')}
-      <g class="pts" filter="url(#sqm-glow)"></g>
-      <g class="pn" transform="translate(${px} ${py})"><circle class="orbit" r="32"/><circle r="24" fill="url(#sqm-core)"/><path class="g" d="M0,-10v20M-10,0h20M-7,-7l14,14M7,-7l-14,14"/>
-        <text class="nm" y="52" text-anchor="middle">${sqEsc(clip(p.name, 22))}</text><text class="sub" y="68" text-anchor="middle">맡긴 세션</text></g>
-      ${rows.map((r, i) => node(r, at[i])).join('')}</svg>
-    <div class="sqm-ft"><span><i class="to"></i>지시</span><span><i class="back"></i>질문 · 회신</span><span class="sp">점을 누르면 그 세션으로</span></div><div class="sqm-log"></div>`;
-  M.wrap.querySelector('.x').onclick = closeSquadMap;
-  M.wrap.querySelector('svg').onclick = (e) => { const g = e.target.closest('.nd'); if (g) { closeSquadMap(); openSession(g.dataset.id); } else if (e.target.closest('.pn')) closeSquadMap(); };
-  mapLog();
+  const ids = kids.map((x) => x.sessionId), n = (st) => rows.filter((r) => r[1] === st).length;
+  if (ids.join() !== M.ids.join()) { // the first drawing, a session more or less
+    M.ids = ids;
+    M.wrap.firstChild.replaceChildren(el('div', { class: 'sqm-hd' }),
+      el('div', { class: 'stage' }, el('div', { class: 'heads' }, el('span', { class: 'who', text: '하위 세션' }), el('div', {}, ...STAGE.map((t, i) => { const h = el('span', { text: t }); h.style.left = `${STAGE_X[i]}%`; return h; }))), ...kids.map(stageLane)),
+      el('div', { class: 'sqm-ft' }, el('span', { text: '줄을 누르면 그 세션으로' })), el('div', { class: 'sqm-log' }));
+    mapLog();
+  }
+  M.wrap.querySelector('.sqm-hd').replaceChildren(el('b', { text: p.name }), el('span', { text: `가 맡긴 하위 세션 ${ids.length}` }),
+    ...[['work', '작업'], ['need', '입력'], ['done', '완료']].filter(([k]) => n(k)).map(([k, w]) => el('span', { class: `c ${k}` }, el('i'), `${w} ${n(k)}`)),
+    el('button', { class: 'x', text: '×', 'aria-label': '닫기', 'data-tip': '닫기 (Esc)', onclick: closeSquadMap }));
+  M.wrap.querySelectorAll('.lane').forEach((lane, i) => {
+    const [x, st, say, sub] = rows[i], at = stageAt(st), was = lane.dataset.at;
+    lane.className = `lane ${st}`; lane.dataset.at = at; lane.dataset.tip = `${x.name} — ${SQ_SAY[st]}\n${say}`;
+    lane.style.setProperty('--x', STAGE_X[at]);
+    lane.querySelector('.who b').textContent = x.name; lane.querySelector('.who em').textContent = sub;
+    lane.querySelector('.say').textContent = say; lane.querySelector('.say').classList.toggle('left', at > 1);
+    lane.querySelectorAll('.prop').forEach((e, k) => e.classList.toggle('on', k === at));
+    if (was !== undefined && +was !== at) { const g = lane.querySelector('.guy'); g.classList.add('walk'); setTimeout(() => g.classList.remove('walk'), 1300); }
+  });
 }
-// a message on one of the map's lines: a short trail of light along it (지시 → 보라, 질문 · 회신 ← 청록), the dot it reaches flashes
+// a message between the maker and a session: a letter along that session's floor (지시 → 오른쪽으로, 질문 · 회신 ← 맡긴 세션 쪽으로)
 function mapPulse(m) {
-  const M = SQ.map; if (!M?.ids) return;
+  const M = SQ.map; if (!M) return;
   const back = m.to === M.pid, i = M.ids.indexOf(back ? m.from : m.to);
   if (i < 0 || (!back && m.from !== M.pid)) return;
-  const g = M.wrap.querySelector('.pts'); if (!g) return;
-  for (let k = 0; k < 3; k++) {
-    const c = document.createElementNS(SVGNS, 'circle'), a = document.createElementNS(SVGNS, 'animateMotion'), mp = document.createElementNS(SVGNS, 'mpath');
-    c.setAttribute('r', String(3.6 - k * 0.8)); c.setAttribute('class', back ? 'pt back' : 'pt'); c.setAttribute('opacity', '0');
-    a.setAttribute('dur', '1.6s'); a.setAttribute('begin', 'indefinite'); a.setAttribute('fill', 'freeze');
-    if (back) { a.setAttribute('keyPoints', '1;0'); a.setAttribute('keyTimes', '0;1'); a.setAttribute('calcMode', 'linear'); }
-    mp.setAttribute('href', `#sqm-e${i}`); a.append(mp); c.append(a); g.append(c);
-    setTimeout(() => { c.setAttribute('opacity', String(1 - k * 0.25)); a.beginElement(); }, k * 110);
-    setTimeout(() => c.remove(), 1800 + k * 110);
-  }
-  setTimeout(() => { const d = back ? M.wrap.querySelector('.pn') : M.wrap.querySelectorAll('.nd')[i]; d?.classList.remove('hit'); void d?.getBBox(); d?.classList.add('hit'); }, 1500);
+  const mail = el('i', { class: `mail${back ? ' back' : ''}` });
+  M.wrap.querySelectorAll('.lane')[i].querySelector('.floor').append(mail);
+  setTimeout(() => mail.remove(), 1800); // by the clock: animationend never comes while the display is off
 }
-// under the map: the last messages between the maker and the sessions it made
+// under the stage: the last messages between the maker and the sessions it made
 function mapLog() {
   const M = SQ.map, box = M?.wrap.querySelector('.sqm-log'); if (!box) return;
   const ids = new Set([M.pid, ...(M.ids || [])]), name = (id) => S.sessions.find((x) => x.sessionId === id)?.name || id.slice(0, 8);

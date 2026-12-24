@@ -1550,8 +1550,9 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 @keyframes sq-scan { from { background-position:-60% 0; } to { background-position:160% 0; } }
 @keyframes sq-spin { to { transform:rotate(360deg); } }
 
-/* ---- 별자리 (squad.js drawMap): 편대의 ⤢. 맡긴 세션과 하위 세션이 선으로, 오가는 말이 빛 알갱이로 ---- */
+/* ---- 작업 무대 (squad.js drawMap): 편대의 ⤢. 하위 세션마다 한 줄, 캐릭터가 상태의 자리로 걸어간다 ---- */
 #sqmap { position:fixed; inset:0; z-index:900; display:grid; place-items:center; background:rgba(0,0,0,.5); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); animation:sqm-in .18s ease-out; }
+body:has(> #sqmap) > :not(#sqmap) { --rest:paused; } /* what the stage covers holds still: only the stage repaints */
 #sqmap .sqm-card { width:min(920px, calc(100vw - 48px)); max-height:calc(100vh - 48px); overflow:auto; border-radius:18px; border:1px solid color-mix(in srgb, var(--sub) 32%, var(--line));
   background:radial-gradient(90% 70% at 0% 50%, color-mix(in srgb, var(--acc) 10%, transparent), transparent 60%), radial-gradient(70% 60% at 100% 0%, color-mix(in srgb, var(--sub2) 8%, transparent), transparent 60%), var(--panel);
   box-shadow:0 30px 90px -30px #000, 0 0 60px -20px color-mix(in srgb, var(--sub) 50%, transparent); animation:sqm-pop .26s var(--ease-out); }
@@ -1561,38 +1562,37 @@ html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 �
 #sqmap .sqm-hd .c.work i { background:var(--acc); } #sqmap .sqm-hd .c.need i { background:var(--warn); } #sqmap .sqm-hd .c.done i { background:var(--ok); }
 #sqmap .sqm-hd .x { margin-left:auto; width:28px; height:28px; border-radius:8px; border:1px solid var(--line); background:none; color:var(--dim); font-size:16px; cursor:pointer; }
 #sqmap .sqm-hd .x:hover { color:var(--fg); background:var(--hover); }
-#sqmap svg { display:block; width:100%; height:auto; font-family:inherit; }
-#sqmap .s-acc { stop-color:var(--acc); } #sqmap .s-sub { stop-color:var(--sub); } #sqmap .s-sub2 { stop-color:var(--sub2); }
-#sqmap .dot { fill:color-mix(in srgb, var(--fg) 7%, transparent); }
-#sqmap .orbit-far { fill:none; stroke:color-mix(in srgb, var(--sub) 12%, transparent); stroke-dasharray:2 7; }
-#sqmap .eg { fill:none; stroke:url(#sqm-eg); stroke-width:1.7; stroke-linecap:round; opacity:.7; } #sqmap .eg.idle, #sqmap .eg.done, #sqmap .eg.off { opacity:.35; }
-#sqmap .flow { fill:none; stroke:color-mix(in srgb, #fff 55%, transparent); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:1 11; animation:sqm-flow 1s linear infinite var(--rest, running); }
-#sqmap .flow.need { animation-direction:reverse; stroke:color-mix(in srgb, var(--warn) 70%, transparent); }
-#sqmap .pt { fill:#cbbfff; } #sqmap .pt.back { fill:#8be6ef; }
-#sqmap .pn { cursor:pointer; } #sqmap .pn .orbit { fill:none; stroke:color-mix(in srgb, var(--acc) 50%, transparent); stroke-width:1.2; stroke-dasharray:3 5; transform-box:fill-box; transform-origin:center; animation:sq-spin 14s linear infinite var(--rest, running); }
-#sqmap .g { fill:none; stroke:#fff6f0; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-#sqmap .nm { fill:var(--fg); font-size:12.5px; font-weight:600; } #sqmap .sub { fill:var(--dim); font-size:10.5px; font-family:ui-monospace, Menlo, monospace; }
-#sqmap .nd { cursor:pointer; } #sqmap .nd:hover .core { stroke-width:2.4; } #sqmap .nd:hover .nm { fill:#fff; }
-#sqmap .nd .core { fill:color-mix(in srgb, var(--panel) 85%, var(--fg)); stroke:var(--line2); stroke-width:1.4; }
-#sqmap .nd .g { stroke:var(--dim); }
-#sqmap .nd.work .g { stroke:var(--acc); fill:none; }
-#sqmap .nd .spin { fill:none; stroke:var(--acc); stroke-width:2.4; stroke-linecap:round; stroke-dasharray:40 95; transform-box:fill-box; transform-origin:center; animation:sq-spin 1.3s linear infinite var(--rest, running); }
-#sqmap .nd.need .core { fill:color-mix(in srgb, var(--warn) 14%, var(--panel)); stroke:var(--warn); } #sqmap .nd.need .qb { fill:var(--warn); stroke:var(--panel); stroke-width:2; } #sqmap .nd.need .q { fill:#1a1608; font-size:11px; font-weight:800; } #sqmap .nd.need .sub { fill:var(--warn); }
-#sqmap .nd.done .core { fill:color-mix(in srgb, var(--ok) 14%, var(--panel)); stroke:color-mix(in srgb, var(--ok) 70%, transparent); } #sqmap .nd.done .g { stroke:var(--ok); stroke-width:2.4; }
-#sqmap .nd .ring { fill:none; stroke:var(--ok); stroke-width:1.6; opacity:.85; } #sqmap .nd.idle .ring { stroke:var(--dim); opacity:.5; }
-#sqmap .nd.off .core { fill:none; stroke-dasharray:3 3; } #sqmap .nd.off { opacity:.7; }
-#sqmap .nd.hit .core, #sqmap .pn.hit circle:not(.orbit) { animation:sqm-hit .6s ease-out; }
-#sqmap .sqm-ft { display:flex; gap:16px; padding:0 20px 8px; font-size:11.5px; color:var(--dim); } #sqmap .sqm-ft .sp { margin-left:auto; }
-#sqmap .sqm-ft i { display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; } #sqmap .sqm-ft i.to { background:#b3a6ff; } #sqmap .sqm-ft i.back { background:#6fdde8; }
+#sqmap .stage { margin:10px 16px 12px; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:color-mix(in srgb, var(--bg) 82%, transparent); }
+#sqmap .heads, #sqmap .lane { display:grid; grid-template-columns:minmax(120px, 190px) minmax(0, 1fr); }
+#sqmap .heads { height:28px; align-items:center; font-size:11.5px; color:var(--dim); } #sqmap .heads > div { position:relative; height:100%; } #sqmap .heads div span { position:absolute; top:6px; transform:translateX(-50%); }
+#sqmap .heads .who { font-style:normal; }
+#sqmap .lane { width:100%; height:84px; grid-template-rows:100%; align-items:stretch; box-shadow:none; padding:0; border:0; border-top:1px solid var(--line); border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+#sqmap .lane:hover { background:var(--hover); } #sqmap .lane:focus-visible { outline:2px solid var(--acc); outline-offset:-2px; }
+#sqmap .who { display:flex; align-items:center; gap:9px; min-width:0; padding:0 12px; } #sqmap .who img { width:24px; height:24px; border-radius:50%; flex:none; } #sqmap .who > span { min-width:0; }
+#sqmap .who b, #sqmap .who em { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #sqmap .who b { font-size:12.5px; font-weight:600; color:var(--fg); } #sqmap .who em { font-style:normal; font-size:11px; color:var(--dim); }
+#sqmap .floor { position:relative; container-type:inline-size; overflow:hidden; border-left:1px solid var(--line); }
+#sqmap .floor::after { content:''; position:absolute; left:0; right:0; bottom:8px; height:4px; background:color-mix(in srgb, var(--fg) 14%, transparent); }
+#sqmap .prop, #sqmap .guy { position:absolute; bottom:12px; background-repeat:no-repeat; image-rendering:pixelated; }
+#sqmap .prop { width:48px; height:39px; margin-left:14px; background-size:48px 39px; opacity:.45; } #sqmap .prop.on { opacity:1; }
+#sqmap .guy { left:-18px; width:36px; height:48px; background-size:108px 48px; transform:translateX(calc(var(--x) * 1cqw)); transition:transform 1.3s cubic-bezier(.45, .05, .55, .95); z-index:1; }
+#sqmap .work .guy { animation:sqm-hands .5s steps(1) infinite var(--rest, running); } #sqmap .need .guy { background-position:-72px 0; }
+#sqmap .idle .guy, #sqmap .off .guy { filter:grayscale(1); opacity:.6; }
+#sqmap .lane .guy.walk { animation:sqm-hands .32s steps(1) 4; }
+#sqmap .say { position:absolute; bottom:62px; left:calc(var(--x) * 1% - 18px); max-width:min(66%, 340px); padding:0 7px; border-radius:5px; font-size:11.5px; line-height:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg); background:color-mix(in srgb, var(--fg) 13%, var(--panel)); z-index:2; }
+#sqmap .say.left { left:auto; right:max(4px, calc(100% - var(--x) * 1% - 60px)); }
+#sqmap .need .say { background:var(--warn); color:#1a1608; font-weight:600; } #sqmap .done .say { background:color-mix(in srgb, var(--ok) 32%, var(--panel)); } #sqmap .idle .say, #sqmap .off .say { color:var(--dim); background:color-mix(in srgb, var(--fg) 6%, var(--panel)); }
+#sqmap .mail { position:absolute; bottom:22px; left:-20px; width:20px; height:14px; border-radius:2px; background:#f3efe2 linear-gradient(to bottom right, transparent 48%, #a89f86 49% 54%, transparent 55%) no-repeat 0 0 / 10px 9px; box-shadow:inset 0 0 0 1px #a89f86; z-index:3; animation:sqm-mail 1.6s ease-in-out both; }
+#sqmap .mail.back { animation-direction:reverse; }
+@keyframes sqm-hands { 0% { background-position:0 0; } 50% { background-position:-36px 0; } }
+@keyframes sqm-mail { from { transform:none; } to { transform:translateX(calc(var(--x) * 1cqw + 10px)); } }
+#sqmap .sqm-ft { display:flex; gap:16px; padding:0 20px 8px; font-size:11.5px; color:var(--dim); }
 #sqmap .sqm-log { padding:0 20px 16px; display:grid; gap:4px; font-size:12px; } #sqmap .sqm-log:empty { display:none; }
 #sqmap .sqm-log div { display:flex; gap:10px; min-width:0; padding:5px 10px; border-radius:8px; background:color-mix(in srgb, var(--fg) 3%, transparent); }
 #sqmap .sqm-log b { flex:none; font-weight:600; color:#b3a6ff; } #sqmap .sqm-log .back b { color:#6fdde8; }
 #sqmap .sqm-log span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg); } #sqmap .sqm-log em { flex:none; font-style:normal; color:var(--dim); }
-@keyframes sqm-flow { to { stroke-dashoffset:-24; } }
-@keyframes sqm-hit { 0% { filter:none; } 30% { filter:brightness(1.8) drop-shadow(0 0 8px #fff); } 100% { filter:none; } }
 @keyframes sqm-in { from { opacity:0; } }
 @keyframes sqm-pop { from { opacity:0; transform:scale(.96) translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, #sqmap * { animation:none !important; } }
+@media (prefers-reduced-motion: reduce) { .sq-card, .sq-card::before, .sq-av .orb, #sqmap * { animation:none !important; transition:none !important; } }
 /* 편성표 (squad.js planOpen): a session's plan for several sub-sessions, one row each */
 #dlg-plan { width:min(960px, 95vw); padding:0; }
 #dlg-plan input, #dlg-plan select, #dlg-plan textarea { margin-top:0; font-size:12.5px; padding:5px 8px; }

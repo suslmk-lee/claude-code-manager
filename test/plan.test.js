@@ -70,3 +70,9 @@ test('ccm-send plan: stdin JSON, folders resolved on this PC, sent as one plan',
     assert.equal(got.length, 1); // refused ones never reach CCM
   } finally { server.close(); }
 });
+
+test('작업 무대 (squad.js) has a character for every 편성표 role', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'renderer', 'squad.js'), 'utf8');
+  const guys = src.slice(src.indexOf('const GUYS = {'), src.indexOf('const WEAR = {'));
+  for (const role of Object.keys(ccmsend.PLAN_ROLES)) assert.ok(guys.includes(`${role}: [`), role);
+});

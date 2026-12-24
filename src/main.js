@@ -460,7 +460,7 @@ const owns = () => (OWN ||= ccmsend.owners(OWNERS));
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
-async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }) {
+async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
   if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
@@ -471,14 +471,14 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo });
   if (r.act) return haltFromSession(r);
-  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }) }; saveOwns(); };
+  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); };
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
   if (r.create?.samanda) return trustGate('samanda', r, () => newSamanda(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
     own(c.id, { model: r.create.model || null });
-    send('ccm:msg', { from: me, to: c.id, text: String(r.text).slice(0, 300), at: Date.now() }); // the window's 편대 · 별자리: what went where
+    send('ccm:msg', { from: me, to: c.id, text: String(r.text).slice(0, 300), at: Date.now() }); // the window's 편대 · 작업 무대: what went where
     const tab = win && !win.isDestroyed() && await win.webContents.executeJavaScript(`ccmAddTab(${JSON.stringify(c.id)}, ${JSON.stringify(r.create.profile || 'default')})`).catch(() => false); // a tab in this CCM, beside the others (the user's screen stays)
     return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다${tab ? ' · CCM 에 탭으로 열었습니다' : ''}. 이어서 보낼 때: ccm-send ${c.id} <지시> · 멈출 때: ccm-send stop ${c.id} [이유]` };
   }
@@ -528,7 +528,7 @@ ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
   let bad = 0;
   for (const [i, r] of got.entries()) {
     const x = !p.machine && !fs.existsSync(r.dir) ? { error: `폴더가 없습니다: ${r.dir}` }
-      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }).catch((e) => ({ error: e.message }));
+      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }, r.role).catch((e) => ({ error: e.message }));
     if (x.error) bad++;
     out.push(`${'①②③④⑤⑥⑦⑧'[i]} ${x.text || `실패 — ${x.error}`}`);
   }
@@ -617,7 +617,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)
