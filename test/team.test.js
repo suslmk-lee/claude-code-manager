@@ -115,3 +115,16 @@ test('teammcp ↔ team over the socket, and the answer when CCM is off', async (
     assert.match((await mcp.ask(sock, uuid(r.id), 'team', {})).error, /CCM .*에 닿지 않습니다/);
   } finally { team.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('team socket: opened again after another CCM on the same folder took it and quit', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-sock-')), w = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  try {
+    team.init(dir, { ...fakeDeps(), keepMs: 40 }); team.listen(); await w(20);
+    const f = team.sockPath(), other = require('net').createServer((c) => { c.on('error', () => {}); c.on('data', () => c.end('{"text":"other"}\n')); });
+    fs.unlinkSync(f); other.listen(f); await w(100);
+    assert.equal((await mcp.ask(f, 'x', 'team', {})).text, 'other'); // a live one is left alone
+    other.close(); await w(150);
+    const a = await mcp.ask(f, 'x', 'team', {}); assert.doesNotMatch(a.error || '', /닿지 않습니다/);
+    team.close(); await w(100); assert.equal(fs.existsSync(f), false); // switched off stays off
+  } finally { team.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

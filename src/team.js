@@ -57,8 +57,17 @@ function listen() {
   });
   server.on('error', () => { server = null; });
   server.listen(sock);
+  keeper ||= setInterval(keep, deps?.keepMs ?? 10000); keeper.unref();
 }
-function close() { if (server) { server.close(); server = null; } }
+// Another CCM on the same settings folder (one run from source as the installed app, CCM_DEV=0) takes the socket's path, and the file
+// goes when that one quits: every ccm-send here then fails until a restart. So: nobody answers there → open it again
+let keeper = null;
+function keep() {
+  const c = net.connect(sock, () => c.destroy());
+  c.on('error', (e) => { if (keeper && (e.code === 'ENOENT' || e.code === 'ECONNREFUSED')) { stop(); listen(); } });
+}
+function stop() { if (server) { server.close(); server = null; } }
+function close() { clearInterval(keeper); keeper = null; stop(); }
 const mcpConfig = () => JSON.stringify({ mcpServers: { ccm: { type: 'stdio', command: process.execPath, args: [script, sock], env: { ELECTRON_RUN_AS_NODE: '1' } } } });
 
 function brief(t, m) {
