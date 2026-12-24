@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld('api', {
   onChatEvent: on('chat:event'),
   ccmySend: (text, model, conv) => ipcRenderer.invoke('ccmy:send', { text, model, conv }),
   ccmyConfirm: (id, ok, edit) => ipcRenderer.invoke('ccmy:confirm', { id, ok, edit }),
+  onlyDiff: (req) => ipcRenderer.invoke('only:diff', req),
   onlyMenu: (sessionId) => ipcRenderer.invoke('only:menu', sessionId),
   onlyKey: (req) => ipcRenderer.invoke('only:key', req),
   ccmyInterrupt: () => ipcRenderer.invoke('ccmy:interrupt'),

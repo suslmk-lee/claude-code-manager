@@ -205,7 +205,7 @@ function showServer() {
 }
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
-const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'cliVersion']);
+const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'cliVersion', 'repoDiff']);
 const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, putShot, // + 스킬 보관함 (skillstore.js): 이 PC 의 스킬 자리
   skillScan: () => skills.scan(), skillRead: (id, name) => skills.read(id, name), skillWrite: (id, name, fl, expect) => skills.write(id, name, fl, expect), skillRemove: (id, name, expect) => skills.remove(id, name, expect) }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
 async function handle(fn, args) {

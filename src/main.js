@@ -397,6 +397,7 @@ ipcMain.handle('ccmy:noteAdd', (_e, { text, scope }) => ccmymem.add(text, scope)
 ipcMain.handle('ccmy:noteDel', (_e, { text, scope }) => ccmymem.del(text, scope).length);
 ipcMain.handle('ccmy:journal', (_e, req) => ccmy.journal(req));
 // CCMy만 보기 (renderer/only.js) :: 떠 있는 메뉴와 그 답. 화면에서 본 메뉴 (menuId) 가 아직 떠 있을 때만 키를 넣는다. menuId 없이는 Esc (작업 중지) 만
+ipcMain.handle('only:diff', (_e, { cwd, since, until, profile }) => data.repoDiff(cwd, since, until, profile));
 ipcMain.handle('only:menu', async (_e, sessionId) => remote.menuFull(await data.tailTurns(sessionId)));
 ipcMain.handle('only:key', async (_e, { sessionId, short, cwd, profile, tab, key, menuId }) => {
   const m = remote.menuFull(await data.tailTurns(sessionId));

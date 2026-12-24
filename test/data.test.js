@@ -585,3 +585,34 @@ test('the terminal GPU addon is the pinned version whose internals app.js gpuDra
   assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(at), '..', 'package.json'), 'utf8')).version, '0.18.0');
   for (const name of ['_renderer', '_rectangleRenderer', '_updateRectangle(', '_gl']) assert.ok(code.includes(name), name);
 });
+
+test('repoDiff: what changed in the folder between the request and the answer (CCMy만 보기 결과 카드)', async () => {
+  const { execFileSync } = require('node:child_process');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-diff-')), now = Date.now(), at = (h) => new Date(now - h * 3600e3);
+  const git = (h, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { env: { ...process.env, GIT_AUTHOR_DATE: at(h).toISOString(), GIT_COMMITTER_DATE: at(h).toISOString() } });
+  const put = (f, t, h) => { fs.writeFileSync(path.join(d, f), t); fs.utimesSync(path.join(d, f), at(h), at(h)); };
+  try {
+    assert.equal(await data.repoDiff(d, now - 1, now), null); // not a repository
+    git(9, 'init', '-q'); put('a.txt', '1\n2\n', 9); put('old.txt', 'x\n', 9); git(9, 'add', '.'); git(9, 'commit', '-qm', 'one');
+    put('old.txt', 'left lying before the request\n', 8); put('stale.txt', 'x\n', 8);
+    put('a.txt', '1\n3\n--- 4\n', 5); git(5, 'commit', '-qm', 'two', 'a.txt'); put('한글 이름.txt', 'new\nfile', 4);
+    const r = await data.repoDiff(d, +at(6), now);
+    assert.deepEqual(r.files.map((f) => [f.path, f.add, f.del, !!f.fresh]), [['a.txt', 2, 1, false], ['한글 이름.txt', 2, 0, true]]);
+    assert.deepEqual([r.count, r.add, r.del, r.open], [2, 4, 1, 1]);
+    git(2, 'add', '.'); git(2, 'commit', '-qm', 'someone later');
+    assert.deepEqual((await data.repoDiff(d, +at(6), +at(4))).files.map((f) => f.path), ['a.txt']); // an old answer: only the commits up to it
+    assert.equal((await data.repoDiff(d, +at(10), +at(4))).files.length, 2); // no commit before it: from nothing
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+test('testSum: counted only when the output says so', () => {
+  assert.deepEqual(data.testSum('ℹ tests 5\nℹ pass 4\nℹ fail 1\n'), { pass: 4, fail: 1 });
+  assert.deepEqual(data.testSum('Test Files  1 passed (1)\n     Tests  2 failed | 7 passed (9)\n'), { pass: 7, fail: 2 });
+  assert.deepEqual(data.testSum('===== 1 failed, 12 passed in 0.31s ====='), { pass: 12, fail: 1 });
+  assert.deepEqual(data.testSum('test result: ok. 3 passed; 0 failed; 0 ignored\ntest result: FAILED. 1 passed; 2 failed;'), { pass: 4, fail: 2 });
+  assert.deepEqual(data.testSum('ok  \tx/a\t0.1s\nFAIL\tx/b\t0.2s\nFAIL\n'), { pass: 1, fail: 1, unit: '묶음' });
+  assert.equal(data.testSum('command not found'), null);
+  const turns = [], line = (x) => data.ingestTurn(JSON.stringify(x), turns);
+  line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'cd x && npm test 2>&1 | tail' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'cat pytest.md' } }] } });
+  line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2', content: '3 passed in 1s' }, { type: 'tool_result', tool_use_id: 't1', content: '# pass 3\n# fail 0' }] } });
+  assert.deepEqual(turns.filter((t) => t.role === 'result').map((t) => t.test?.pass), [undefined, 3]);
+});

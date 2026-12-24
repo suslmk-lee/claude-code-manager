@@ -226,6 +226,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   switched on first). A permission or choice menu is a card: 이번만 허용 · 거절 · the choices, sent only while that very menu is
   still up (`only:key`); a command too long to show whole can only be allowed in CCM. Text is never typed under an open menu.
   중지 (Esc) before any answer: Claude Code puts the text back in its input box, so it is cleared there.
+  Under the last answer, a result card: files changed (`data.repoDiff`: git, not the tool log, since sessions also edit with shell
+  commands; commits made between the request and the answer + what lies uncommitted and was touched since; nothing in a folder
+  without git), the last test run (`data.testSum`: counted only when the output has a known shape: node, jest/vitest, pytest, cargo,
+  go), and a localhost address in the answer or a page already in the session's browser pane. They open on the right; the preview is
+  the usual browser pane. 「커밋해 달라고 하기」 only sends that sentence. Pictures (paste, drop, 사진) go as file paths (`saveImage`).
 - **CCMy 도구 (추가)** — `check_repo`: read-only git facts of a session's folder (branch, uncommitted files, change
   size, last commits, one file's diff), so a session's "done" is checked rather than believed. `start_session` /
   `resume_session` / `stop_session`: each waits for a click on its card, chat conversation only; a new session takes the

@@ -1132,6 +1132,7 @@ async function openShell(s, focus = true) {
 }
 // Bottom panel (VS Code style): one shell per session tab, shown under whatever sub-tab is open; hiding keeps the pty.
 const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
   solo: '<path d="M10 5H5v14h14v-5"/><path d="M14 4h6v6M20 4l-9 9"/>', // 단독 세션으로 분리
   box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관

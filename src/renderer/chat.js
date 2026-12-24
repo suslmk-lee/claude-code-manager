@@ -41,7 +41,7 @@ function attachImages(ta, box) {
   ta.addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); take(files); } });
   ta.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   ta.addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files || [])]; if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); take(files); } });
-  return { list, clear: () => { list.length = 0; render(); } };
+  return { list, take, clear: () => { list.length = 0; render(); } };
 }
 
 // ---- composer + live extras, appended by showTranscript ----

@@ -318,6 +318,44 @@ async function gitInfo(cwd) {
   return info;
 }
 
+// CCMy만 보기 결과 카드 :: since ~ until (마지막으로 시킨 때 ~ 마지막 답) 사이에 이 폴더의 git 저장소에서 바뀐 것: 그 사이의 커밋 + 아직 커밋 안 한 것.
+// 도구 기록이 아니라 git 으로 본다 (세션은 명령으로도 파일을 고친다). 그 뒤에 다른 커밋이 있으면 until 까지의 커밋만. 읽기만 하고, 저장소 설정의 외부 diff 는 돌리지 않는다
+const DIFF_FILES = 200, DIFF_ONE = 20000, DIFF_ALL = 400000;
+function diffFiles(text) {
+  return text.split(/^(?=diff --git )/m).filter((x) => x.startsWith('diff --git ')).map((x) => {
+    const at = x.search(/^@@ /m), head = at < 0 ? x : x.slice(0, at), body = at < 0 ? '' : x.slice(at).trimEnd(), lines = body.split('\n');
+    const p = /^\+\+\+ "?b\/(.*?)"?\t?$/m.exec(head) || /^--- "?a\/(.*?)"?\t?$/m.exec(head) || /^diff --git .* "?b\/(.*?)"?$/m.exec(head);
+    return { path: p ? p[1] : '?', add: lines.filter((l) => l[0] === '+').length, del: lines.filter((l) => l[0] === '-').length, text: body, ...(/^deleted file/m.test(head) ? { gone: true } : {}) };
+  });
+}
+async function repoDiff(cwd, since, until, profileId) {
+  const h = awayP(profileId); if (h) return h.call('repoDiff', [cwd, since, until]);
+  if (!cwd || !path.isAbsolute(cwd) || !(since > 0) || !(until > 0)) return null;
+  const run = (dir, args) => new Promise((res) => execFile('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotePath=false', '-C', dir, ...args], { env: env(), timeout: 8000, maxBuffer: 32 << 20, windowsHide: true }, (e, out) => res(e ? null : String(out))));
+  const top = (await run(cwd, ['rev-parse', '--show-toplevel']))?.trim(); if (!top) return null;
+  const before = async (ms) => (await run(top, ['rev-list', '-1', `--before=${new Date(ms).toISOString()}`, 'HEAD']))?.trim();
+  const [head, base, tip] = await Promise.all([run(top, ['rev-parse', 'HEAD']).then((x) => x?.trim()), before(since), before(until + 60000)]);
+  const now = !head || tip === head, from = base || '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // no commit before it: the empty tree
+  if (!now && !tip) return { files: [], count: 0, add: 0, del: 0, open: 0 };
+  const [diff, others, dirty] = await Promise.all([run(top, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-M', from, ...(now ? [] : [tip]), '--']),
+    now ? run(top, ['ls-files', '-z', '--others', '--exclude-standard']) : '', now && head ? run(top, ['diff', '--no-ext-diff', '-z', '--name-only', 'HEAD', '--']) : '']);
+  if (diff == null) return null;
+  const list = (x) => (x || '').split('\0').filter((f) => f && !f.endsWith('/')), fresh = async (f) => { const st = await fsp.lstat(path.join(top, f)).catch(() => null); return !st || st.mtimeMs >= since ? st || true : null; };
+  let files = diffFiles(diff);
+  if (now) files = (await Promise.all(files.map(async (f) => (await fresh(f.path)) && f))).filter(Boolean); // changed before that and only lying uncommitted: not from this
+  const add = list(others), news = [];
+  for (const f of add.slice(0, 1000)) {
+    const st = await fresh(f); if (!st?.isFile?.() || news.length >= DIFF_FILES) continue;
+    const buf = st.size < 200000 ? await fsp.readFile(path.join(top, f)).catch(() => null) : null, lines = buf && !buf.includes(0) && buf.length ? buf.toString('utf8').replace(/\n$/, '').split('\n') : [];
+    news.push({ path: f, add: lines.length, del: 0, text: lines.map((l) => '+' + l).join('\n'), fresh: true });
+  }
+  files.push(...news);
+  const loose = new Set([...list(dirty), ...add]), all = files.length, plus = files.reduce((n, f) => n + f.add, 0), minus = files.reduce((n, f) => n + f.del, 0);
+  let room = DIFF_ALL;
+  const out = files.slice(0, DIFF_FILES).map((f) => { const text = f.text.slice(0, Math.min(DIFF_ONE, room)); room -= text.length; return { ...f, text, ...(text.length < f.text.length ? { cut: true } : {}) }; });
+  return { files: out, count: all, add: plus, del: minus, open: files.filter((f) => loose.has(f.path)).length };
+}
+
 const pinsFile = (p) => pdir(p, 'jobs', 'pins.json'); // fleet view pins: a plain array of short ids
 const readPins = (p = profile()) => readJson(pinsFile(p), []);
 async function setPinned(short, on, profileId) {
@@ -562,6 +600,17 @@ async function globalStats({ profile: only } = {}) {
 const clip = (t, n) => t.length > n ? t.slice(0, n) + `\n… (${t.length - n}자 생략)` : t;
 const toolSummary = (i = {}) => String(i.questions?.map((q) => q.question).join(' / ') || i.command || i.file_path || i.pattern || i.description || i.prompt || i.query || JSON.stringify(i));
 const blockText = (c) => typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : '';
+// 테스트 실행 명령과 그 출력의 요약 (CCMy만 보기 결과 카드). 아는 모양일 때만 센다: 모르면 null (통과라고 말하지 않는다)
+const TEST_CMD = /(?:^|[;&|(\n]\s*)(?:[A-Z_]+=\S+ +)*(?:(?:npx|bunx|uv run|poetry run|python3? -m|caffeinate -i) +)?(?:(?:npm|yarn|pnpm|bun) (?:run )?test|node --test|pytest|jest|vitest|go test|cargo test|playwright test|swift test|\.\/gradlew \S*test)/;
+function testSum(text) {
+  const t = text.replace(/\x1b\[[0-9;]*m/g, ''), sum = (re) => [...t.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0), has = (re) => re.test(t);
+  if (has(/^(?:ℹ|#) pass \d+/m)) return { pass: sum(/^(?:ℹ|#) pass (\d+)/gm), fail: sum(/^(?:ℹ|#) fail (\d+)/gm) };
+  const lines = t.split('\n').filter((l) => /^\s*Tests:?\s+.*\d+ (?:passed|failed)|^test result:|^=* ?.*\d+ (?:passed|failed|errors?)\b.* in [\d.]+/.test(l)).join('\n'); // jest · vitest, cargo, pytest
+  const n = (re) => [...lines.matchAll(re)].reduce((a, m) => a + Number(m[1]), 0);
+  if (lines) return { pass: n(/(\d+) passed/g), fail: n(/(\d+) (?:failed|errors?)\b/g) };
+  if (has(/^(?:ok|FAIL)\s+\S+/m)) return { pass: (t.match(/^ok\s+\S+/gm) || []).length, fail: (t.match(/^FAIL\s+\S+/gm) || []).length, unit: '묶음' }; // go: packages
+  return null;
+}
 function ingestTurn(line, turns) {
   let d; try { d = JSON.parse(line); } catch { return; }
   if (d.isSidechain) return;
@@ -571,13 +620,16 @@ function ingestTurn(line, turns) {
     const text = blockText(c).trim();
     const images = Array.isArray(c) ? c.filter((b) => b.type === 'image').length : 0;
     if (text || images) turns.push({ ...base, role: 'user', text: clip(text, 6000), ...(images ? { images } : {}) });
-    for (const b of Array.isArray(c) ? c : []) if (b.type === 'tool_result') turns.push({ ...base, role: 'result', text: clip(blockText(b.content), 2000), isError: !!b.is_error });
+    for (const b of Array.isArray(c) ? c : []) if (b.type === 'tool_result') {
+      const out = blockText(b.content), call = turns.findLast((t) => t.id === b.tool_use_id), sum = call?.test && testSum(out);
+      turns.push({ ...base, role: 'result', text: clip(out, 2000), isError: !!b.is_error, ...(sum ? { test: { ...sum, tail: out.slice(-3000) } } : {}) });
+    }
   } else if (d.type === 'assistant') {
     const m = d.message || {}, c = Array.isArray(m.content) ? m.content : [];
     const text = blockText(c).trim();
     if (text) turns.push({ ...base, role: 'assistant', model: m.model, text: clip(text, 8000) });
     // a ccm-send call keeps its whole message (폰 세션 상세 shows it as a sent message, remote.js outMsg)
-    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400) });
+    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400), ...(TEST_CMD.test(b.input?.command || '') ? { id: b.id, test: true } : {}) });
   } else if (d.type === 'system' && d.subtype === 'turn_duration') { // the TUI's "✱ Crunched for 24s · done 10:32" line
     turns.push({ ...base, role: 'meta', kind: 'duration', ms: d.durationMs || 0, text: '' });
   } else if (d.type === 'system' && d.subtype === 'away_summary' && d.content) { // "※ recap: …", re-emitted on every return; keep one
@@ -1004,5 +1056,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

@@ -1,5 +1,5 @@
 'use strict';
-/* global $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
+/* global ONLY, onlySess, onlyPane, $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
 // Right-hand browser pane per session: tabs, each a persistent <webview> in its own box (never re-attached, only shown or
 // hidden), two of them at once (나란히), an element picker, and picked-element chips that ride along with the next chat
 // message or get pasted into the terminal.
@@ -30,8 +30,9 @@ function brOn(s) {
   const up = BR.get(s.madeById);
   return up?.open ? up : null;
 }
-const brSeen = (sid) => S.view === 'sessions' && (cur()?.sessionId === sid || brOn(cur())?.s.sessionId === sid);
-const pickFor = (b) => (brOn(cur()) === b ? cur() : b.s); // what is picked goes to the session being looked at
+const brCur = () => (ONLY.on ? onlySess() : cur()); // the session on screen (CCMy만 보기 has its own, only.js)
+const brSeen = (sid) => (ONLY.on || S.view === 'sessions') && (brCur()?.sessionId === sid || brOn(brCur())?.s.sessionId === sid);
+const pickFor = (b) => (brOn(brCur()) === b ? brCur() : b.s); // what is picked goes to the session being looked at
 // its own when it is being driven behind the maker's: the button then says so
 function toggleBrowser(s) { const own = brState(s), b = driving(own) ? own : brOn(s) || own; slide(() => { b.open = !b.open; renderDetail(); }); } // renderDetail syncs the pane
 // the pane comes and goes (and 나란히 보기 folds or unfolds round it) by sliding between a picture of before and after (a view
@@ -43,7 +44,7 @@ function slide(fn) {
 const ensureTab = (b) => b.cur || brNewTab(b, b.url);
 const ready = (t) => (t.domReady ? null : new Promise((r) => { t.view.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); }));
 // redraw the pane if this session's is the one on screen
-function refresh(b) { if (brSeen(b.s.sessionId)) syncBrowserPane(cur()); }
+function refresh(b) { if (brSeen(b.s.sessionId)) syncBrowserPane(brCur()); }
 
 // 브라우저 계정 (src/vault.js) :: 「저장할까요?」 over the page after the user logged in by hand (webview-preload.js grab).
 // The password stays in this closure until 저장 · 안 함; logins CCM typed are already saved and never ask
@@ -161,8 +162,10 @@ function setSplit(b, dir) {
 
 // Show the pane for this session (its tab, or the two of 나란히, visible; every other page hidden) or hide it.
 function syncBrowserPane(s) {
+  if (ONLY.on) s = onlySess();
   const b = brOn(s);
-  const open = !!b && S.view === 'sessions';
+  const open = !!b && (ONLY.on || S.view === 'sessions');
+  if (ONLY.on) onlyPane(open);
   pane.classList.toggle('hidden', !open);
   // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
   $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!gOf(s.sessionId));
@@ -276,7 +279,7 @@ async function ccmBrowserEnsure(sid, what, label, n) {
   if (b.tab !== t) b.cx = b.cy = null;
   if (LOOK.browserOpen === 'always') b.open = true; // 기본은 백그라운드: the pane opens only when the user should look (ccmBrowserReveal)
   b.busy = true; b.agent = { what, label, at: Date.now() }; b.tab = t;
-  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening && b.open) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(brCur()); renderAddr(); }; if (opening && b.open) slide(show); else show(); }
   if (!vis(t)) t.w.classList.add('hidden', 'agent'); // style.css: drawn while hidden (until AGENT_IDLE passes: ccmBrowserDone)
   renderAgent(b);
   if (!was) renderTabs();
@@ -324,7 +327,7 @@ async function ccmBrowserShow(sid, url, name = decodeURIComponent(url.split('/')
   t.shown = name;
   const opening = !b.open;
   b.open = true;
-  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(brCur()); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: ${name}`, { body: '브라우저 칸에 띄웠습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* the tab is there */ }
   return { text: `CCM 브라우저 칸에 띄웠습니다: ${name}${again ? ' (같은 이름의 탭을 새로 고침)' : ''}` };
 }
@@ -387,7 +390,7 @@ async function ccmBrowserReveal(sid, why) {
   const opening = !b.open;
   b.open = true;
   if (b.tab && b.tab !== b.cur) brFocusTab(b.tab);
-  if (brSeen(sid)) { const show = () => { syncBrowserPane(cur()); renderAddr(); }; if (opening) slide(show); else show(); }
+  if (brSeen(sid)) { const show = () => { syncBrowserPane(brCur()); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: 브라우저를 봐 주세요`, { body: why || 'Claude 가 브라우저 칸을 열었습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* it is open there */ }
   return { text: '브라우저 칸을 열었습니다. 사용자가 보고 있습니다.' };
 }
@@ -504,7 +507,7 @@ function renderChips(b) {
 // 나란히: the grip between the two halves sets their shares
 (() => {
   const views = $('#br-views'); let b = null;
-  $('#br-grip').onmousedown = (e) => { b = brOn(cur()); if (!b?.split) { b = null; return; } e.preventDefault(); document.body.classList.add('dragging', b.split.dir === 'row' ? 'cols' : 'rows'); };
+  $('#br-grip').onmousedown = (e) => { b = brOn(brCur()); if (!b?.split) { b = null; return; } e.preventDefault(); document.body.classList.add('dragging', b.split.dir === 'row' ? 'cols' : 'rows'); };
   window.addEventListener('mousemove', (e) => {
     if (!b?.split || !document.body.classList.contains('dragging')) return;
     const r = views.getBoundingClientRect(), sp = b.split;
