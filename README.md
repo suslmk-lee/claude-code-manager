@@ -320,7 +320,16 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (the repo), `keep_skill` (a place's copy → the repo, a new version over an old one), `install_skill` (repo → a place) and
   `remove_skill`. The card's plan is what runs: it carries the hash of what it saw, and a copy changed in between is left
   alone. Overwriting a copy that differs from the repo, or removing one the repo does not hold, is refused unless `force`
-  (the user said to drop it). Plugins are not handled.
+  (the user said to drop it). Plugins are not handled here: see 플러그인.
+- **플러그인** (설정 › 플러그인) — the plugins of every marketplace registered in this PC's Claude Code, per profile:
+  미설치 · 설치됨 x.y.z · 업데이트 x.y.z → a.b.c, with 설치 · 업데이트 buttons and a field to add a marketplace. `src/plugins.js`
+  runs only `claude plugin …` (the same commands QuantumMate uses, so either side sees the other's installs): `marketplace update`
+  before every check, install and update (a plugin added to a marketplace after it was registered is not found otherwise),
+  then `install` / `update <name>@<marketplace>`. The newest version comes from the marketplace folder (`marketplace.json`,
+  else each `plugin.json`); installed versions from `plugin list --json` (`@builtin` left out). Git runs with prompts off
+  (`GIT_TERMINAL_PROMPT=0`, ssh `BatchMode`) and a time limit, so a private repo uses the PC's own credentials or fails with
+  its reason. Names and addresses are checked and passed as arguments, never through a shell. Changes apply to Claude Code
+  sessions started afterwards. Remote PCs are not covered yet.
 - **협업 모드** (실험 기능 `team`, 새 세션 › 실행 방식) — a lead session that makes up to three member sessions next to it and
   directs them, each with its own persona and model. Every team session is a `claude --bg` with `--append-system-prompt`
   (team, role, persona, rules), `--model` and the `ccm` MCP server (`--mcp-config`, tools allowed by `--allowedTools mcp__ccm`):

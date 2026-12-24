@@ -454,6 +454,11 @@ ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
 // 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
 ipcMain.handle('lab:list', () => lab.list());
+// 설정 › 플러그인 (src/plugins.js) :: 이 PC 의 마켓플레이스 · 프로필별 설치 상태, 설치 · 업데이트는 claude plugin 으로
+ipcMain.handle('plugins:list', (_e, o) => require('./plugins').list(o || {}));
+ipcMain.handle('plugins:install', (_e, o) => require('./plugins').install(o || {}));
+ipcMain.handle('plugins:update', (_e, o) => require('./plugins').update(o || {}));
+ipcMain.handle('plugins:addMarket', (_e, o) => require('./plugins').addMarket(o || {}));
 ipcMain.handle('lab:unlock', (_e, code) => { const f = lab.unlock(code); if (f) ccmy.close(); if (f === 'remote') remotePc(true); if (f === 'team' || f === 'browser') teamSock(); return { ok: !!f, list: lab.list() }; });
 ipcMain.handle('lab:lock', (_e, feature) => { if (lab.lock(feature)) ccmy.close(); if (feature === 'remote') remotePc(false); if (feature === 'team' || feature === 'browser') teamSock(); return lab.list(); });
 // 협업 모드 (src/team.js, 실험 기능 'team'): the team sessions' ccm tools come in over a socket; the window shows each team as its 나란히 보기 group

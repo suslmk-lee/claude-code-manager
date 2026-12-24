@@ -240,6 +240,55 @@ function accountsPage() {
     el('p', { class: 'hint', text: '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.' }),
     el('div', { class: 'look-label', text: '최근 기록 (비밀번호는 기록하지 않음)' }), logBox);
 }
+// 설정 › 플러그인 (src/plugins.js) :: 이 PC 에 등록된 마켓플레이스의 플러그인 · 프로필별 설치 상태 · 설치 · 업데이트
+let pluginProfile = 'default';
+function pluginsPage() {
+  const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
+  const box = el('div', {}), msg = el('span', { class: 'hint' }), open = new Set(); // open: big markets showing every plugin
+  let busy = false, last = null;
+  const draw = (r) => {
+    last = r;
+    box.replaceChildren(...(r.markets.length ? r.markets.flatMap((m) => {
+      const all = m.plugins.length <= 30 || open.has(m.name), shown = all ? m.plugins : m.plugins.filter((p) => p.installed);
+      const rows = shown.map((p) => el('div', { class: 'ccmy-note' },
+        el('span', { class: 'ccmy-tag' + (p.update ? ' off' : p.installed ? '' : ' wait'), text: p.update ? '업데이트' : p.installed ? '설치됨' : '미설치' }),
+        el('span', {}, el('b', { text: p.name }), ` ${p.update ? `${p.installed} → ${p.version}` : p.installed || p.version || ''}${p.enabled === false ? ' · 꺼짐' : ''}`,
+          p.description ? el('div', { class: 'hint', text: p.description.length > 140 ? p.description.slice(0, 140) + '…' : p.description }) : null),
+        p.update || !p.installed ? el('button', { class: 'primary', text: p.update ? '업데이트' : '설치', disabled: busy ? '' : null, onclick: () => run(p) }) : null));
+      const more = all ? null : el('button', { text: `나머지 ${m.plugins.length - shown.length}개 보기`, onclick: () => { open.add(m.name); draw(last); } });
+      return [el('div', { class: 'look-label', text: m.name, 'data-tip': m.source }), el('div', { class: 'ccmy-notes' }, ...rows, ...(rows.length ? [] : [el('p', { class: 'hint', text: '설치한 플러그인이 없습니다.' })]), ...(more ? [more] : []))];
+    }) : [el('p', { class: 'hint', text: '등록된 마켓플레이스가 없습니다. 아래에 주소를 넣어 추가하세요.' })]));
+  };
+  const load = async (refresh) => {
+    msg.textContent = refresh ? '마켓플레이스에서 새 버전을 확인하는 중…' : '읽는 중…';
+    try { const r = await api.pluginsList({ profile: pluginProfile, refresh }); draw(r); const n = r.markets.flatMap((m) => m.plugins).filter((p) => p.update).length;
+      msg.textContent = [refresh ? (n ? `업데이트 ${n}개` : "모두 최신입니다") : "", ...r.errors.map((x) => `일부 마켓플레이스를 받아 오지 못했습니다 :: ${x}`)].filter(Boolean).join(" · ");
+    } catch (e) { msg.textContent = errText(e); }
+  };
+  const run = async (p) => {
+    busy = true; draw(last); msg.textContent = `${p.name} ${p.update ? '업데이트' : '설치'} 중…`;
+    try { await (p.update ? api.pluginUpdate : api.pluginInstall)({ profile: pluginProfile, id: p.id }); busy = false; await load(false); msg.textContent = `${p.name} ${p.update ? '업데이트' : '설치'} 완료 :: 새로 시작한 Claude Code 세션부터 적용됩니다`; }
+    catch (e) { busy = false; draw(last); msg.textContent = `실패 :: ${errText(e)}`; }
+  };
+  const addMsg = el('span', { class: 'hint' });
+  const add = el('input', { placeholder: '마켓플레이스 주소 (https://… · git@호스트:경로 · owner/repo) 를 넣고 Enter', autocomplete: 'off', spellcheck: 'false', onkeydown: async (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !add.value.trim()) return;
+    addMsg.textContent = '추가하는 중…';
+    try { await api.pluginAddMarket({ profile: pluginProfile, source: add.value }); add.value = ''; addMsg.textContent = '추가했습니다'; load(false); } catch (err) { addMsg.textContent = `실패 :: ${errText(err)}`; }
+  } });
+  const profs = (S.profiles || []).filter((p) => !p.remote); // 원격 PC 설치는 아직 없음
+  if (!profs.some((p) => p.id === pluginProfile)) pluginProfile = 'default';
+  const pick = profs.length > 1 ? el('select', { style: 'width:auto', onchange: (e) => { pluginProfile = e.target.value; load(false).then(() => load(true)); } },
+    ...profs.map((p) => el('option', { value: p.id, text: p.id === 'default' ? 'Claude (기본)' : p.name, selected: p.id === pluginProfile ? '' : null }))) : null;
+  load(false).then(() => load(true)); // 먼저 이 PC 에 받아 둔 목록으로 그리고, 마켓을 받아 온 뒤 다시
+  return el('div', {},
+    el('div', { class: 'look-row' }, pick, el('button', { text: '새로 고침', onclick: () => load(true) }), msg),
+    el('p', { class: 'hint', text: 'Claude Code 에 등록된 마켓플레이스의 플러그인입니다. 설치 · 업데이트는 claude plugin 명령으로 하며, 새로 시작한 Claude Code 세션부터 적용됩니다. 프로필마다 따로 설치됩니다.' }),
+    box,
+    el('div', { class: 'look-label', text: '마켓플레이스 추가' }),
+    el('div', { class: 'ccmy-note-add' }, add), addMsg,
+    el('p', { class: 'hint', text: '비공개 저장소는 이 PC 의 git 자격 증명 · ssh 키로 받습니다. 인증을 묻는 창은 띄우지 않으니, 실패하면 터미널에서 git clone 이 되는지 먼저 확인하세요.' }));
+}
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
   const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), typeof label === 'string' ? el('span', { text: label }) : label, ...rest);
@@ -425,6 +474,7 @@ function openLook(page) {
         el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션이 만든 세션에 (회신) 을 보낸 뒤 이 시간 동안 지시도 활동도 없으면 끝내고 보관합니다 (세션 목록 › 보관함). 일하는 중 · 답 기다림 · 지금 화면에 띄운 세션은 건너뜁니다. 대화 기록은 남고, 다시 보내면 꺼내서 켭니다.' })] : [];
       return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
         el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' }), ...send); }],
+    ['plugins', '플러그인', pluginsPage],
     ['keys', '단축키', keysPage],
     ['info', '정보 · 업데이트', () => { const st = el('span', { class: 'hint' });
       if (UPD?.newer) renderCheckResult(st, UPD);
@@ -446,12 +496,13 @@ function openLook(page) {
     accounts: '<circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20.5M17.5 12v3M20.5 12v2.5"/>',
     machines: '<rect x="3.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M7 16h4M9 12.500V16"/><rect x="15" y="9.5" width="5.5" height="10" rx="1.5"/><path d="M17.5 17h.01"/>',
     lab: '<path d="M9.5 3.5h5M10.5 3.5v6L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L13.5 9.5v-6"/><path d="M7.5 14.5h9"/>',
+    plugins: '<path d="M9 4.5h6v3a1.5 1.5 0 0 0 3 0h1.5v5h-2a1.5 1.5 0 0 0 0 3h2v4h-14v-4h2a1.5 1.5 0 0 0 0-3h-2v-5H9z"/>',
     keys: '<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
     termTheme: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.500M13 15h3.5"/>',
   };
   const main = el('div', { class: 'look-main' }), footSt = el('span', { class: 'hint' });
-  const GROUP = { app: '화면', notify: '알림 · CCMy', machines: '연결', lab: '연결', keys: '앱' }; // side-menu headings, keyed by the first page under each
+  const GROUP = { app: '화면', notify: '알림 · CCMy', machines: '연결', lab: '연결', plugins: '앱', keys: '앱' }; // side-menu headings, keyed by the first page under each
   let group = '';
   const side = el('div', { class: 'look-side' }, ...PAGES.flatMap(([id, name]) => {
     const head = GROUP[id] && GROUP[id] !== group ? el('div', { class: 'look-group', text: (group = GROUP[id]) }) : null;

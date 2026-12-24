@@ -113,6 +113,10 @@ contextBridge.exposeInMainWorld('api', {
   ccmyLinkScan: (sessionId) => ipcRenderer.invoke('ccmy:linkScan', sessionId),
   ccmyLinkWrite: (id, entries) => ipcRenderer.invoke('ccmy:linkWrite', { id, entries }),
   labList: () => ipcRenderer.invoke('lab:list'),
+  pluginsList: (o) => ipcRenderer.invoke('plugins:list', o), // 설정 › 플러그인 (src/plugins.js)
+  pluginInstall: (o) => ipcRenderer.invoke('plugins:install', o),
+  pluginUpdate: (o) => ipcRenderer.invoke('plugins:update', o),
+  pluginAddMarket: (o) => ipcRenderer.invoke('plugins:addMarket', o),
   labUnlock: (code) => ipcRenderer.invoke('lab:unlock', code),
   labLock: (feature) => ipcRenderer.invoke('lab:lock', feature),
   teamList: () => ipcRenderer.invoke('team:list'), // 협업 모드 (src/team.js)

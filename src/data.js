@@ -91,14 +91,15 @@ function claude(args, opts = {}) {
     let bin = L.bin, a = args;
     // stdin must be closed: given an open (empty) pipe, Claude Code waits ~3 s for piped prompt input before every
     // command — that was the pause behind 시작 and behind each session-list refresh. execFile cannot close it; spawn can.
-    const o = { env: L.env, cwd: opts.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
+    const o = { env: { ...L.env, ...opts.env }, cwd: opts.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] };
     if (isCmd(bin)) { o.shell = true; bin = `"${bin}"`; a = args.map((x) => `"${String(x).replace(/"/g, '""')}"`); } // Node refuses .cmd/.bat without a shell; quote for cmd.exe
     let stdout = '', stderr = '', p;
     try { p = spawn(bin, a, o); } catch (e) { return resolve({ code: 1, stdout: '', stderr: String(e.message) }); }
     p.stdout.on('data', (c) => { if (stdout.length < (64 << 20)) stdout += c; });
     p.stderr.on('data', (c) => { if (stderr.length < (8 << 20)) stderr += c; });
-    p.on('error', (e) => resolve({ code: 1, stdout, stderr: stderr + e.message }));
-    p.on('close', (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    const t = opts.timeout && setTimeout(() => { stderr += `\n${Math.round(opts.timeout / 1000)}초 안에 끝나지 않아 멈췄습니다`; p.kill(); }, opts.timeout); // opts.timeout: ms (plugins: a git fetch that hangs)
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: 1, stdout, stderr: stderr + e.message }); });
+    p.on('close', (code) => { clearTimeout(t); resolve({ code: code ?? 1, stdout, stderr }); });
   });
 }
 
@@ -1054,7 +1055,7 @@ async function newSession(opts) {
 }
 
 module.exports = {
-  IS_WIN, HOME, PROJECTS, env, findClaude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
+  IS_WIN, HOME, PROJECTS, env, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

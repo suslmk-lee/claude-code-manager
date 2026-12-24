@@ -2116,5 +2116,6 @@ loadSessions().then(() => {
   if (q.get('ctx')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 140 })), 500);
   if (q.get('new')) setTimeout(() => $('#btn-new').click(), 300);
   if (q.get('profile')) setTimeout(() => $('#btn-profile').click(), 800);
+  if (q.get('look')) setTimeout(() => openLook(q.get('look')), 500); // #look=plugins :: 설정의 그 페이지
   if (q.get('browser')) setTimeout(() => { const s = cur(); if (s) { toggleBrowser(s); go(brState(s), q.get('browser')); } }, 300);
 });
