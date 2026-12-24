@@ -39,7 +39,7 @@ const ccmyChar = () => (typeof LOOK !== 'undefined' && CCMY_CHARS[LOOK.ccmyChar]
 const ccmyModel = () => (typeof LOOK !== 'undefined' && LOOK.ccmyModel) || 'haiku';
 const ccmyIcon = () => { const w = document.createElement('span'); w.className = 'ccmy-ico'; w.innerHTML = ccmyCharSvg(ccmyChar()); return w; };
 const CCMY_RECENT_H = 6; // open tabs that moved within this many hours are listed under the alerts
-const CCMY = { done: [], open: false, sent: new Map(), peekTimer: 0, dropped: new Map(), auto: new Map(), chains: new Map(), links: new Map(), closing: {}, batch: [], batchTimer: 0, briefs: [], eventN: 0, rangAt: 0, listHtml: '', stick: false, restored: false, stall: new Map(), usage: null, usageSeen: new Map(), view: 'chat', msgs: [], turns: [], status: '' }; // msgs: the thread · turns: prompts in flight, oldest first ({ sessionId } for an alert) // dropped: sessionId → lastActivity when the user cleared its 최근 card // done: [{ id, at }] newest first · sent: sessionId → status line after a reply
+const CCMY = { big: !!localStorage.getItem('ccmyBig'), done: [], open: false, sent: new Map(), peekTimer: 0, dropped: new Map(), auto: new Map(), chains: new Map(), links: new Map(), closing: {}, batch: [], batchTimer: 0, briefs: [], eventN: 0, rangAt: 0, listHtml: '', stick: false, restored: false, stall: new Map(), usage: null, usageSeen: new Map(), view: 'chat', msgs: [], turns: [], status: '' }; // msgs: the thread · turns: prompts in flight, oldest first ({ sessionId } for an alert) // dropped: sessionId → lastActivity when the user cleared its 최근 card // done: [{ id, at }] newest first · sent: sessionId → status line after a reply
 const ccmyPos = (() => { try { const p = JSON.parse(localStorage.getItem('ccmyPos')); if (p.r >= 0 && p.b >= 0) return p; } catch { /* default */ } return { r: 20, b: 20 }; })();
 
 // 이어서 진행 and 연결 outlive a restart (an update install included): localStorage 'ccmyState', expired ones dropped on load
@@ -80,10 +80,16 @@ const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지�
 // one box: the text on top, quick questions and send on the row below
 ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button')) ccmyInput.focus(); } }, ccmyInput,
   el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
+const ccmyBigBtn = el('button', { class: 'x size', onclick: () => {
+  CCMY.stick = ccmyThread.scrollHeight - ccmyThread.scrollTop - ccmyThread.clientHeight < 60; // on the latest message: still there at the other size
+  CCMY.big = !CCMY.big; try { localStorage.setItem('ccmyBig', CCMY.big ? '1' : ''); } catch { /* not kept */ }
+  ccmyPlace(); ccmyThreadRender();
+} });
 const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); ccmyToggle(false); } } },
   el('div', { class: 'ccmy-head' },
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
       el('button', { class: 'x', text: '↺', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }),
+      ccmyBigBtn,
       el('button', { class: 'x', text: '×', 'aria-label': '닫기', onclick: () => ccmyToggle(false) })),
     ccmySeg),
   ccmyChat, ccmyList);
@@ -96,6 +102,12 @@ function ccmyPlace() { // keep the bubble inside the window; the panel unfolds t
   ccmyRoot.style.right = ccmyPos.r + 'px'; ccmyRoot.style.bottom = ccmyPos.b + 'px';
   ccmyRoot.classList.toggle('down', ccmyPos.b > innerHeight / 2);
   ccmyRoot.classList.toggle('toR', ccmyPos.r > innerWidth / 2);
+  // 크게: as tall as the room beside the bubble, always inside the window; a bubble near the middle leaves too little, so the panel covers it
+  const big = !!CCMY.big, w = Math.min(760, innerWidth - 24), down = ccmyPos.b > innerHeight / 2, cover = big && (down ? ccmyPos.b - 18 : innerHeight - ccmyPos.b - 70) < 560;
+  const left = Math.max(12, Math.min(ccmyPos.r > innerWidth / 2 ? innerWidth - ccmyPos.r - 52 : innerWidth - ccmyPos.r - w, innerWidth - 12 - w));
+  ccmyRoot.classList.toggle('cover', cover);
+  ccmyPanel.style.cssText = big ? `position:fixed; right:auto; left:${left}px; width:${w}px; height:auto; top:${!cover && down ? innerHeight - ccmyPos.b + 10 : 8}px; bottom:${!cover && !down ? ccmyPos.b + 62 : 8}px` : '';
+  ccmyBigBtn.textContent = big ? '⤡' : '⤢'; ccmyBigBtn.dataset.tip = big ? '원래 크기로' : '크게'; ccmyBigBtn.setAttribute('aria-label', big ? '원래 크기로' : '크게');
 }
 addEventListener('resize', ccmyPlace);
 ccmyFab.onpointerdown = (e) => { // drag to move, plain click to open
