@@ -496,27 +496,7 @@ function ingest(line, s) {
   }
 }
 
-// Streams complete lines from `start`; resolves with the byte offset just past the last complete line.
-async function streamLines(file, start, onLine) {
-  if (file.endsWith('.zst')) { // 묶인 Codex 세션 :: 다시 쓰이지 않으니 통째로 한 번 (offset = 묶인 파일 크기)
-    return start ? fsp.stat(file).then((st) => st.size) : codex.readText(file).then(async (t) => { t.split('\n').forEach((l) => l && onLine(l)); return (await fsp.stat(file)).size; });
-  }
-  let buf = Buffer.allocUnsafeSlow(256 * 1024), have = 0, pos = start, consumed = start; // one buffer, used again: a new one per chunk left hundreds of MB behind on a 377MB transcript (12/24)
-  const fh = await fsp.open(file, 'r');
-  try {
-    for (;;) {
-      if (have === buf.length) { const big = Buffer.allocUnsafeSlow(have * 2); buf.copy(big); buf = big; } // a line longer than the buffer
-      const { bytesRead } = await fh.read(buf, have, buf.length - have, pos);
-      if (!bytesRead) return consumed;
-      const end = have + bytesRead, seen = buf.subarray(0, end);
-      pos += bytesRead;
-      let from = 0;
-      for (let idx = seen.indexOf(10, have); idx !== -1; idx = seen.indexOf(10, from)) { onLine(seen.toString('utf8', from, idx)); from = idx + 1; }
-      consumed += from;
-      buf.copy(buf, 0, from, end); have = end - from;
-    }
-  } finally { await fh.close(); }
-}
+const { streamLines } = codex;
 async function scanFrom(file, s) {
   const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
   s.offset = await streamLines(file, s.offset, one);

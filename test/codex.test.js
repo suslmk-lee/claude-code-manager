@@ -133,3 +133,19 @@ test('remove: the CLI\'s own delete with that id, never a running one or somethi
     await assert.rejects(go(id.replace(/1$/, '2'), false), /삭제 실패: nope/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('codex: a packed (.zst) session is unpacked bit by bit and lists the same, and overlapping lists count nothing twice', async () => {
+  const zlib = require('node:zlib'), id = '01a24f32-eaec-7c01-932d-000000000001', long = '긴 출력 '.repeat(200000);
+  const text = [rec('session_meta', { id, cwd: '/w/packed' }), rec('response_item', { type: 'function_call_output', output: long }), '',
+    rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '묶인 질문' }] }), rec('event_msg', { type: 'task_complete', last_agent_message: '묶인 답' })].join('\n'); // no newline at the end
+  const f = path.join(dir, `rollout-2026-12-07T16-00-00-${id}.jsonl.zst`), g = path.join(dir, `rollout-2026-12-07T15-31-06-${ID}.jsonl`);
+  fs.writeFileSync(f, zlib.zstdCompressSync(Buffer.from(text)));
+  const got = []; assert.equal(await codex.streamLines(f, 0, (l) => got.push(l)), fs.statSync(f).size); assert.equal(got.join('\n'), text);
+  const before = (await codex.listSessions()).find((s) => s.sessionId === ID).prompts;
+  fs.appendFileSync(g, '\n' + rec('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '겹친 질문' }] }) + '\n');
+  const lists = await Promise.all([codex.listSessions(), codex.listSessions()]);
+  for (const l of lists) assert.equal(l.find((s) => s.sessionId === ID).prompts, before + 1);
+  const s = lists[0].find((x) => x.sessionId === id); assert.equal(s.cwd, '/w/packed'); assert.equal(s.lastPrompt, '묶인 질문'); assert.equal(s.lastReply, '묶인 답');
+  fs.writeFileSync(f, 'broken'); assert.ok(!(await codex.listSessions()).some((x) => x.sessionId === id && x.lastPrompt)); // unreadable: left out, the others stay
+  fs.rmSync(f); assert.ok((await codex.listSessions()).some((x) => x.sessionId === ID));
+});

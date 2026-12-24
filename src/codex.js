@@ -2,14 +2,43 @@
 // Codex CLI 세션 :: ~/.codex/sessions/YYYY/MM/DD/rollout-<시각>-<id>.jsonl[.zst] 를 CCM 의 세션 · 대화 · 통계 모양으로 읽는다.
 // 2단계 :: 터미널 탭에서 codex · codex resume 실행 (main.js openPty), 실행 중 표시 (liveIds)
 const fs = require('fs'), fsp = require('fs/promises'), path = require('path'), os = require('os'), zlib = require('zlib');
-const { execFile, spawnSync } = require('child_process');
+const { execFile, spawnSync } = require('child_process'), { pipeline } = require('stream/promises');
 
 const HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const SESSIONS = path.join(HOME, 'sessions');
 const isCodex = (file) => !!file && path.resolve(file).startsWith(SESSIONS + path.sep);
 
-// 오래된 세션은 Codex 가 zstd 로 묶어 둔다 (rollout-….jsonl.zst) :: 통째로 풀어 줄 단위로
-const readText = async (file) => { const b = await fsp.readFile(file); return (file.endsWith('.zst') ? zlib.zstdDecompressSync(b) : b).toString('utf8'); };
+// Streams complete lines from `start`; resolves with the byte offset just past the last complete line.
+async function streamLines(file, start, onLine) {
+  if (file.endsWith('.zst')) { // 오래된 세션은 Codex 가 zstd 로 묶어 둔다 (rollout-….jsonl.zst) :: 다시 쓰이지 않으니 처음부터 한 번 (offset = 묶인 파일 크기). 조금씩 풀어 줄마다: 통째로 풀면 크기의 3배를 쓰고, 512MB 가 넘으면 글자열이 되지 못함
+    if (start) return (await fsp.stat(file)).size;
+    let parts = []; // the pieces of a line cut between chunks
+    await pipeline(fs.createReadStream(file), zlib.createZstdDecompress(), async (chunks) => {
+      for await (const chunk of chunks) {
+        let from = 0;
+        for (let idx = chunk.indexOf(10); idx !== -1; idx = chunk.indexOf(10, from)) { parts.push(chunk.subarray(from, idx)); onLine(Buffer.concat(parts).toString('utf8')); parts = []; from = idx + 1; }
+        if (from < chunk.length) parts.push(chunk.subarray(from));
+      }
+    });
+    if (parts.length) onLine(Buffer.concat(parts).toString('utf8'));
+    return (await fsp.stat(file)).size;
+  }
+  let buf = Buffer.allocUnsafeSlow(256 * 1024), have = 0, pos = start, consumed = start; // one buffer, used again: a new one per chunk left hundreds of MB behind on a 377MB transcript (12/24)
+  const fh = await fsp.open(file, 'r');
+  try {
+    for (;;) {
+      if (have === buf.length) { const big = Buffer.allocUnsafeSlow(have * 2); buf.copy(big); buf = big; } // a line longer than the buffer
+      const { bytesRead } = await fh.read(buf, have, buf.length - have, pos);
+      if (!bytesRead) return consumed;
+      const end = have + bytesRead, seen = buf.subarray(0, end);
+      pos += bytesRead;
+      let from = 0;
+      for (let idx = seen.indexOf(10, have); idx !== -1; idx = seen.indexOf(10, from)) { onLine(seen.toString('utf8', from, idx)); from = idx + 1; }
+      consumed += from;
+      buf.copy(buf, 0, from, end); have = end - from;
+    }
+  } finally { await fh.close(); }
+}
 
 async function walk(dir, out = []) {
   for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -79,18 +108,15 @@ async function appended(file, from, to) {
   const fh = await fsp.open(file, 'r');
   try { const b = Buffer.alloc(to - from); await fh.read(b, 0, b.length, from); const end = b.lastIndexOf(10) + 1; return { text: b.subarray(0, end).toString('utf8'), next: from + end }; } finally { await fh.close(); }
 }
-async function fileInfo(file, st) {
+let turn = Promise.resolve();
+const fileInfo = (file, st) => (turn = turn.catch(() => {}).then(() => readInfo(file, st))); // 한 파일씩 :: 켤 때 모두 한꺼번에 읽으면 전체 크기의 3배를 쓰고, 목록이 겹쳐 불리면 덧붙은 부분을 두 번 셈
+async function readInfo(file, st) {
   let c = INFO.get(file);
   if (c && c.size === st.size && c.mtime === st.mtimeMs) return c.info;
-  let text;
-  if (c && !file.endsWith('.zst') && st.size > c.offset) ({ text, next: c.offset } = await appended(file, c.offset, st.size));
-  else {
-    c = { offset: 0, info: { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null, busy: false, lastReply: null, ctx: null, ctxWin: null, limits: null } };
-    if (file.endsWith('.zst')) text = await readText(file); else ({ text, next: c.offset } = await appended(file, 0, st.size));
-  }
+  if (!c || file.endsWith('.zst') || st.size <= c.offset) c = { offset: 0, info: { id: null, cwd: null, branch: null, model: null, firstPrompt: null, lastPrompt: null, prompts: 0, lastTs: null, version: null, busy: false, lastReply: null, ctx: null, ctxWin: null, limits: null } };
   const info = c.info;
-  for (const l of text.split('\n')) {
-    let d; try { d = JSON.parse(l); } catch { continue; }
+  const line = (l) => {
+    let d; try { d = JSON.parse(l); } catch { return; }
     const p = d.payload || {};
     if (d.type === 'event_msg' && p.type === 'token_count') { // 컨텍스트 · 계정 한도 (Codex /status 와 같은 값)
       if (p.info?.last_token_usage) { info.ctx = p.info.last_token_usage.total_tokens || null; info.ctxWin = p.info.model_context_window || info.ctxWin; }
@@ -104,7 +130,9 @@ async function fileInfo(file, st) {
       const { text } = userText(p.content);
       if (text) { info.prompts++; info.firstPrompt ||= text; info.lastPrompt = text; }
     }
-  }
+  };
+  INFO.delete(file); // 읽다 실패하면 다음에 처음부터 (반만 센 값에 이어 세지 않게)
+  c.offset = await streamLines(file, c.offset, line);
   INFO.set(file, { ...c, size: st.size, mtime: st.mtimeMs });
   return info;
 }
@@ -229,4 +257,4 @@ async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], li
   await new Promise((res, rej) => require('child_process').execFile(cmd ? `"${exe}"` : exe, [...args, sessionId], { timeout: 30000, shell: cmd }, (e, out, err) => (e ? rej(new Error(`${label} 삭제 실패: ${String(err || out || e.message).trim().slice(-300)}`)) : res())));
   return true;
 }
-module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, models, account, isCodex, readText, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, models, account, isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
