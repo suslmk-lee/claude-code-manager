@@ -59,6 +59,13 @@ function createWindow() {
   win.on('blur', () => send('win:rest', true)); win.on('focus', () => send('win:rest', false)); // endless animations stop while another app is in front (style.css --rest)
   win.on('closed', () => { win = null; releasePageResources(); });
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) releasePageResources(); });
+  let goneAt = 0; // the page's process died (out of memory …): open it again, once a minute at most so a page that cannot start does not loop
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || Date.now() - goneAt < 60000) return;
+    goneAt = Date.now(); console.error('window process gone:', d.reason, d.exitCode);
+    win.webContents.reload();
+    notify('CCM 화면을 다시 열었습니다', `화면 프로세스가 멈춰서 다시 열었습니다 (${d.reason === 'oom' ? '메모리 부족' : d.reason}). 백그라운드 세션은 그대로입니다.`);
+  });
   // links in rendered markdown open in the browser; the window itself never navigates away
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());

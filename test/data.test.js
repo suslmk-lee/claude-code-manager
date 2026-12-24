@@ -556,3 +556,9 @@ test('usage: own fetch when the Claude Code cache is missing/stale', async () =>
   await data.usage(); assert.equal(calls, 1); // backoff: no second request
   rm(sl); rm(cred); data.setUsageFetcher(null);
 });
+
+test('renderTabs (every refresh runs it) keeps one waiting frame: frames stop while the display is off, and queued ones held gigabytes', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'renderer', 'app.js'), 'utf8');
+  const body = src.slice(src.indexOf('\nfunction renderTabs()'), src.indexOf('\nlet tgInk'));
+  assert.equal(body.match(/requestAnimationFrame\(/g).length, 1); assert.match(body, /cancelAnimationFrame\(renderTabs\.raf\);[^\n]*\n\s*renderTabs\.raf = requestAnimationFrame\(/);
+});

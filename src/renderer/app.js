@@ -347,7 +347,8 @@ function renderTabs() {
     if (tgInk?.[3] === open) { ink.style.transition = 'none'; put(tgInk); ink.classList.add('on'); void ink.offsetWidth; ink.style.transition = ''; } // already showing: no fade-in on a redraw
     put(at); ink.classList.add('on'); tgInk = [...at, open];
   } else tgInk = null;
-  requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab, .tgroup'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
+  cancelAnimationFrame(renderTabs.raf); // one waiting frame at most: none runs while the display is off, and each held its refresh's whole session list (12/24)
+  renderTabs.raf = requestAnimationFrame(() => { ($('#tabs .tab.active') || $('#tabs .pill')?.closest('.tab, .tgroup'))?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); updateTabArrows(); });
 }
 let tgInk = null; // [x, y, width, group] of the group's underline as last drawn (another group's: no slide from there)
 // 탭 가족 :: ccm-send new 로 만든 세션의 탭은 만든 세션 탭 바로 뒤로 모이고 (S.tabs 의 순서도), 평소엔 만든 세션 탭 하나로 접힌다 — 상태 고리 ·

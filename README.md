@@ -199,6 +199,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Then `dist/` keeps the installers of the newest 3 versions (`scripts/prune-dist.js`; only released ones are removed).
   The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
   hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
+- **화면 다시 열기** — a window process that dies (`render-process-gone`) is loaded again, once a minute at most; background sessions are the
+  daemon's and stay, a CLI running inside a tab ends as on a reload.
 - **성능 기록** (`src/perflog.js`) — CCM's own memory and CPU, a line every 10 minutes in `<userData>/perf.jsonl` (version, minutes
   up, tabs · terminals · browser pages open, MB and CPU % (100 = one core) of the window · main · GPU · page processes; no names; newest ~2 weeks,
   this PC only). The window past 2 GB: one notification per run suggests a restart.
