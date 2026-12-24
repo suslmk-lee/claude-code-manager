@@ -217,7 +217,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   the reply, one marked 추천; a click says that answer, typing one still works). The cards for a new or resumed session
   offer 시작만 (a tab only) and 시작하고 열기 (goes to it, unless the user typed or moved to another tab or screen meanwhile);
   once done they keep 세션 열기 · 엿보기. ⤢ in the head makes the panel large (kept). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
-  5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu. 세션: the plain card list. Drag to move; 설정 › 알림 hides it or turns the briefing off.
+  5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu.
+  The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › 알림 hides it or turns the briefing off.
 - **CCMy 도구 (추가)** — `check_repo`: read-only git facts of a session's folder (branch, uncommitted files, change
   size, last commits, one file's diff), so a session's "done" is checked rather than believed. `start_session` /
   `resume_session` / `stop_session`: each waits for a click on its card, chat conversation only; a new session takes the

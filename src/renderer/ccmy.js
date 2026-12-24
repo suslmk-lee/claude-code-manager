@@ -59,12 +59,14 @@ try {
 } catch { CCMY.msgs = []; }
 CCMY.lastSeen = CCMY.msgs[CCMY.msgs.length - 1] || null; // what was on screen before the restart counts as read
 
+const CCMY_ICON = { list: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01', reset: 'M12.8 6.2A5 5 0 1 0 13 9M13 3v3.4H9.6', big: 'M9.5 3H13v3.5M6.5 13H3V9.5M13 3 9 7M3 13l4-4', small: 'M12.5 7H9V3.5M3.5 9H7v3.5M9 7l4-4M7 9l-4 4', x: 'm4 4 8 8M12 4l-8 8', next: 'm6 4 4 4-4 4', back: 'm10 4-4 4 4 4' };
+const ccmySvg = (k) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${CCMY_ICON[k]}"/></svg>`; return t.content.firstChild; };
 const ccmyRoot = el('div', { id: 'ccmy', hidden: '' });
 const ccmyBadge = el('span', { class: 'pill', hidden: '' });
 const ccmyPeekEl = el('div', { class: 'ccmy-peek', hidden: '', onclick: () => ccmyToggle(true) });
 const ccmyList = el('div', { class: 'ccmy-list' });
 const ccmyThread = el('div', { class: 'ccmy-thread' });
-const ccmyInput = el('textarea', { rows: '1', placeholder: '세션 상태를 묻거나, 세션에 시킬 일을 말해 주세요', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
+const ccmyInput = el('textarea', { rows: '1', placeholder: '일을 맡기거나 물어보세요', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
   oninput: () => { ccmyInput.style.height = 'auto'; ccmyInput.style.height = Math.min(ccmyInput.scrollHeight, 120) + 'px'; } });
 // like a chat app: the panel opens on the latest message, and a pill says how many unread ones sit above it
 const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
@@ -73,14 +75,16 @@ const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
 const ccmyNewCheck = () => { const d = ccmyThread.querySelector('.ccmy-newline'); if (!d || d.offsetTop - ccmyThread.offsetTop >= ccmyThread.scrollTop) ccmyNewPill.hidden = true; }; // the first unread one came into view
 ccmyThread.addEventListener('scroll', ccmyNewCheck);
 const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyNewPill, ccmyThread);
-const ccmyCount = el('span', { class: 'pill', hidden: '' });
 const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (설정 › CCMy에서 바꿉니다)' });
-const ccmySeg = el('div', { class: 'ccmy-seg' }, ...[['chat', '대화'], ['list', '세션']].map(([v, t]) => el('button', { 'data-v': v, onclick: () => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); } }, t, v === 'list' ? ccmyCount : null)));
+const ccmyView = (v) => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); };
+const ccmyListBtn = el('button', { class: 'x', 'aria-label': '세션 목록', 'data-tip': '세션 목록 (기다리는 · 끝난 · 최근 세션)', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') }, ccmySvg('list'));
+// under the head: in the chat what is waiting or has finished (opens the list), in the list the way back
+const ccmyStrip = el('button', { class: 'ccmy-strip', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') });
 const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
 // one box: the text on top, quick questions and send on the row below
 ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button')) ccmyInput.focus(); } }, ccmyInput,
   el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
-const ccmyBigBtn = el('button', { class: 'x size', onclick: () => {
+const ccmyBigBtn = el('button', { class: 'x', onclick: () => {
   CCMY.stick = ccmyThread.scrollHeight - ccmyThread.scrollTop - ccmyThread.clientHeight < 60; // on the latest message: still there at the other size
   CCMY.big = !CCMY.big; try { localStorage.setItem('ccmyBig', CCMY.big ? '1' : ''); } catch { /* not kept */ }
   ccmyPlace(); ccmyThreadRender();
@@ -88,10 +92,11 @@ const ccmyBigBtn = el('button', { class: 'x size', onclick: () => {
 const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); ccmyToggle(false); } } },
   el('div', { class: 'ccmy-head' },
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
-      el('button', { class: 'x', text: '↺', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }),
+      ccmyListBtn,
+      el('button', { class: 'x', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }, ccmySvg('reset')),
       ccmyBigBtn,
-      el('button', { class: 'x', text: '×', 'aria-label': '닫기', onclick: () => ccmyToggle(false) })),
-    ccmySeg),
+      el('button', { class: 'x', 'aria-label': '닫기', onclick: () => ccmyToggle(false) }, ccmySvg('x'))),
+    ccmyStrip),
   ccmyChat, ccmyList);
 const ccmyFab = el('button', { class: 'ccmy-fab', 'aria-label': 'CCMy 알림', 'data-tip': 'CCMy :: 세션 알림 (끌어서 옮기기)' }, ccmyIcon(), ccmyBadge);
 ccmyRoot.append(ccmyPanel, ccmyPeekEl, ccmyFab);
@@ -107,7 +112,7 @@ function ccmyPlace() { // keep the bubble inside the window; the panel unfolds t
   const left = Math.max(12, Math.min(ccmyPos.r > innerWidth / 2 ? innerWidth - ccmyPos.r - 52 : innerWidth - ccmyPos.r - w, innerWidth - 12 - w));
   ccmyRoot.classList.toggle('cover', cover);
   ccmyPanel.style.cssText = big ? `position:fixed; right:auto; left:${left}px; width:${w}px; height:auto; top:${!cover && down ? innerHeight - ccmyPos.b + 10 : 8}px; bottom:${!cover && !down ? ccmyPos.b + 62 : 8}px` : '';
-  ccmyBigBtn.textContent = big ? '⤡' : '⤢'; ccmyBigBtn.dataset.tip = big ? '원래 크기로' : '크게'; ccmyBigBtn.setAttribute('aria-label', big ? '원래 크기로' : '크게');
+  ccmyBigBtn.replaceChildren(ccmySvg(big ? 'small' : 'big')); ccmyBigBtn.dataset.tip = big ? '원래 크기로' : '크게'; ccmyBigBtn.setAttribute('aria-label', big ? '원래 크기로' : '크게');
 }
 addEventListener('resize', ccmyPlace);
 ccmyFab.onpointerdown = (e) => { // drag to move, plain click to open
@@ -575,7 +580,7 @@ function ccmySuggest(short, text) {
   ccmyThreadRender();
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done, a button that also goes to the session]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 목록에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 목록에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 목록에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
@@ -604,7 +609,7 @@ function ccmyThreadRender() {
     : m.who === 'work' ? wmWorkDone(m)
     : m.who === 'confirm' && m.kind === 'work' ? wmWorkCard(m, answer)
     : m.who === 'confirm' ? el('div', { class: 'ccmy-msg confirm' }, el('div', { class: 'ccmy-confirm-head' }, CCMY_CARD[m.kind]?.[0] || '', el('b', { text: m.kind === 'remember' ? m.name.split('/').pop() : m.name }), (CCMY_CARD[m.kind] || CCMY_CARD.send)[1]), el('pre', { text: m.text }),
-      m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => answer(m, false) }), el('button', { class: CCMY_CARD[m.kind]?.[4] ? '' : 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }), CCMY_CARD[m.kind]?.[4] ? el('button', { class: 'p', text: CCMY_CARD[m.kind][4], onclick: () => answer(m, true, null, true) }) : null)
+      m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, CCMY_CARD[m.kind]?.[4] ? el('button', { class: 'p', text: CCMY_CARD[m.kind][4], onclick: () => answer(m, true, null, true) }) : null, el('button', { class: CCMY_CARD[m.kind]?.[4] ? '' : 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }), el('button', { class: 'g', text: '취소', onclick: () => answer(m, false) }))
         : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }),
       CCMY_CARD[m.kind]?.[4] && m.sessionId && [...S.sessions, ...S.local].some((x) => x.sessionId === m.sessionId) ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId)) : null)
     : bot(m))
@@ -628,7 +633,7 @@ const ccmyPeekBtn = (id) => (id ? el('button', { text: '엿보기', 'data-tip': 
 const ccmyGo = (id) => { CCMY.done = CCMY.done.filter((d) => d.id !== id); openSession(id); ccmyToggle(false); ccmyRender(); }; // the panel steps aside for the session
 // how long a session has been waiting: since its last message (the question itself)
 const ccmyWait = (s) => { const m = Math.floor((Date.now() - (s.lastActivity || Date.now())) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분째` : m < 1440 ? `${Math.floor(m / 60)}시간째` : `${Math.floor(m / 1440)}일째`; };
-// the waiting sessions, the one that has waited longest first — for the 세션 tab and the "가장 오래 기다린 세션" shortcut
+// the waiting sessions, the one that has waited longest first — for the 세션 list and the "가장 오래 기다린 세션" shortcut
 const ccmyWaiting = () => S.sessions.filter(needsInput).sort((a, b) => (a.lastActivity || 0) - (b.lastActivity || 0));
 function ccmyNextWaiting() { // each press: the longest-waiting session that is not the one on screen
   const w = ccmyWaiting().filter((s) => s.live), next = w.find((s) => s.sessionId !== S.sel) || w[0];
@@ -640,7 +645,7 @@ function ccmyNextWaiting() { // each press: the longest-waiting session that is 
   S.tab = 'terminal'; openSession(next.sessionId); ccmyRender();
 }
 const ccmyAgo = (at) => { const m = Math.floor((Date.now() - at) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 전`; };
-// 세션 tab: a reply goes in as typed text + Enter through the session's attach client (same path as the chat tab). Only offered
+// 세션 list: a reply goes in as typed text + Enter through the session's attach client (same path as the chat tab). Only offered
 // when the session asked a question (job.needs): a bare "blocked" may be a permission menu, where typed text would pick an option.
 async function ccmyReply(s, input) {
   const text = input.value.trim();
@@ -664,10 +669,12 @@ function ccmyRender() {
   const n = needs.length + CCMY.done.length;
   ccmyBadge.textContent = String(n); ccmyBadge.hidden = !n;
   ccmyFab.classList.toggle('alert', needs.length > 0);
-  ccmyCount.textContent = String(n); ccmyCount.hidden = !n; ccmyModelChip.textContent = ccmyModel();
+  ccmyModelChip.textContent = ccmyModel();
   if (!CCMY.open) return;
   ccmyChat.hidden = CCMY.view !== 'chat'; ccmyList.hidden = CCMY.view !== 'list';
-  for (const b of ccmySeg.children) b.classList.toggle('on', b.dataset.v === CCMY.view);
+  const inList = CCMY.view === 'list', say = inList ? '대화로 돌아가기' : [needs.length ? `답을 기다리는 세션 ${needs.length}개` : '', CCMY.done.length ? `끝난 세션 ${CCMY.done.length}개` : ''].filter(Boolean).join(', ');
+  ccmyListBtn.setAttribute('aria-pressed', inList); ccmyStrip.hidden = !say; ccmyStrip.className = 'ccmy-strip' + (inList ? ' back' : needs.length ? ' needs' : '');
+  if (ccmyStrip.textContent !== say) ccmyStrip.replaceChildren(...(inList ? [ccmySvg('back'), say] : [el('i'), el('span', { text: say }), ccmySvg('next')])); // redrawn only when it changes: the poll must not swallow a click
   if (CCMY.view !== 'list') return;
   // not alerts (no badge): open tabs working now or that moved in the last few hours, newest first
   const recent = S.sessions.filter((s) => S.tabs.includes(s.sessionId) && !needsInput(s) && !CCMY.done.some((d) => d.id === s.sessionId)
