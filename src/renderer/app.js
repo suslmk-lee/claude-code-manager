@@ -905,12 +905,34 @@ function attachArgs(s) {
 // xterm setup shared by the Claude terminal and the plain shell: font/theme, fit addon, key handling, auto-fit on resize
 // clicks on a Claude terminal stay local unless 설정 › 터미널 글꼴 · 투명도 → 「마우스 클릭을 Claude 터미널에 전달」 is on
 const clicksLocal = () => !(typeof LOOK !== 'undefined' && LOOK.termClicks === 'on');
+// Draws a terminal with the GPU (half the CPU of xterm's own way) while it is on screen: each one holds a graphics context, Chromium keeps 16, and
+// about 16MB. Returns set(visible). A lost or missing context leaves xterm's own drawing until the terminal is shown again.
+function gpuDraw(term) {
+  let gl = null, failed = false;
+  const off = () => { const g = gl, ctx = g?._renderer?._gl; gl = null; g?.dispose(); ctx?.getExtension('WEBGL_lose_context')?.loseContext(); }; // given back now, not at the next garbage collection
+  return (visible) => {
+    if (!visible) failed = false;
+    const want = visible && !failed && LOOK.gpu !== 'off';
+    if (want === !!gl) return;
+    if (!want) return off();
+    try {
+      gl = new WebglAddon.WebglAddon();
+      gl.onContextLoss(() => { failed = true; off(); });
+      term.loadAddon(gl);
+      // addon 0.18 paints dim and italic text's default background opaque: black boxes on a see-through terminal. Internals, guarded; the version is pinned
+      const rr = gl._renderer?._rectangleRenderer?.value, draw = rr?._updateRectangle;
+      if (draw) rr._updateRectangle = function (v, o, fg, bg, x0, x1, y) { return draw.call(this, v, o, fg, bg, x0, !(bg & 0x3000000) && !(fg & 0x4000000) ? x0 : x1, y); }; // colour mode default, not inverse → no width
+    } catch (e) { console.warn('GPU 그리기를 켜지 못함', e); failed = true; off(); }
+  };
+}
 // localClicks: a function saying whether this terminal keeps mouse clicks to itself (the Claude terminal) — then drag-selection
 // stays on even while the program tracks the mouse. Omitted (the shell panel) = xterm's default: the program owns the drag.
 function newXterm({ localClicks, swallow } = {}) {
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, ...xtermOptions() }); // theme + font from termlook.js (user-chosen, persisted)
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  const gpu = gpuDraw(term), fitNow = fit.fit.bind(fit);
+  fit.fit = () => { gpu(box.isConnected && box.clientHeight > 0); fitNow(); }; // first: its cells are a little narrower, and measuring before it would resize the program twice at every tab switch
   // xterm 5.5 keeps a record for every link drawn, and a fullscreen TUI's screen never scrolls them away: a redrawn link added about 1KB each
   // time, for as long as the tab was open. The address as its id makes a redraw reuse the record it has. xterm internals, guarded.
   const links = term._core?._oscLinkService;
@@ -928,7 +950,7 @@ function newXterm({ localClicks, swallow } = {}) {
     }
     return true;
   });
-  new ResizeObserver(() => box.isConnected && box.clientHeight && fit.fit()).observe(box);
+  new ResizeObserver(() => (box.isConnected && box.clientHeight ? fit.fit() : gpu(false))).observe(box); // also fires when the box leaves the page
   // xterm switches its own drag-selection off whenever the program enables mouse reporting (the fullscreen TUI does) and
   // expects the program to handle the drag. When clicks never reach the program there is nothing to hand the drag to, so
   // selection is switched back on after every protocol change (xterm disables it there first). xterm 5.5 internals, guarded.

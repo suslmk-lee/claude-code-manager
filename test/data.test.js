@@ -578,3 +578,10 @@ test('streamLines: one buffer for the whole file gives every line once, also lon
   fs.appendFileSync(f, ' 마저\n'); const more = []; assert.equal(await data.streamLines(f, end, (l) => more.push(l)), fs.statSync(f).size);
   assert.deepEqual(more, ['반쪽 마저']);
 });
+
+test('the terminal GPU addon is the pinned version whose internals app.js gpuDraw corrects', () => { // another version: check dim text on a see-through terminal again
+  const at = require.resolve('@xterm/addon-webgl'), code = fs.readFileSync(at, 'utf8');
+  assert.equal(require('../package.json').dependencies['@xterm/addon-webgl'], '0.18.0');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(at), '..', 'package.json'), 'utf8')).version, '0.18.0');
+  for (const name of ['_renderer', '_rectangleRenderer', '_updateRectangle(', '_gl']) assert.ok(code.includes(name), name);
+});

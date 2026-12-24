@@ -125,6 +125,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   family can be typed, plus size, and on macOS a 투명도 slider (30–100%) that makes the terminal and shell backgrounds
   see-through (the window is created transparent; text and the rest of the UI stay opaque). Applies live to every
   open terminal and shell; saved in localStorage.
+  Terminals on screen are drawn with the GPU (`@xterm/addon-webgl`, about half the CPU); hidden ones give their graphics
+  context back. 「터미널을 GPU로 그리기」 in the same settings turns it off.
 - **셸 panel (bottom, VS Code style)** — a plain terminal (your login shell) started in the session's working folder,
   for commands you want to run next to the session without them entering the conversation (unlike `!cmd` in the
   prompt). Toggle with ⌃` (menu 탭 → 셸 패널), or the 셸 button at the right of the sub-tab row; it sits under
