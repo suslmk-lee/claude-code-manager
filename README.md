@@ -322,7 +322,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   alone. Overwriting a copy that differs from the repo, or removing one the repo does not hold, is refused unless `force`
   (the user said to drop it). Plugins are not handled here: see 플러그인.
 - **플러그인** (설정 › 플러그인) — the plugins of every marketplace registered in this PC's Claude Code, per profile:
-  미설치 · 설치됨 x.y.z · 업데이트 x.y.z → a.b.c, with 설치 · 업데이트 buttons and a field to add a marketplace. `src/plugins.js`
+  tabs 설치됨 (updates first, x.y.z → a.b.c) · 둘러보기 (search, categories from `marketplace.json`) · 마켓플레이스 (a field to add
+  one). A row opens in place (full description, maker, versions, homepage); its ••• menu has 끄기/켜기 and 삭제 (asks first, keeps the
+  plugin's data; `--scope user`, so a project's own install only shows). One a marketplace no longer lists still shows. `src/plugins.js`
   runs only `claude plugin …` (the same commands QuantumMate uses, so either side sees the other's installs): `marketplace update`
   before every check, install and update (a plugin added to a marketplace after it was registered is not found otherwise),
   then `install` / `update <name>@<marketplace>`. The newest version comes from the marketplace folder (`marketplace.json`,

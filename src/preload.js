@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld('api', {
   pluginsList: (o) => ipcRenderer.invoke('plugins:list', o), // 설정 › 플러그인 (src/plugins.js)
   pluginInstall: (o) => ipcRenderer.invoke('plugins:install', o),
   pluginUpdate: (o) => ipcRenderer.invoke('plugins:update', o),
+  pluginChange: (o) => ipcRenderer.invoke('plugins:change', o), // action: enable · disable · uninstall
   pluginAddMarket: (o) => ipcRenderer.invoke('plugins:addMarket', o),
   labUnlock: (code) => ipcRenderer.invoke('lab:unlock', code),
   labLock: (feature) => ipcRenderer.invoke('lab:lock', feature),

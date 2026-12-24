@@ -240,54 +240,105 @@ function accountsPage() {
     el('p', { class: 'hint', text: '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.' }),
     el('div', { class: 'look-label', text: '최근 기록 (비밀번호는 기록하지 않음)' }), logBox);
 }
-// 설정 › 플러그인 (src/plugins.js) :: 이 PC 에 등록된 마켓플레이스의 플러그인 · 프로필별 설치 상태 · 설치 · 업데이트
-let pluginProfile = 'default';
+// 설정 › 플러그인 (src/plugins.js) :: 설치됨 (업데이트가 위) · 둘러보기 (찾기 + 분류) · 마켓플레이스. 줄을 누르면 그 자리에서 자세히, ••• 은 끄기 · 삭제
+let pluginProfile = 'default', pluginTab = 'installed';
+const PLUGIN_CATS = { development: '개발', productivity: '생산성', database: '데이터베이스', monitoring: '모니터링', security: '보안', design: '디자인', deployment: '배포', testing: '테스트' };
 function pluginsPage() {
   const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
-  const box = el('div', {}), msg = el('span', { class: 'hint' }), open = new Set(); // open: big markets showing every plugin
-  let busy = false, last = null;
-  const draw = (r) => {
-    last = r;
-    box.replaceChildren(...(r.markets.length ? r.markets.flatMap((m) => {
-      const all = m.plugins.length <= 30 || open.has(m.name), shown = all ? m.plugins : m.plugins.filter((p) => p.installed);
-      const rows = shown.map((p) => el('div', { class: 'ccmy-note' },
-        el('span', { class: 'ccmy-tag' + (p.update ? ' off' : p.installed ? '' : ' wait'), text: p.update ? '업데이트' : p.installed ? '설치됨' : '미설치' }),
-        el('span', {}, el('b', { text: p.name }), ` ${p.update ? `${p.installed} → ${p.version}` : p.installed || p.version || ''}${p.enabled === false ? ' · 꺼짐' : ''}`,
-          p.description ? el('div', { class: 'hint', text: p.description.length > 140 ? p.description.slice(0, 140) + '…' : p.description }) : null),
-        p.update || !p.installed ? el('button', { class: 'primary', text: p.update ? '업데이트' : '설치', disabled: busy ? '' : null, onclick: () => run(p) }) : null));
-      const more = all ? null : el('button', { text: `나머지 ${m.plugins.length - shown.length}개 보기`, onclick: () => { open.add(m.name); draw(last); } });
-      return [el('div', { class: 'look-label', text: m.name, 'data-tip': m.source }), el('div', { class: 'ccmy-notes' }, ...rows, ...(rows.length ? [] : [el('p', { class: 'hint', text: '설치한 플러그인이 없습니다.' })]), ...(more ? [more] : []))];
-    }) : [el('p', { class: 'hint', text: '등록된 마켓플레이스가 없습니다. 아래에 주소를 넣어 추가하세요.' })]));
+  const tabs = el('div', { class: 'plug-tabs', role: 'tablist' }), body = el('div', {}), list = el('div', {}), chips = el('div', { class: 'plug-chips' });
+  const state = el('span', { class: 'hint' }), msg = el('p', { class: 'plug-msg', role: 'status', hidden: '' }), open = new Set(); // open: ids of the rows showing their details
+  let busy = null, last = null, cat = '', limit = 100, asked = 0; // busy: { id, text } while a claude plugin command runs
+  const all = () => (last?.markets || []).flatMap((m) => m.plugins.map((p) => ({ ...p, market: m.name })));
+  const catOf = (p) => PLUGIN_CATS[p.category] || '기타';
+  const say = (t, bad) => { msg.textContent = t; msg.hidden = !t; msg.classList.toggle('bad', !!bad); };
+  const menu = (p) => { // a popover: 설정 is a modal dialog, where the app's right-click menu (#ctx) cannot be clicked
+    const pop = el('div', { class: 'plug-menu', popover: 'auto', 'data-own-esc': '' },
+      el('button', { text: p.enabled ? '끄기' : '켜기', onclick: () => { pop.hidePopover(); run(p, p.enabled ? 'disable' : 'enable'); } }),
+      el('button', { class: 'danger', text: '삭제', onclick: async () => { pop.hidePopover();
+        if (await askConfirm(`"${p.name}" 플러그인을 삭제할까요?\n새로 시작하는 세션부터 쓸 수 없습니다. 다시 설치할 수 있습니다.`, { title: '플러그인 삭제', ok: '삭제' })) run(p, 'uninstall'); } }));
+    const b = el('button', { class: 'plug-more', text: '•••', 'aria-label': `${p.name} 메뉴`, 'data-own-esc': '', disabled: busy ? '' : null, onclick: () => {
+      pop.showPopover(); const r = b.getBoundingClientRect(), h = pop.offsetHeight;
+      pop.style.left = `${r.right - pop.offsetWidth}px`; pop.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`; pop.firstChild.focus();
+    } });
+    return el('span', {}, b, pop);
+  };
+  const row = (p, browse) => {
+    const on = open.has(p.id), mine = p.scope === 'user', has = p.installed !== null;
+    const note = [browse ? p.market : p.update ? `${p.installed} → ${p.version}` : p.installed, p.enabled === false && '꺼짐', has && !mine && '프로젝트에 설치됨', p.gone && '마켓플레이스에 없음'].filter(Boolean).join(' · ');
+    const act = busy?.id === p.id ? el('span', { class: 'hint', text: busy.text }) : !has ? el('button', { text: '설치', disabled: busy ? '' : null, onclick: () => run(p, 'install') })
+      : p.update && mine ? el('button', { class: 'primary', text: '업데이트', disabled: busy ? '' : null, onclick: () => run(p, 'update') }) : browse ? el('span', { class: 'hint', text: '설치됨' }) : null;
+    const facts = [['분류', PLUGIN_CATS[p.category] || p.category], ['만든 곳', p.author], ['마켓플레이스', p.market], ['설치한 버전', p.installed], ['최신 버전', p.version]].filter((x) => x[1]);
+    return el('div', { class: 'plug-row' + (on ? ' open' : '') + (p.enabled === false ? ' off' : '') },
+      el('div', { class: 'plug-line' },
+        el('button', { class: 'plug-main', 'aria-expanded': String(on), onclick: () => { if (!open.delete(p.id)) open.add(p.id); draw(p.id); }, 'data-id': p.id },
+          el('span', {}, el('b', { text: p.name }), el('span', { class: 'v', text: note })), p.description ? el('span', { class: 'd', text: p.description }) : null),
+        act, has && mine && !(browse && !p.update) && busy?.id !== p.id ? menu(p) : null),
+      on ? el('div', { class: 'plug-info' }, el('dl', {}, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+        p.homepage ? el('button', { text: '홈페이지 열기', 'data-tip': p.homepage, onclick: () => window.open(p.homepage) }) : null) : null);
+  };
+  const group = (title, ps) => (ps.length ? [title ? el('div', { class: 'look-label', text: title }) : null, el('div', { class: 'plug-list' }, ...ps.map((p) => row(p)))] : []).filter(Boolean);
+  const find = el('input', { type: 'search', placeholder: '이름이나 설명으로 찾기', 'aria-label': '플러그인 찾기', autocomplete: 'off', spellcheck: 'false', oninput: () => { limit = 100; draw(); } });
+  const browse = () => {
+    const q = find.value.trim().toLowerCase(), hit = all().filter((p) => !p.gone && (!q || `${p.name} ${p.description} ${p.market}`.toLowerCase().includes(q)));
+    const n = new Map(); for (const p of hit) n.set(catOf(p), (n.get(catOf(p)) || 0) + 1);
+    const chip = (c, k) => el('button', { class: cat === c ? 'on' : '', 'aria-pressed': String(cat === c), onclick: () => { cat = c; limit = 100; draw(); } }, c || '전체', el('em', { text: k }));
+    chips.replaceChildren(chip('', hit.length), ...[...Object.values(PLUGIN_CATS), '기타'].filter((c) => n.has(c) || c === cat).map((c) => chip(c, n.get(c) || 0)));
+    const ps = cat ? hit.filter((p) => catOf(p) === cat) : hit;
+    list.replaceChildren(ps.length ? el('div', { class: 'plug-list' }, ...ps.slice(0, limit).map((p) => row(p, true))) : el('p', { class: 'hint', text: '맞는 플러그인이 없습니다.' }),
+      ...(ps.length > limit ? [el('button', { class: 'plug-next', text: `더 보기 (${ps.length - limit}개 남음)`, onclick: () => { limit += 100; draw(); } })] : []));
+  };
+  const add = el('input', { 'aria-label': '마켓플레이스 주소', autocomplete: 'off', spellcheck: 'false', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) addMarket(); },
+    placeholder: 'https://… · git@호스트:경로 · owner/repo' });
+  const addMarket = async () => {
+    if (!add.value.trim() || busy) return;
+    busy = { id: '', text: '' }; say('마켓플레이스를 추가하는 중…'); draw();
+    try { await api.pluginAddMarket({ profile: pluginProfile, source: add.value }); add.value = ''; busy = null; await load(false); say('마켓플레이스를 추가했습니다'); }
+    catch (e) { busy = null; draw(); say(`실패 :: ${errText(e)}`, true); }
+  };
+  const VIEW = {
+    installed: () => { const ps = all().filter((p) => p.installed !== null), up = ps.filter((p) => p.update); return ps.length ? [...group(`업데이트 ${up.length}개`, up), ...group(up.length ? '최신 버전' : '', ps.filter((p) => !p.update))]
+      : [el('p', { class: 'hint', text: '설치한 플러그인이 없습니다. 「둘러보기」에서 찾아 설치하세요.' })]; },
+    browse: () => { browse(); return [find, chips, list]; },
+    markets: () => { const ms = last.markets.filter((m) => !m.gone); return [
+      ms.length ? el('div', { class: 'plug-list' }, ...ms.map((m) => el('div', { class: 'plug-row' }, el('div', { class: 'plug-line' }, el('div', { class: 'plug-main' }, el('span', {}, el('b', { text: m.name }), el('span', { class: 'v', text: `플러그인 ${m.plugins.filter((p) => !p.gone).length}개` })), el('span', { class: 'd', text: m.source })))))) : el('p', { class: 'hint', text: '등록된 마켓플레이스가 없습니다.' }),
+      el('div', { class: 'look-label', text: '마켓플레이스 추가' }), el('div', { class: 'ccmy-note-add' }, add, el('button', { text: '추가', disabled: busy ? '' : null, onclick: addMarket })),
+      el('p', { class: 'hint', text: '비공개 저장소는 이 PC 의 git 자격 증명 · ssh 키로 받습니다. 인증을 묻는 창은 띄우지 않으니, 실패하면 터미널에서 git clone 이 되는지 먼저 확인하세요.' })]; },
+  };
+  const draw = (focusId) => {
+    const ps = all(), count = { installed: ps.filter((p) => p.installed !== null).length, browse: ps.filter((p) => !p.gone).length, markets: (last?.markets || []).filter((m) => !m.gone).length };
+    tabs.replaceChildren(...[['installed', '설치됨'], ['browse', '둘러보기'], ['markets', '마켓플레이스']].map(([id, name]) => el('button', { role: 'tab', 'aria-selected': String(pluginTab === id), onclick: () => { pluginTab = id; say(''); draw(); } }, name, last ? el('em', { text: count[id] }) : null)));
+    if (pick) pick.disabled = !!busy;
+    if (!last) return;
+    const typing = [find, add].includes(document.activeElement) ? document.activeElement : null, now = VIEW[pluginTab]();
+    if (now.length !== body.children.length || now.some((x, i) => x !== body.children[i])) body.replaceChildren(...now); // 둘러보기 keeps its field in place, so typing (한글 조합) is not cut
+    typing?.isConnected && typing !== document.activeElement && typing.focus();
+    if (focusId) [...body.querySelectorAll('.plug-main')].find((b) => b.dataset.id === focusId)?.focus();
   };
   const load = async (refresh) => {
-    msg.textContent = refresh ? '마켓플레이스에서 새 버전을 확인하는 중…' : '읽는 중…';
-    try { const r = await api.pluginsList({ profile: pluginProfile, refresh }); draw(r); const n = r.markets.flatMap((m) => m.plugins).filter((p) => p.update).length;
-      msg.textContent = [refresh ? (n ? `업데이트 ${n}개` : "모두 최신입니다") : "", ...r.errors.map((x) => `일부 마켓플레이스를 받아 오지 못했습니다 :: ${x}`)].filter(Boolean).join(" · ");
-    } catch (e) { msg.textContent = errText(e); }
+    const my = ++asked, profile = pluginProfile;
+    state.textContent = refresh ? '새 버전 확인 중…' : '읽는 중…';
+    try {
+      const r = await api.pluginsList({ profile, refresh }); if (my !== asked) return; // another profile or a newer read is on its way
+      last = r; draw(); state.textContent = refresh ? '방금 확인함' : '';
+      if (r.errors.length) say(`일부 마켓플레이스를 받아 오지 못했습니다 :: ${r.errors.join(' · ')}`, true);
+    } catch (e) { if (my === asked) { state.textContent = ''; say(errText(e), true); } }
   };
-  const run = async (p) => {
-    busy = true; draw(last); msg.textContent = `${p.name} ${p.update ? '업데이트' : '설치'} 중…`;
-    try { await (p.update ? api.pluginUpdate : api.pluginInstall)({ profile: pluginProfile, id: p.id }); busy = false; await load(false); msg.textContent = `${p.name} ${p.update ? '업데이트' : '설치'} 완료 :: 새로 시작한 Claude Code 세션부터 적용됩니다`; }
-    catch (e) { busy = false; draw(last); msg.textContent = `실패 :: ${errText(e)}`; }
+  const DO = { install: '설치', update: '업데이트', enable: '켜기', disable: '끄기', uninstall: '삭제' };
+  const run = async (p, action) => {
+    const profile = pluginProfile; asked++; // a check still running would bring back the state from before this
+    busy = { id: p.id, text: `${DO[action]} 중…` }; say(''); state.textContent = ''; draw();
+    try {
+      await (action === 'install' ? api.pluginInstall({ profile, id: p.id }) : action === 'update' ? api.pluginUpdate({ profile, id: p.id }) : api.pluginChange({ profile, id: p.id, action }));
+      busy = null; await load(false); say(`${p.name} ${DO[action]} 완료. 새로 시작하는 세션부터 적용됩니다.`);
+    } catch (e) { busy = null; draw(); say(`${p.name} ${DO[action]} 실패 :: ${errText(e)}`, true); }
   };
-  const addMsg = el('span', { class: 'hint' });
-  const add = el('input', { placeholder: '마켓플레이스 주소 (https://… · git@호스트:경로 · owner/repo) 를 넣고 Enter', autocomplete: 'off', spellcheck: 'false', onkeydown: async (e) => {
-    if (e.key !== 'Enter' || e.isComposing || !add.value.trim()) return;
-    addMsg.textContent = '추가하는 중…';
-    try { await api.pluginAddMarket({ profile: pluginProfile, source: add.value }); add.value = ''; addMsg.textContent = '추가했습니다'; load(false); } catch (err) { addMsg.textContent = `실패 :: ${errText(err)}`; }
-  } });
   const profs = (S.profiles || []).filter((p) => !p.remote); // 원격 PC 설치는 아직 없음
   if (!profs.some((p) => p.id === pluginProfile)) pluginProfile = 'default';
-  const pick = profs.length > 1 ? el('select', { style: 'width:auto', onchange: (e) => { pluginProfile = e.target.value; load(false).then(() => load(true)); } },
+  const pick = profs.length > 1 ? el('select', { 'aria-label': '프로필', onchange: (e) => { pluginProfile = e.target.value; last = null; open.clear(); say(''); body.replaceChildren(); draw(); load(false).then(() => load(true)); } },
     ...profs.map((p) => el('option', { value: p.id, text: p.id === 'default' ? 'Claude (기본)' : p.name, selected: p.id === pluginProfile ? '' : null }))) : null;
-  load(false).then(() => load(true)); // 먼저 이 PC 에 받아 둔 목록으로 그리고, 마켓을 받아 온 뒤 다시
-  return el('div', {},
-    el('div', { class: 'look-row' }, pick, el('button', { text: '새로 고침', onclick: () => load(true) }), msg),
-    el('p', { class: 'hint', text: 'Claude Code 에 등록된 마켓플레이스의 플러그인입니다. 설치 · 업데이트는 claude plugin 명령으로 하며, 새로 시작한 Claude Code 세션부터 적용됩니다. 프로필마다 따로 설치됩니다.' }),
-    box,
-    el('div', { class: 'look-label', text: '마켓플레이스 추가' }),
-    el('div', { class: 'ccmy-note-add' }, add), addMsg,
-    el('p', { class: 'hint', text: '비공개 저장소는 이 PC 의 git 자격 증명 · ssh 키로 받습니다. 인증을 묻는 창은 띄우지 않으니, 실패하면 터미널에서 git clone 이 되는지 먼저 확인하세요.' }));
+  draw(); load(false).then(() => { if (!busy) load(true); }); // 먼저 이 PC 에 받아 둔 목록으로 그리고, 마켓을 받아 온 뒤 다시
+  return el('div', { class: 'plug' }, el('div', { class: 'plug-top' }, tabs, state, el('button', { class: 'plug-check', text: '다시 확인', onclick: () => { if (!busy) load(true); } }), pick), msg, body,
+    el('p', { class: 'hint', text: '바뀐 내용은 새로 시작하는 Claude Code 세션부터 적용됩니다. 프로필마다 따로 설치됩니다.' }));
 }
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
@@ -519,4 +570,4 @@ function openLook(page) {
   show(page || (PAGES.some((p) => p[0] === lookPage) ? lookPage : 'app'));
 }
 $('#btn-gear').onclick = () => openLook(); // also ⌘, (main.js SHORTCUTS 'settings') and the palette
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look') && !e.target.closest?.('[data-own-esc]')) closeLook(); }, true); // a field marked data-own-esc cancels itself instead
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look') && !$('#dlg-confirm').open && !e.target.closest?.('[data-own-esc]')) closeLook(); }, true); // a field marked data-own-esc cancels itself instead
