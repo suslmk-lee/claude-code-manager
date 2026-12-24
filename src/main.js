@@ -370,7 +370,7 @@ const ccmyDeps = {
   chainCheck: (id) => win.webContents.executeJavaScript(`ccmyChainCheck(${JSON.stringify(id)})`),
   chainDone: (id, text) => win.webContents.executeJavaScript(`ccmyChainDone(${JSON.stringify(id)}, ${JSON.stringify(text)})`),
   newOpts: () => win.webContents.executeJavaScript('ccmyNewOpts()'),
-  changed: (short) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)})`),
+  changed: (short, card) => win.webContents.executeJavaScript(`ccmyChanged(${JSON.stringify(short || null)}, ${JSON.stringify(card || null)})`),
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
   workRoot: () => win.webContents.executeJavaScript('wsRoots()[0]'), // 업무 등록 :: 워크스페이스 첫 루트 (업무 건 화면과 같은 WORKMAP.md)
   // start_session in a folder Claude Code does not trust yet but trusts one above (one CCMy just made under the workspace): as a tab

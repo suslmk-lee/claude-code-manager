@@ -501,12 +501,17 @@ const ccmyFolderUsers = (dir, sessionId) => S.sessions.filter((s) => s.sessionId
 // for start_session: the options the user last used in the new-session dialog (model, effort, permission mode, profile)
 function ccmyNewOpts() { try { const { mode, ...o } = JSON.parse(localStorage.getItem('newSessionOpts') || '{}'); return o; } catch { return {}; } }
 // after CCMy started / resumed / stopped a session: reload the list; a new one gets a tab (not selected: the user's screen stays)
-async function ccmyChanged(short) {
+// — unless its card was answered with 「시작하고 열기」 and the user has stayed where they were, not typing: then it opens
+async function ccmyChanged(short, cardId) {
   await loadSessions();
-  const s = short && S.sessions.find((x) => x.short === short);
+  const s = short && [...S.sessions, ...S.local].find((x) => x.short === short);
   if (s && !S.tabs.includes(s.sessionId)) { S.tabs.push(s.sessionId); renderTabs(); }
+  const card = s && cardId && CCMY.msgs.findLast((m) => m.who === 'confirm' && m.id === cardId), go = CCMY.go;
+  if (card) { card.sessionId = s.sessionId; ccmyThreadRender(); }
+  if (card && go?.id === cardId) { CCMY.go = null; if (go.sel === S.sel && go.view === S.view) { S.tab = 'terminal'; ccmyGo(s.sessionId); } }
   ccmyRender();
 }
+document.addEventListener('keydown', (e) => { if (CCMY.go && !e.metaKey && !e.ctrlKey && (e.key.length === 1 || e.key === 'Process' || e.key === 'Enter' || e.key === 'Backspace')) CCMY.go = null; }, true);
 function ccmyPrompt(text, turn = {}) {
   turn.conv = turn.lead ? 'lead' : turn.kind === 'auto' ? 'auto' : turn.event ? 'event' : 'chat'; // 이어서 진행 decisions and alert briefings each run in their own conversation
   if (turn.event) CCMY.eventN++;
@@ -557,15 +562,15 @@ function ccmySuggest(short, text) {
   CCMY.msgs.push({ who: 'confirm', name: s.name, sessionId: s.sessionId, text, state: 'ask', local: { short: s.short, cwd: s.cwd, profile: s.profile } });
   ccmyThreadRender();
 }
-// confirm cards by kind: [before the bold name, after it, the button, once done]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작', '시작함'], resume: ['', ' 세션을 다시 켭니다', '다시 켜기', '다시 켬'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
+// confirm cards by kind: [before the bold name, after it, the button, once done, a button that also goes to the session]
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 탭에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 탭에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 탭에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
   if (!CCMY.open) return;
   const go = (id) => id ? el('button', { text: '세션 열기', onclick: () => ccmyGo(id) }) : null;
-  const answer = async (c, ok, edit) => {
-    c.state = ok ? 'yes' : 'no';
+  const answer = async (c, ok, edit, open) => {
+    c.state = ok ? 'yes' : 'no'; if (open) CCMY.go = { id: c.id, sel: S.sel, view: S.view };
     if (!c.local) api.ccmyConfirm(c.id, ok, edit);
     else if (ok) { c.state = 'wait'; ccmyThreadRender(); try { await api.ptySendToSession(c.local.short, c.local.cwd, c.text, c.local.profile); c.state = 'yes'; } catch (e) { c.state = 'no'; CCMY.msgs.push({ who: 'error', text: '전송 실패: ' + e.message }); } }
     ccmyThreadRender();
@@ -587,8 +592,9 @@ function ccmyThreadRender() {
     : m.who === 'work' ? wmWorkDone(m)
     : m.who === 'confirm' && m.kind === 'work' ? wmWorkCard(m, answer)
     : m.who === 'confirm' ? el('div', { class: 'ccmy-msg confirm' }, el('div', { class: 'ccmy-confirm-head' }, CCMY_CARD[m.kind]?.[0] || '', el('b', { text: m.kind === 'remember' ? m.name.split('/').pop() : m.name }), (CCMY_CARD[m.kind] || CCMY_CARD.send)[1]), el('pre', { text: m.text }),
-      m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => answer(m, false) }), el('button', { class: 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }))
-        : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }))
+      m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => answer(m, false) }), el('button', { class: CCMY_CARD[m.kind]?.[4] ? '' : 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }), CCMY_CARD[m.kind]?.[4] ? el('button', { class: 'p', text: CCMY_CARD[m.kind][4], onclick: () => answer(m, true, null, true) }) : null)
+        : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }),
+      CCMY_CARD[m.kind]?.[4] && m.sessionId && [...S.sessions, ...S.local].some((x) => x.sessionId === m.sessionId) ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId)) : null)
     : bot(m))
     : [el('div', { class: 'ccmy-msg bot' }, el('div', { class: 'ccmy-msg-body' }, '안녕하세요, CCMy입니다. 세션들을 지켜보다가 입력 대기나 작업 완료가 생기면 내용을 읽고 알려 드립니다. 세션에 시킬 일을 말하면 대신 전달합니다.'))]));
   // working: the character with three bouncing dots and what it is doing, as the last bubble of the thread

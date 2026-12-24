@@ -98,6 +98,8 @@ const SEND = 'mcp__ccm__send_to_session', REMEMBER = 'mcp__ccm__remember', START
 const SKILL = { mcp__ccm__skill_store: 'store', mcp__ccm__keep_skill: 'keep', mcp__ccm__install_skill: 'install', mcp__ccm__remove_skill: 'remove' };
 const skillOk = new Map(); // tool + input → the approved run
 const skillKey = (name, inp) => `${name}\n${JSON.stringify(inp, Object.keys(inp || {}).sort())}`; // the handler gets the input re-parsed (its keys in schema order)
+const cardOf = new Map(); // tool + input → the confirmed card's id: start · resume tell the window which card their session belongs to
+const takeCard = (name, inp) => { const k = skillKey(name, inp), id = cardOf.get(k); cardOf.delete(k); return id; };
 const LEAD_MAX = 12; // directives a coordinator may give, by default
 const LINK_MAX = 10, LINK_HOURS = 4; // defaults: times the app may wake the two sessions in total, and how long the link lasts
 const linkHeader = (a, b, goal) => `# 협업 문서 :: ${a} ↔ ${b}\n\n목표 :: ${goal}\n\n두 세션이 서로에게 보낸 글을 앱이 시간순으로 적는 기록입니다 (요청 · 알림은 상대 세션에 전달, 참고는 기록만, 완료는 그쪽 목표를 마쳤다는 표시).\n\n`;
@@ -229,7 +231,8 @@ function start(key, deps, emitAll, model) {
     // the three below change which sessions run: each one waits for a click on its card (canUseTool), and only in the chat conversation
     tool('start_session', '새 백그라운드 세션을 시작한다. 사용자가 확인해야 실행된다. 모델 · 권한 모드는 사용자가 새 세션 창에서 마지막으로 쓴 값을 따른다.',
       { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로, 또는 새로 만들 폴더의 이름만 (워크스페이스 바로 아래에 만든다)'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션에 줄 첫 지시'), handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
-      async ({ from, folder, name, prompt, handoff }) => {
+      async (inp) => {
+        const { from, folder, name, prompt, handoff } = inp, card = takeCard(START, inp);
         const x = from ? await find(from) : null, f = x?.cwd ? { dir: x.cwd } : await folderFor(folder, deps), cwd = f.dir;
         if (f.error) return out(f.error);
         if (!String(x?.profile || '').startsWith('@') && !f.fresh && !isDir(cwd)) return out('폴더를 찾지 못했습니다. 기존 세션의 id(from), 실제로 있는 절대 경로, 또는 새로 만들 폴더 이름(folder)을 주세요.');
@@ -239,23 +242,23 @@ function start(key, deps, emitAll, model) {
           const prof = x?.profile || o.profile || 'default';
           if (!r.ok && r.untrusted && !prof.startsWith('@')) { // 처음 여는 폴더 (위 폴더는 신뢰): 탭으로, 신뢰 확인은 CCM 이 답함
             const id = await deps.tabSession({ cwd, name, profile: prof, prompt: withHandoff(prompt, cwd, handoff), opts: o }).catch(() => null);
-            if (id) { await deps.changed(id.slice(0, 8)); return out(`시작했습니다 (id ${id.slice(0, 8)}). Claude Code 가 처음 여는 폴더라 CCM 탭으로 열고 신뢰 확인에 대신 답했습니다.`); }
+            if (id) { await deps.changed(id.slice(0, 8), card); return out(`시작했습니다 (id ${id.slice(0, 8)}). Claude Code 가 처음 여는 폴더라 CCM 탭으로 열고 신뢰 확인에 대신 답했습니다.`); }
           }
           if (!r.ok && f.fresh) try { fs.rmdirSync(cwd); } catch { /* not empty: keep */ }
           if (!r.ok) return out(r.untrusted ? '이 폴더는 아직 Claude Code가 신뢰하는 폴더가 아니라 시작하지 못했습니다. 사용자가 앱의 새 세션(+)으로 그 폴더를 한 번 직접 열어야 합니다.' : '시작 실패: ' + r.output);
-          await deps.changed(r.id); return out(`시작했습니다 (id ${r.id || '확인 안 됨'}). 탭에 추가했습니다.`);
+          await deps.changed(r.id, card); return out(`시작했습니다 (id ${r.id || '확인 안 됨'}). 탭에 추가했습니다.`);
         } catch (e) { return out('시작 실패: ' + (e?.message || e)); }
       }),
     tool('discard_session', '아직 일을 시작하지 않은 세션을 없던 일로 한다: 세션을 멈추고 목록 · 대화 기록에서 지우고, 그 폴더에 파일이 없으면 폴더도 (업무 건이면 WORKMAP.md 의 줄과 빈 코드 폴더도) 지운다. 사용자가 확인해야 실행된다.', { id: z.string().describe('list_sessions 의 id') },
       async ({ id }) => { const p = await discardPlan(id, deps); if (p.error) return out(p.error); try { return out(`지웠습니다 :: ${await discardRun(p, deps)}`); } catch (e) { return out('지우지 못했습니다: ' + (e?.message || e)); } }),
     tool('resume_session', '멈춘 세션을 백그라운드에서 다시 켠다. 사용자가 확인해야 실행된다.', { id: z.string() },
       async ({ id }) => {
-        const x = await find(id); if (!x) return out('그런 세션이 없습니다.');
+        const card = takeCard(RESUME, { id }), x = await find(id); if (!x) return out('그런 세션이 없습니다.');
         if (x.live) return out(`"${x.name}" 세션은 이미 실행 중입니다.`);
         try {
           // a stopped background job restarts in place (respawn: same id, same conversation); `--bg --resume` on one would make a copy
           const r = x.bg ? await data.agentAction('respawn', x.id, x.profile) : await data.resumeInBackground({ sessionId: x.sessionId, cwd: x.cwd, name: x.name, profile: x.profile });
-          await deps.changed(r.id);
+          await deps.changed(r.ok ? r.id || x.id : null, card); // respawn keeps its id and names none
           return out(r.ok ? `다시 켰습니다 (id ${r.id || id})${r.copy ? ' · 원래 세션이 다른 곳에서 쓰이고 있어 사본으로 켜졌습니다' : ''}. list_sessions 로 id를 다시 확인한 뒤 일을 시키세요.` : '다시 켜지 못했습니다: ' + r.output);
         }
         catch (e) { return out('다시 켜지 못했습니다: ' + (e?.message || e)); }
@@ -429,7 +432,7 @@ function start(key, deps, emitAll, model) {
         : { name: [x?.name || inp.id, ...others].join(', '), sessionId: x?.sessionId || null, text: inp.text };
       return new Promise((resolve) => {
         const id = nextReq++;
-        me.pending.set(id, (ok, edit) => { const u = work && edit ? workEdit(inp, edit) : inp; if (work) me.workNote = ok ? workDiff(inp, u) : ''; if (sk && ok) skillOk.set(skillKey(name, u), sk.run); resolve(ok ? { behavior: 'allow', updatedInput: u }
+        me.pending.set(id, (ok, edit) => { const u = work && edit ? workEdit(inp, edit) : inp; if (work) me.workNote = ok ? workDiff(inp, u) : ''; if (sk && ok) skillOk.set(skillKey(name, u), sk.run); if (ok && (name === START || name === RESUME)) cardOf.set(skillKey(name, u), id); resolve(ok ? { behavior: 'allow', updatedInput: u }
           : { behavior: 'deny', message: edit?.talk ? '사용자가 카드를 닫고 말로 고칩니다. 다음 메시지를 반영해 register_work 를 다시 부르세요.' : '사용자가 취소했습니다.' }); });
         emit({ type: 'confirm', id, ...card });
         opts.signal?.addEventListener('abort', () => { if (me.pending.delete(id)) { emit({ type: 'confirm_cancelled', id }); resolve({ behavior: 'deny', message: 'cancelled' }); } });
