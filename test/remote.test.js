@@ -349,6 +349,17 @@ test('remote: 깨우기는 main 이 켤 때만 (wait: true)', async (t) => {
   remote.setEnabled(false);
 });
 
+test('remote: menuFull :: 이 PC 화면용, 전체 내용과 보기 설명', () => {
+  const cmd = 'echo ' + 'a'.repeat(900);
+  const m = remote.menuFull([{ role: 'tool', id: 't1', name: 'Bash', text: cmd }]);
+  assert.equal(m.full, cmd); assert.ok(m.summary.length < 400); assert.equal(m.kind, 'permission');
+  const q = remote.menuFull([{ role: 'tool', id: 't2', name: 'AskUserQuestion', text: '', input: { questions: [{ question: '?', options: [{ label: 'A', description: '가' }, { label: 'B' }] }] } }]);
+  assert.deepEqual([q.options, q.desc], [['A', 'B'], ['가', '']]);
+  const u = (text) => ({ role: 'user', text });
+  assert.equal(remote.lastSaid([{ role: 'assistant', text: 'a' }, u('해줘'), u('<system-reminder>x</system-reminder>')]), '해줘');
+  assert.equal(remote.lastSaid([u('해줘'), { role: 'assistant', text: 'a' }]), null); assert.equal(remote.lastSaid([u('해줘'), u('[Request interrupted by user]')]), null); assert.equal(remote.lastSaid(null), null);
+  assert.equal(remote.menuFull([{ role: 'user', text: '해줘' }]), null); assert.equal(remote.menuFull(null), null);
+});
 test('remote: menuOf :: 결과 없는 첫 도구 호출이 떠 있는 메뉴 (권한 · 질문 · 그 밖), 답했거나 사람이 말했으면 없음', () => {
   const tool = (id, name, text, input) => ({ role: 'tool', id, name, text, ...(input ? { input } : {}) });
   assert.deepEqual(remote.menuOf([{ role: 'user', text: '해줘' }, { role: 'assistant', text: '실행합니다' }, tool('t1', 'Bash', 'touch a.txt')]),

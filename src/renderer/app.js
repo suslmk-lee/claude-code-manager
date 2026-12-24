@@ -41,6 +41,10 @@ const S = {
   view: 'sessions', sessions: [], archived: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
+// CCMy만 보기 (only.js); here so that everything loaded before it can ask ONLY.on
+const ONLY = { on: false, view: 'new', timer: 0, n: -1, menu: null, sig: '', drafts: new Map(), pend: null, cwd: '', model: '', q: '' };
+// the user is looking at this session: its tab, or its conversation in CCMy만 보기 (only.js)
+const onScreen = (id) => document.hasFocus() && (ONLY.on ? ONLY.view === id : S.view === 'sessions' && id === S.sel);
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
 
 // ---------- navigation ----------
@@ -207,7 +211,7 @@ function trackDone() {
     // CCMy 이어서 진행: every stop counts, short turns and the session on screen included; it answers instead of notifying
     if (typeof ccmyAutoOn === 'function' && !foreign(s) && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
     if (Date.now() - since < 10000) continue;
-    if (document.hasFocus() && S.view === 'sessions' && (id === S.sel || (groupShown() && curG().ids.includes(id)))) continue;
+    if (onScreen(id) || (!ONLY.on && document.hasFocus() && S.view === 'sessions' && groupShown() && curG().ids.includes(id))) continue;
     freshDone.add(id);
     if (typeof ccmyDone === 'function') ccmyDone(s); // the CCMy card stays even with the OS notification switched off
     if (typeof LOOK !== 'undefined' && LOOK.doneNotify === 'off') continue;
@@ -230,6 +234,7 @@ function trackNeedsInput() {
   api.setBadge(now.size);
   renderSessBtn(now.size);
   if (typeof ccmyRender === 'function') { ccmyRender(); ccmyTick(); }
+  if (typeof onlyRender === 'function') onlyRender();
 }
 // the counts on the 세션 icon's corner, one badge split in two: yellow = waiting for an answer, green = finished and not looked at yet
 function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
@@ -403,6 +408,7 @@ function updateTabArrows() {
   $('#tabs-next').onclick = () => strip.scrollBy({ left: strip.clientWidth * 0.7, behavior: 'smooth' });
 }
 function openSession(id) {
+  if (ONLY.on) return onlyOpen(id); // CCMy만 보기 (only.js)
   if (!S.tabs.includes(id)) S.tabs.push(id);
   S.picker = false;
   S.sel = id;
@@ -1916,6 +1922,7 @@ renderProfile().then(renderProfilePop); // filled up front, so the hover flyout 
 function selectTabN(n) { const id = n === 0 ? S.tabs[S.tabs.length - 1] : S.tabs[n - 1]; if (id) openSession(id); }
 function stepTab(d) { if (!S.tabs.length) return; const i = S.tabs.indexOf(S.sel); openSession(S.tabs[(i + d + S.tabs.length) % S.tabs.length]); }
 function runAction(action, arg) {
+  if (ONLY.on && onlyAction(action, arg)) return;
   if (action === 'tab') selectTabN(arg);
   else if (action === 'next') stepTab(1);
   else if (action === 'prev') stepTab(-1);
@@ -1945,7 +1952,7 @@ function zoomFocused(d) {
 }
 api.onShortcut(({ action, arg }) => runAction(action, arg));
 document.addEventListener('keydown', (e) => {
-  if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); selectTabN(Number(e.code.slice(5))); }
+  if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[0-9]$/.test(e.code)) { e.preventDefault(); if (ONLY.on) return onlyAction('tab', Number(e.code.slice(5))); selectTabN(Number(e.code.slice(5))); }
 }, true);
 // ⌘ (Ctrl elsewhere) held alone for a moment shows each tab's ⌘1–9; the wait keeps ⌘C · ⌘V from flashing them
 {

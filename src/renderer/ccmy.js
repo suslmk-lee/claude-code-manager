@@ -59,7 +59,7 @@ try {
 } catch { CCMY.msgs = []; }
 CCMY.lastSeen = CCMY.msgs[CCMY.msgs.length - 1] || null; // what was on screen before the restart counts as read
 
-const CCMY_ICON = { list: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01', reset: 'M12.8 6.2A5 5 0 1 0 13 9M13 3v3.4H9.6', big: 'M9.5 3H13v3.5M6.5 13H3V9.5M13 3 9 7M3 13l4-4', small: 'M12.5 7H9V3.5M3.5 9H7v3.5M9 7l4-4M7 9l-4 4', x: 'm4 4 8 8M12 4l-8 8', next: 'm6 4 4 4-4 4', back: 'm10 4-4 4 4 4' };
+const CCMY_ICON = { list: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01', reset: 'M12.8 6.2A5 5 0 1 0 13 9M13 3v3.4H9.6', big: 'M9.5 3H13v3.5M6.5 13H3V9.5M13 3 9 7M3 13l4-4', small: 'M12.5 7H9V3.5M3.5 9H7v3.5M9 7l4-4M7 9l-4 4', x: 'm4 4 8 8M12 4l-8 8', only: 'M2.5 3h11v10h-11zM6 3v10', next: 'm6 4 4 4-4 4', back: 'm10 4-4 4 4 4' };
 const ccmySvg = (k) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${CCMY_ICON[k]}"/></svg>`; return t.content.firstChild; };
 const ccmyRoot = el('div', { id: 'ccmy', hidden: '' });
 const ccmyBadge = el('span', { class: 'pill', hidden: '' });
@@ -94,6 +94,7 @@ const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) =>
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
       ccmyListBtn,
       el('button', { class: 'x', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }, ccmySvg('reset')),
+      el('button', { class: 'x', 'aria-label': 'CCMy만 보기', 'data-tip': 'CCMy만 보기 (CCM 화면을 가리고 대화로만 일합니다)', onclick: () => onlyOn() }, ccmySvg('only')),
       ccmyBigBtn,
       el('button', { class: 'x', 'aria-label': '닫기', onclick: () => ccmyToggle(false) }, ccmySvg('x'))),
     ccmyStrip),
@@ -111,7 +112,7 @@ function ccmyPlace() { // keep the bubble inside the window; the panel unfolds t
   const big = !!CCMY.big, w = Math.min(760, innerWidth - 24), down = ccmyPos.b > innerHeight / 2, cover = big && (down ? ccmyPos.b - 18 : innerHeight - ccmyPos.b - 70) < 560;
   const left = Math.max(12, Math.min(ccmyPos.r > innerWidth / 2 ? innerWidth - ccmyPos.r - 52 : innerWidth - ccmyPos.r - w, innerWidth - 12 - w));
   ccmyRoot.classList.toggle('cover', cover);
-  ccmyPanel.style.cssText = big ? `position:fixed; right:auto; left:${left}px; width:${w}px; height:auto; top:${!cover && down ? innerHeight - ccmyPos.b + 10 : 8}px; bottom:${!cover && !down ? ccmyPos.b + 62 : 8}px` : '';
+  ccmyPanel.style.cssText = big && !ONLY.on ? `position:fixed; right:auto; left:${left}px; width:${w}px; height:auto; top:${!cover && down ? innerHeight - ccmyPos.b + 10 : 8}px; bottom:${!cover && !down ? ccmyPos.b + 62 : 8}px` : '';
   ccmyBigBtn.replaceChildren(ccmySvg(big ? 'small' : 'big')); ccmyBigBtn.dataset.tip = big ? '원래 크기로' : '크게'; ccmyBigBtn.setAttribute('aria-label', big ? '원래 크기로' : '크게');
 }
 addEventListener('resize', ccmyPlace);
@@ -130,6 +131,7 @@ ccmyFab.onpointerdown = (e) => { // drag to move, plain click to open
   };
 };
 function ccmyToggle(open = !CCMY.open) {
+  if (ONLY.on) { if (open && ONLY.view !== 'ccmy') onlyGo('ccmy'); return; } // CCMy만 보기: a page of its own (only.js)
   if (open === CCMY.open) return;
   CCMY.open = open;
   clearTimeout(CCMY.hideTimer);
@@ -150,7 +152,7 @@ function ccmyNewShow() { // only when the first unread message is above what the
 document.addEventListener('pointerdown', (e) => { if (CCMY.open && !ccmyRoot.contains(e.target)) ccmyToggle(false); }, true);
 // one line beside the bubble for a few seconds; the panel stays closed until the user asks
 function ccmyPeek(text, ms = 6000) {
-  if (CCMY.open || ccmyRoot.hidden) return;
+  if (CCMY.open || ccmyRoot.hidden || ONLY.on) return;
   ccmyPeekEl.textContent = text;
   ccmyPeekEl.hidden = false;
   clearTimeout(CCMY.peekTimer);
@@ -248,7 +250,7 @@ function ccmyWatch() {
     if (!last || min < ccmyStallMin()) { if (CCMY.stall.get(id) !== last) CCMY.stall.delete(id); continue; }
     if (CCMY.stall.get(id) === last) continue;
     CCMY.stall.set(id, last);
-    if (document.hasFocus() && S.view === 'sessions' && id === S.sel) continue; // the user is looking at it
+    if (onScreen(id)) continue; // the user is looking at it
     const what = `${min}분째 진전 없음`;
     ccmyRing(); ccmyPeek(`${what} :: ${s.name}`, 10000); ccmyAway(`${what} :: ${s.name}`);
     if (brief) ccmyPrompt(`[이벤트] ${what} :: 세션 "${s.name}" (id ${s.short}) 이 작업 중 상태인데 ${min}분 동안 기록에 새 내용이 없습니다.`, { sessionId: id, cap: `${what} · ${s.name}`, kind: 'needs', event: true });
@@ -493,7 +495,7 @@ async function ccmyTabSend(sessionId, text) {
 async function ccmyTabKey(sessionId, raw) {
   const s = S.sessions.find((x) => x.sessionId === sessionId);
   if (!s || ccmyTabVia(s) !== 'tab') throw new Error('CCM 터미널 탭에 열린 세션이 아닙니다');
-  if (!/^(\x1b|[1-9])$/.test(raw)) throw new Error('키가 맞지 않습니다');
+  if (!/^(\x1b|\x15|[1-9])$/.test(raw)) throw new Error('키가 맞지 않습니다');
   api.ptyWrite(S.terms.get(sessionId).ptyId, raw);
   return true;
 }
@@ -525,7 +527,7 @@ async function ccmyChanged(short, cardId) {
   if (s && !S.tabs.includes(s.sessionId)) { S.tabs.push(s.sessionId); renderTabs(); }
   const card = s && cardId && CCMY.msgs.findLast((m) => m.who === 'confirm' && m.id === cardId), go = CCMY.go;
   if (card) { card.sessionId = s.sessionId; ccmyThreadRender(); }
-  if (card && go?.id === cardId) { CCMY.go = null; if (go.sel === S.sel && go.view === S.view) { S.tab = 'terminal'; ccmyGo(s.sessionId); } }
+  if (card && go?.id === cardId) { CCMY.go = null; if (go.sel === S.sel && go.view === S.view && go.only === ONLY.view) { S.tab = 'terminal'; ccmyGo(s.sessionId); } }
   ccmyRender();
 }
 document.addEventListener('keydown', (e) => { if (CCMY.go && !e.metaKey && !e.ctrlKey && (e.key.length === 1 || e.key === 'Process' || e.key === 'Enter' || e.key === 'Backspace')) CCMY.go = null; }, true);
@@ -587,7 +589,7 @@ function ccmyThreadRender() {
   if (!CCMY.open) return;
   const go = (id) => id ? el('button', { text: '세션 열기', onclick: () => ccmyGo(id) }) : null;
   const answer = async (c, ok, edit, open) => {
-    c.state = ok ? 'yes' : 'no'; if (open) CCMY.go = { id: c.id, sel: S.sel, view: S.view };
+    c.state = ok ? 'yes' : 'no'; if (open) CCMY.go = { id: c.id, sel: S.sel, view: S.view, only: ONLY.view };
     if (!c.local) api.ccmyConfirm(c.id, ok, edit);
     else if (ok) { c.state = 'wait'; ccmyThreadRender(); try { await api.ptySendToSession(c.local.short, c.local.cwd, c.text, c.local.profile); c.state = 'yes'; } catch (e) { c.state = 'no'; CCMY.msgs.push({ who: 'error', text: '전송 실패: ' + e.message }); } }
     ccmyThreadRender();
@@ -658,13 +660,13 @@ async function ccmyReply(s, input) {
 }
 function ccmyRender() {
   if (typeof S === 'undefined') return;
-  ccmyRoot.hidden = typeof LOOK !== 'undefined' && LOOK.ccmy === 'off';
+  ccmyRoot.hidden = typeof LOOK !== 'undefined' && LOOK.ccmy === 'off' && !ONLY.on;
   ccmyPlace();
   const byId = new Map(S.sessions.map((s) => [s.sessionId, s]));
   const rank = (x) => (S.tabs.includes(x.sessionId) ? 2 : 0) + (x.live ? 1 : 0);
   const needs = ccmyWaiting().sort((a, b) => rank(b) - rank(a)); // open tabs first, then running sessions (stopped ones keep an old question); the longest wait first within each
   // a done card goes away once the session is gone, working again, asking for input, or on screen in the focused window
-  CCMY.done = CCMY.done.filter((d) => { const s = byId.get(d.id); return s && activity(s) !== 'working' && !needsInput(s) && !(document.hasFocus() && S.view === 'sessions' && d.id === S.sel); });
+  CCMY.done = CCMY.done.filter((d) => { const s = byId.get(d.id); return s && activity(s) !== 'working' && !needsInput(s) && !onScreen(d.id); });
   for (const id of [...CCMY.sent.keys()]) if (!needs.some((s) => s.sessionId === id)) CCMY.sent.delete(id);
   const n = needs.length + CCMY.done.length;
   ccmyBadge.textContent = String(n); ccmyBadge.hidden = !n;

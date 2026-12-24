@@ -105,6 +105,17 @@ function menuOf(turns) {
   if (pending.name === 'ExitPlanMode') return { kind: 'other', id: pending.id, tool: pending.name };
   return { kind: 'permission', id: pending.id, tool: String(pending.name || ''), summary: mask(cut(String(pending.text || ''), 300)) };
 }
+// 답이 아직 하나도 없는 마지막 사람 글 (없으면 null)
+function lastSaid(turns) {
+  const t = (turns || []).findLast((x) => x.role !== 'user' || human(x.text));
+  return t?.role === 'user' && !/^\[Request interrupted/.test(human(t.text)) ? t.text : null;
+}
+// CCMy만 보기 (renderer/only.js) :: 같은 메뉴에 이 PC 화면에서 볼 전체 내용 (가리지 않음) 과 보기 설명을 더함
+function menuFull(turns) {
+  const m = menuOf(turns); if (!m) return null;
+  const t = turns.find((x) => x.role === 'tool' && x.id === m.id);
+  return { ...m, full: t.text || '', desc: (t.input?.questions?.[0]?.options || []).map((o) => String(o.description || '')) };
+}
 // 키를 넣을 수 있는 세션 :: 백그라운드 (attach) · CCM 터미널 탭. 대화 탭은 CCM 화면이 권한을 물어 키로 못 답함
 const keyable = (s) => !!(s.sessionId && (s.canSend || s.tab === 'tab'));
 
@@ -315,4 +326,4 @@ function alert(kind, s) {
   })();
 }
 
-module.exports = { setEnabled, alert, tick, viewItems, lastAsk, menuOf, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };
+module.exports = { setEnabled, alert, tick, viewItems, lastAsk, menuOf, menuFull, lastSaid, mask, FORBID, setFetcher: (f) => { fetcher = f || ((...a) => fetch(...a)); } };

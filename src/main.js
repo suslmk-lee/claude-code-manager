@@ -339,7 +339,7 @@ ipcMain.handle('pty:sendToSession', (_e, req) => sendToSession(req));
 // 폰 메뉴 답하기 (remote.js runKey, 12/2) :: 백그라운드 세션의 권한 · 질문 메뉴에 키 하나 (숫자 · Esc). 붙여넣기 · Enter 없이
 // 메뉴가 떠 있으면 프롬프트 기호가 안 보일 수 있어 새 attach 는 화면이 0.6초 조용해지면 (최대 10초)
 async function sendKeyToSession({ short, cwd, raw, profile }) {
-  if (!/^[0-9a-f]{8}$/.test(short) || !/^(\x1b|[1-9])$/.test(raw)) throw new Error('bad key');
+  if (!/^[0-9a-f]{8}$/.test(short) || !/^(\x1b|\x15|[1-9])$/.test(raw)) throw new Error('bad key');
   let id = attachPtys.get(short);
   if (!id || !ptys.has(id)) {
     id = openPty(['attach', short], cwd, 140, 40, false, profile);
@@ -396,6 +396,20 @@ ipcMain.handle('ccmy:notes', () => ({ home: ccmymem.home(), notes: ccmymem.load(
 ipcMain.handle('ccmy:noteAdd', (_e, { text, scope }) => ccmymem.add(text, scope));
 ipcMain.handle('ccmy:noteDel', (_e, { text, scope }) => ccmymem.del(text, scope).length);
 ipcMain.handle('ccmy:journal', (_e, req) => ccmy.journal(req));
+// CCMy만 보기 (renderer/only.js) :: 떠 있는 메뉴와 그 답. 화면에서 본 메뉴 (menuId) 가 아직 떠 있을 때만 키를 넣는다. menuId 없이는 Esc (작업 중지) 만
+ipcMain.handle('only:menu', async (_e, sessionId) => remote.menuFull(await data.tailTurns(sessionId)));
+ipcMain.handle('only:key', async (_e, { sessionId, short, cwd, profile, tab, key, menuId }) => {
+  const m = remote.menuFull(await data.tailTurns(sessionId));
+  if (menuId ? m?.id !== menuId : key !== 'esc') throw new Error('그 사이 질문이 바뀌었거나 닫혔습니다. 다시 확인해 주세요');
+  if (menuId && key !== 'esc' && !(m.kind === 'permission' ? key === '1' : m.kind === 'ask' && Number(key) >= 1 && Number(key) <= m.options.length)) throw new Error('없는 답입니다');
+  const put = (raw) => (tab ? win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`) : sendKeyToSession({ short, cwd, raw, profile }));
+  await put(key === 'esc' ? '\x1b' : key);
+  if (menuId) return;
+  // 답이 나오기 전에 중지하면 Claude Code 가 보낸 글을 입력 칸에 되돌려 놓아 다음 글 앞에 붙는다 → 그때만 지운다 (Ctrl+U 는 화면의 한 줄씩, 줄바꿈까지; 빈 칸에서는 아무 일도 없음)
+  await sleep(1000);
+  const last = remote.lastSaid(await data.tailTurns(sessionId));
+  if (last) for (let i = Math.min(400, 2 * last.split('\n').length + Math.ceil(last.length / 15) + 2); i > 0; i--) { await put('\x15'); await sleep(10); }
+});
 // 폰 원격 (src/remote.js): on/off from 설정 › 알림; session list from the window, commands typed like a chat-tab send
 ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
