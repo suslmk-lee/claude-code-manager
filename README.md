@@ -199,6 +199,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Then `dist/` keeps the installers of the newest 3 versions (`scripts/prune-dist.js`; only released ones are removed).
   The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
   hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
+- **목록 새로고침** — file changes call `refreshSessions` (app.js): changes during a read make one more read, and nothing is redrawn when
+  the list and what is on screen are the same (a minute's tick moves 「5분 전」). Endless animations run in `steps()`, about 30 a second,
+  and move by transform only: each frame redraws the whole window.
 - **화면 다시 열기** — a window process that dies (`render-process-gone`) is loaded again, once a minute at most; background sessions are the
   daemon's and stay, a CLI running inside a tab ends as on a reload.
 - **성능 기록** (`src/perflog.js`) — CCM's own memory and CPU, a line every 10 minutes in `<userData>/perf.jsonl` (version, minutes

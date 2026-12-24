@@ -100,10 +100,14 @@ async function adoptCliTabs() {
     renderSessionList(); renderTabs(); renderDetail();
   }
 }
-async function loadSessions() {
+async function loadSessions(quiet) { // quiet: from a file change or the clock, drawn only when something shown differs
   const before = S.sessions, panesBefore = panesOn();
   [S.sessions, S.cliVersion, S.profiles, S.teams] = await Promise.all([api.listSessions(), api.cliVersion(), api.listProfiles().catch(() => S.profiles), api.teamList().catch(() => S.teams)]);
   S.archived = S.sessions.filter((s) => s.archived); S.sessions = S.sessions.filter((s) => !s.archived); // 보관 (ccm-send new 로 만든 세션): 보관함에만, 탭은 아래에서 빠짐
+  const key = JSON.stringify([S.sessions, S.archived, S.cliVersion, S.profiles, S.teams, S.local, S.tabs, S.sel, S.view, S.tab, S.terms.get(S.sel)?.ptyId, Math.floor(Date.now() / 60000)], // the minute: 「5분 전」
+    (k, v) => (k === 'size' || k === 'mtime' ? undefined : v));
+  if (quiet === true && key === loadSessions.key) return;
+  loadSessions.key = key;
   renderVersionBar();
   if (!S.booted) { // tabs from the last run come back; only a first run (nothing saved) opens every running session
     S.booted = true;
@@ -1925,7 +1929,13 @@ function brButton(s) {
 }
 
 // ---------- live updates ----------
-api.onSessionsChanged(loadSessions);
+let refreshing = null, refreshAgain = false; // changes that come while the list is being read make one more read, not one each
+function refreshSessions() {
+  if (refreshing) { refreshAgain = true; return; }
+  refreshing = loadSessions(true).catch((e) => console.error(e)).finally(() => { refreshing = null; if (refreshAgain) { refreshAgain = false; refreshSessions(); } });
+}
+api.onSessionsChanged(refreshSessions);
+setInterval(refreshSessions, 60000); // 「5분 전」 · 걸린 시간 move on when no file changes
 api.onRest((on) => document.documentElement.classList.toggle('rest', on));
 api.onTeamChanged(() => loadSessions()); // 협업 모드: a member added or taken out (src/team.js)
 api.onMemoryChanged(() => { S.memory = null; if (S.view === 'memory') loadMemory(); });

@@ -562,3 +562,9 @@ test('renderTabs (every refresh runs it) keeps one waiting frame: frames stop wh
   const body = src.slice(src.indexOf('\nfunction renderTabs()'), src.indexOf('\nlet tgInk'));
   assert.equal(body.match(/requestAnimationFrame\(/g).length, 1); assert.match(body, /cancelAnimationFrame\(renderTabs\.raf\);[^\n]*\n\s*renderTabs\.raf = requestAnimationFrame\(/);
 });
+
+test('agy: reading its index touches the -shm file, which must not count as a change (read → notice → read ran for ever)', () => {
+  const { changed } = require('../src/agy');
+  for (const n of ['conversation_summaries.db', 'conversation_summaries.db-wal', 'jetbox_summaries_proto.pb']) assert.equal(changed(n), true, n);
+  assert.equal(changed('conversation_summaries.db-shm'), false); assert.equal(changed(null), false);
+});
