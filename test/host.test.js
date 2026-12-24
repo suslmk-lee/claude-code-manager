@@ -122,6 +122,10 @@ test('원격 PC machines: validates what is registered and routes only @pc profi
     assert.throws(() => machines.retarget('nope', 'me@x'), /등록되지 않은/);
     assert.equal(machines.retarget('mini', ' me@mini.tail1234.ts.net ')[0].target, 'me@mini.tail1234.ts.net');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'machines.json'), 'utf8')), [{ name: 'mini', target: 'me@mini.tail1234.ts.net' }]);
+    // several addresses: the first is the PC's, the rest are tried after it
+    assert.deepEqual(machines.retarget('mini', 'me@mini.local, me@100.64.0.9,me@mini.local')[0].alts, ['me@100.64.0.9']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'machines.json'), 'utf8')), [{ name: 'mini', target: 'me@mini.local', alts: ['me@100.64.0.9'] }]);
+    for (const bad of ['me@a, -oProxyCommand=x', ' , ', 'a,b,c,d,e,f']) assert.throws(() => machines.retarget('mini', bad), /주소/);
     assert.deepEqual(machines.remove('mini'), []);
   } finally { machines.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -130,4 +134,46 @@ test('host bundle: every local require of an uploaded file is uploaded too', () 
   const fs = require('fs'), path = require('path'), src = path.join(__dirname, '..', 'src');
   const list = JSON.parse(fs.readFileSync(path.join(src, 'machines.js'), 'utf8').match(/const BUNDLE = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   for (const f of list) for (const [, r] of fs.readFileSync(path.join(src, f), 'utf8').matchAll(/require\('\.\/([\w-]+)'\)/g)) assert.ok(list.includes(r + '.js'), `${f} → ${r}.js 가 BUNDLE 에 없음`);
+});
+
+test('원격 PC: an address that does not answer gives way to the next, held to the same host key; the Tailscale address is learned', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'routes-')), log = path.join(dir, 'log'), ssh = path.join(dir, 'ssh'), machines = require('../src/machines');
+  // a stand-in ssh: a.local never answers, wrong.local is another PC, anything else runs the command here
+  fs.writeFileSync(ssh, `#!/bin/sh
+for a; do prev="$last"; last="$a"; done
+[ "$1" = -G ] && { echo "hostname a.local"; echo "port 2222"; exit 0; }
+echo "$*" | cut -c1-600 >> "${log}"
+case "$prev" in
+  me@a.local) echo "ssh: Could not resolve hostname a.local" >&2; exit 255;;
+  me@wrong.local) echo "Host key verification failed." >&2; exit 255;;
+esac
+case "$last" in
+  *host.js*exec*|*exec*host.js*) while read -r l; do id=$(echo "$l" | sed 's/.*"id":\\([0-9]*\\).*/\\1/'); echo "{\\"id\\":$id,\\"ok\\":true,\\"result\\":{\\"user\\":\\"me\\",\\"path\\":\\"/bin\\",\\"claude\\":\\"claude\\",\\"profiles\\":[],\\"tailscale\\":\\"100.64.0.7\\"}}"; done;;
+  *stamp*2*) echo /usr/bin/node; echo;;
+  *) cat > /dev/null;;
+esac
+`, { mode: 0o755 });
+  const until = async (f) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < 15000;) await new Promise((r) => setTimeout(r, 30)); return machines.list()[0]; };
+  try {
+    machines.init(dir, { ssh }); machines.start();
+    machines.add({ name: 'air', target: 'me@a.local, me@b.lan' });
+    let m = await until(() => machines.list()[0].status === 'online');
+    assert.deepEqual([m.status, m.at, m.alts], ['online', 'me@b.lan', ['me@b.lan', 'me@100.64.0.7']]);
+    const calls = fs.readFileSync(log, 'utf8').split('\n').filter((l) => /me@/.test(l));
+    assert.match(calls[0], /me@a\.local/); assert.doesNotMatch(calls[0], /HostKeyAlias/);
+    assert.ok(calls.slice(1).every((l) => /HostKeyAlias=\[a\.local\]:2222 (-tt )?me@b\.lan/.test(l)));
+    const spec = machines.ptySpec('@air', ['attach', 'x']).args; // the terminal takes the same way
+    assert.ok(spec.includes('HostKeyAlias=[a.local]:2222') && spec.at(-2) === 'me@b.lan');
+    machines.retarget('air', 'me@a.local, me@wrong.local');
+    m = await until(() => machines.list()[0].status === 'error');
+    assert.match(m.error, /다른 PC/); assert.equal(m.at, '');
+  } finally { machines.remove('air'); machines.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Tailscale peers: Macs and Linux PCs only, those that are on first', () => {
+  const { tailPeers } = require('../src/machines');
+  const peer = (HostName, OS, Online, ip) => ({ HostName, OS, Online, DNSName: `${HostName}.Tail1.ts.net.`, TailscaleIPs: [ip, 'fd7a::1'] });
+  const t = tailPeers(JSON.stringify({ BackendState: 'Running', Peer: { a: peer('off', 'linux', false, '100.64.0.1'), b: peer('air', 'macOS', true, '100.100.1.2'), c: peer('phone', 'iOS', true, '100.64.0.3') } }));
+  assert.deepEqual(t.peers.map((p) => [p.name, p.dns, p.ip, p.online]), [['air', 'air.tail1.ts.net', '100.100.1.2', true], ['off', 'off.tail1.ts.net', '100.64.0.1', false]]);
+  assert.deepEqual([tailPeers('{"BackendState":"Stopped"}').state, tailPeers('').state], ['off', 'missing']);
 });

@@ -892,13 +892,14 @@ ipcMain.handle('machines:remove', (_e, name) => machines.remove(name));
 ipcMain.handle('machines:reconnect', (_e, name) => machines.reconnect(name));
 ipcMain.handle('machines:retarget', (_e, { name, target }) => machines.retarget(name, target));
 // 이 PC 를 원격 PC 로 :: 다른 PC 가 붙을 수 있는지 (ssh 22 포트 · node · claude · 데몬 서비스) 와 알려 줄 주소
+ipcMain.handle('machines:tailnet', () => machines.tailnet());
 ipcMain.handle('machines:self', async () => {
   const os = require('os'), net = require('net'), { execFile } = require('child_process');
   const sh = (cmd, args) => new Promise((r) => execFile(cmd, args, { env: data.env(), timeout: 5000 }, (err, out) => r(err ? '' : String(out).trim())));
   const ssh = await new Promise((r) => { const c = net.connect(22, '127.0.0.1'); c.setTimeout(1500); c.on('connect', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); c.on('timeout', () => { c.destroy(); r(false); }); });
   const node = await sh('/bin/sh', ['-c', 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$PATH"; command -v node || ls -d "$HOME"/.nvm/versions/node/*/bin/node 2>/dev/null | tail -n 1']);
   const host = isMac ? (await sh('/usr/sbin/scutil', ['--get', 'LocalHostName'])) + '.local' : os.hostname();
-  const tailscale = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address))?.address || ''; // 100.64.0.0/10
+  const tailscale = require('./host').tailscaleIp();
   const pub = ['id_ed25519.pub', 'id_ecdsa.pub', 'id_rsa.pub'].map((f) => path.join(os.homedir(), '.ssh', f)).find((f) => fs.existsSync(f));
   const claude = data.findClaude();
   return { platform: process.platform, user: os.userInfo().username, host, tailscale, ssh, node, claude: claude !== 'claude' && fs.existsSync(claude) ? claude : '',

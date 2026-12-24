@@ -76,8 +76,12 @@ async function ensureDaemon() {
   throw new Error('원격 PC 의 Claude 데몬이 뜨지 않습니다. 그 PC 에 로그인(화면 잠금은 괜찮음)되어 있는지 확인하세요');
 }
 
+// this PC's Tailscale address (100.64.0.0/10), '' without one
+const tailscaleIp = () => Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address))?.address || '';
+
 async function info() {
   return {
+    tailscale: tailscaleIp(),
     platform: process.platform, hostname: os.hostname(), user: os.userInfo().username, home: os.homedir(), node: process.version,
     claude: data.findClaude(), cliVersion: await data.cliVersion(), path: hostPath(), daemon: await daemonState(),
     profiles: data.profiles().map(({ id, name, dir, model }) => ({ id, name, dir, model })),
@@ -224,4 +228,4 @@ function serve() {
 }
 
 if (require.main === module) serve();
-module.exports = { daemonState, setupDaemon, handle };
+module.exports = { tailscaleIp, daemonState, setupDaemon, handle };

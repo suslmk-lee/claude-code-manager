@@ -123,6 +123,7 @@ contextBridge.exposeInMainWorld('api', {
   machineRemove: (name) => ipcRenderer.invoke('machines:remove', name),
   machineReconnect: (name) => ipcRenderer.invoke('machines:reconnect', name),
   machineRetarget: (name, target) => ipcRenderer.invoke('machines:retarget', { name, target }),
+  machineTailnet: () => ipcRenderer.invoke('machines:tailnet'), // { state, peers } of this PC's Tailscale
   machineSelf: () => ipcRenderer.invoke('machines:self'),
   machineKeygen: () => ipcRenderer.invoke('machines:keygen'),
   machineAuthorize: (key) => ipcRenderer.invoke('machines:authorize', key),

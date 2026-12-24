@@ -265,14 +265,22 @@ function machinesPage() {
     : el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag off', text: '없음' }), el('span', { text: '이 PC 에 ssh 키가 없습니다' }), el('button', { text: '키 만들기', onclick: async () => { try { showKey(await api.machineKeygen()); } catch (e) { alert(errText(e)); } } })));
   selfP.then((r) => showKey(r.pubKey)).catch(() => showKey(''));
   let editing = false; // a row's address is being changed: status redraws wait, or the field would lose its text and focus
+  const TAIL_NO = { missing: 'Tailscale 이 설치되어 있지 않습니다.', off: '이 PC 의 Tailscale 이 꺼져 있습니다.' };
+  const tailPick = (box, pick) => el('button', { text: 'Tailscale 에서 찾기', onclick: async () => { // this tailnet's Macs · Linux PCs as buttons
+    box.replaceChildren(el('span', { class: 'hint', text: '찾는 중…' }));
+    const t = await api.machineTailnet().catch(() => ({ state: 'missing', peers: [] }));
+    box.replaceChildren(...(t.peers.length ? t.peers.map((p) => el('button', { text: `${p.name || p.dns} · ${p.online ? '켜짐' : '꺼짐'}`, 'data-tip': `${p.ip} · ${p.os}`, onclick: () => { pick(p); box.replaceChildren(); } })) : [el('span', { class: 'hint', text: TAIL_NO[t.state] || 'Tailscale 에 다른 Mac · Linux PC 가 없습니다.' })]));
+  } });
   const retarget = (m) => (e) => { // the same PC at another address (.local at home ↔ Tailscale): its name, sessions and tabs stay
     editing = true;
-    const msg = el('div', { class: 'hint' }), inp = el('input', { value: m.target, autocomplete: 'off', spellcheck: 'false', 'aria-label': `${m.name} 의 새 주소`, 'data-own-esc': '' });
+    const msg = el('div', { class: 'hint' }), peers = el('div', { class: 'ccmy-note-add', style: 'flex-wrap:wrap' }), inp = el('input', { value: [m.target, ...m.alts].join(', '), autocomplete: 'off', spellcheck: 'false', 'aria-label': `${m.name} 의 주소 (여러 개는 쉼표로)`, 'data-own-esc': '' });
     const done = async (ms) => { editing = false; fill(ms || (await api.machines())); };
     const save = async () => { try { await done(await api.machineRetarget(m.name, inp.value)); } catch (err) { msg.textContent = errText(err); } };
     inp.onkeydown = (ev) => { if (ev.isComposing) return; if (ev.key === 'Enter') save(); else if (ev.key === 'Escape') { ev.preventDefault(); done(); } }; // Escape cancels the edit, not the settings window (data-own-esc)
     e.currentTarget.closest('.ccmy-note').replaceChildren(el('span', { class: 'ccmy-tag wait', text: m.name }),
-      el('div', { style: 'flex:1;min-width:0' }, inp, msg), el('button', { class: 'primary', text: '바꾸기', onclick: save }), el('button', { text: '취소', onclick: () => done() }));
+      el('div', { style: 'flex:1;min-width:0' }, inp, el('div', { class: 'hint', text: '여러 개는 쉼표로 · 안 되면 다음 주소로 연결합니다' }), peers, msg),
+      tailPick(peers, (p) => { if (!inp.value.includes(p.ip)) inp.value = [inp.value.trim().replace(/,$/, ''), (m.target.includes('@') ? m.target.split('@')[0] + '@' : '') + p.ip].filter(Boolean).join(', '); inp.focus(); }),
+      el('button', { class: 'primary', text: '저장', onclick: save }), el('button', { text: '취소', onclick: () => done() }));
     inp.focus(); inp.select();
   };
   const fill = (ms) => {
@@ -280,10 +288,10 @@ function machinesPage() {
     if (editing) return;
     list.dataset.drawn = '1';
     list.replaceChildren(...(ms.length ? ms.map((m) => row(m.status === 'online' ? true : ['auth', 'node', 'error', 'offline'].includes(m.status) ? false : MACHINE_ST[m.status] || m.status,
-      el('span', {}, `${m.name} · ${m.target}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`, // the error goes under the name: beside it, it squeezed the name to one letter a line
+      el('span', {}, `${m.name} · ${m.at || m.target}${m.tail ? ' (Tailscale)' : ''}${m.alts.length ? ` · 주소 ${m.alts.length + 1}개` : ''}${m.info ? ` · ${m.info.platform === 'darwin' ? 'macOS' : m.info.platform} · Claude ${m.info.cliVersion || '?'}` : ''}`, // the error goes under the name: beside it, it squeezed the name to one letter a line
         m.status === 'online' ? null : el('div', { class: 'hint', text: m.status === 'auth' ? '이 PC 의 공개키를 그 PC 에 추가하세요'
           : (MACHINE_ST[m.status] || '') + (m.error ? ` :: ${m.error}` : '') + (/No route to host/i.test(m.error) ? ' :: 같은 네트워크인지, 그리고 이 Mac 의 시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크에서 Claude Code Manager 가 켜져 있는지 확인하세요' : '') })),
-      el('button', { text: '주소 바꾸기', 'data-tip': '같은 PC 를 다른 주소로 (예: 집 밖에서는 Tailscale 주소) · 이름 · 세션 · 탭은 그대로', onclick: retarget(m) }),
+      el('button', { text: '주소', 'data-tip': `${[m.target, ...m.alts].join(' → ')} · 바꾸거나 더하기 (이름 · 세션 · 탭은 그대로)`, onclick: retarget(m) }),
       el('button', { text: '다시 연결', onclick: async () => fill(await api.machineReconnect(m.name)) }),
       el('button', { class: 'x', text: '×', 'aria-label': '삭제', 'data-tip': '등록 삭제 (그 PC 의 세션은 그대로)', onclick: async () => { if (confirm(`${m.name} 등록을 지울까요? 그 PC 의 세션은 그대로 남습니다.`)) fill(await api.machineRemove(m.name)); } })))
       : [el('p', { class: 'hint', text: '등록한 PC 가 없습니다.' })]));
@@ -292,6 +300,12 @@ function machinesPage() {
   api.machines().then(fill);
   const nameIn = el('input', { placeholder: '이름 (예: mini)', maxlength: '24', style: 'width:130px;flex:none' });
   const targetIn = el('input', { placeholder: '주소 (사용자@호스트 · 예: me@mac-mini.local)', autocomplete: 'off' });
+  const found = el('div', { class: 'ccmy-note-add', style: 'flex-wrap:wrap' });
+  const find = tailPick(found, async (p) => { // the user name there is a guess: this PC's
+    const u = (await selfP.catch(() => null))?.user || '';
+    targetIn.value = `${u}@${p.ip}`; if (!nameIn.value) nameIn.value = p.dns.split('.')[0].replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+    addMsg.textContent = '그 PC 의 사용자 이름이 다르면 @ 앞을 고친 뒤 등록하세요.'; targetIn.focus(); targetIn.setSelectionRange(0, u.length);
+  });
   const add = async () => { try { fill(await api.machineAdd(nameIn.value, targetIn.value)); nameIn.value = targetIn.value = ''; addMsg.textContent = ''; } catch (e) { addMsg.textContent = errText(e); } };
   targetIn.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) add(); };
   return el('div', {},
@@ -299,8 +313,8 @@ function machinesPage() {
     el('p', { class: 'hint', text: '다른 PC 의 CCM 이 이 PC 에 ssh 로 들어와 이 PC 의 세션을 보고 켭니다. 아래가 모두 「됨」이고, 등록하는 PC 의 공개키를 추가하면 됩니다. 이 PC 에 로그인되어 있어야 합니다 (화면 잠금은 괜찮음).' }),
     self, el('div', { class: 'ccmy-note-add' }, keyIn), keyMsg,
     el('div', { class: 'look-label', text: '다른 PC 등록' }),
-    el('p', { class: 'hint', text: '1) 내 공개키를 복사해 그 PC 의 「이 PC 를 원격 PC 로」에 추가  2) 이름과 그 PC 에 보이는 주소로 등록. 같은 Wi-Fi 면 .local 주소, 다른 네트워크면 Tailscale 주소를 씁니다. 그 PC 의 세션은 이름 앞에 @이름 이 붙어 목록에 함께 나옵니다.' }),
-    mine, list, el('div', { class: 'ccmy-note-add' }, nameIn, targetIn, el('button', { text: '등록', onclick: add })), addMsg,
+    el('p', { class: 'hint', text: '1) 내 공개키를 복사해 그 PC 의 「이 PC 를 원격 PC 로」에 추가  2) 이름과 그 PC 에 보이는 주소로 등록. 같은 Wi-Fi 면 .local 주소, 다른 네트워크면 Tailscale 주소를 씁니다 (한 번 연결되면 그 PC 의 Tailscale 주소를 알아 두고, .local 이 안 될 때 그쪽으로 연결합니다). 그 PC 의 세션은 이름 앞에 @이름 이 붙어 목록에 함께 나옵니다.' }),
+    mine, list, el('div', { class: 'ccmy-note-add' }, nameIn, targetIn, find, el('button', { text: '등록', onclick: add })), found, addMsg,
     el('p', { class: 'hint', text: '세션은 그 PC 에서 돌고, 이 앱을 닫아도 계속됩니다. 터미널 · 대화 · 폰 원격은 그대로 쓸 수 있고, 폴더 트리 · 통계 · 메모리는 이 PC 의 것만 보입니다.' }));
 }
 function closeLook() { const d = $('#term-look'); if (d) { if (d.open) d.close(); d.remove(); } }

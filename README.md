@@ -477,8 +477,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `claude attach` already started (`origin: transient` in `claude daemon status`) is logged out too: the service takes over from it
   (Claude Code's own handover, sessions re-adopted), retried every 2 s for up to 10 s. The PC must
   have a user logged in (a locked screen is fine). Same network: `user@<name>.local`; elsewhere: the Tailscale address.
-  「주소 바꾸기」 on a registered PC changes only its address (e.g. `.local` → its Tailscale name) and reconnects; the name,
-  so its sessions (`@name`) and tabs, stay.
+  A PC can have several addresses (`alts`, up to 5 in all; 「주소」 edits them, comma-separated; the name, so its sessions (`@name`)
+  and tabs, stay): `connect` tries the one that worked last, then the others in order. The other PC's own Tailscale address is added
+  once it has connected (`info.tailscale`). Every other address must show the first one's ssh host key (`HostKeyAlias`), so a
+  different PC answering there is refused. 「Tailscale 에서 찾기」 lists the tailnet's Macs · Linux PCs (`tailscale status --json`,
+  the installed app's CLI; nothing is bundled), and an unreachable PC's row says whether Tailscale sees it off or on (`why`).
   The page also checks this PC for being registered (Remote Login, node, claude, daemon service), shows its address and
   public key, and adds another PC's public key to `~/.ssh/authorized_keys`. Global stats, memory and the folder tree stay
   local; a folder the remote has not trusted must be opened there once.
