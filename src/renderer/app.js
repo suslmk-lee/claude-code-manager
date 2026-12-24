@@ -268,6 +268,7 @@ function renderVersionBar() {
 const loadTabs = () => { try { return JSON.parse(localStorage.getItem('openTabs')); } catch { return null; } };
 const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, groups: S.groups, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
 function renderTabs() {
+  arcStrips();
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   for (const g of S.groups) { // each group's tabs sit together, in pane order, where its first tab was
     const first = S.tabs.findIndex((id) => g.ids.includes(id)), rest = S.tabs.filter((id) => !g.ids.includes(id));
@@ -652,6 +653,23 @@ const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', tex
 const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
 const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : 'claude');
 // 탭 맨 앞: 에이전트 로고가 상태 점을 겸함 — 작업 중이면 둘레를 호가 돌고, 입력 대기 · 완료는 테두리 색, 꺼지면 흑백. ⌘ 를 누르고 있으면 오른쪽 아래에 번호
+// the turning ring of a working tab (style.css .arc): 33 steps drawn side by side, once per colour and shape, again when the theme's colours change
+function arcStrips() {
+  const css = getComputedStyle(document.documentElement), col = { '': css.getPropertyValue('--acc'), 'team-': css.getPropertyValue('--team'), 'dim-': css.getPropertyValue('--dim') };
+  const key = JSON.stringify(col); if (key === arcStrips.key) return; arcStrips.key = key;
+  const N = 33, W = 23, R = 3; // steps · css px of one · device px drawn for each css px (zoom, Retina)
+  for (const [name, c] of Object.entries(col)) for (const [shape, r] of [['sq', 7.1], ['ro', W / 2]]) {
+    const cv = Object.assign(document.createElement('canvas'), { width: N * W * R, height: W * R }), g = cv.getContext('2d'); g.scale(R, R);
+    for (let i = 0; i < N; i++) {
+      const ring = new Path2D(), x = i * W; ring.roundRect(x, 0, W, W, r); ring.roundRect(x + 1.75, 1.75, W - 3.5, W - 3.5, r - 1.75);
+      const cone = g.createConicGradient((i / N) * 2 * Math.PI - Math.PI / 2, x + W / 2, W / 2), [lo, hi] = name === 'dim-' ? [0.08, 0.7] : [0.14, 1];
+      for (const [at, a] of [[0, lo], [0.3, lo], [1, hi]]) cone.addColorStop(at, `rgba(${rgbOf(c)}, ${a})`);
+      g.fillStyle = cone; g.fill(ring, 'evenodd');
+    }
+    document.documentElement.style.setProperty(`--arc-${name}${shape}`, `url(${cv.toDataURL()})`);
+  }
+}
+const rgbOf = (c) => { const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); g.fillStyle = c.trim(); g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join(','); };
 const tabIcon = (s, st, n) => { const k = cliKey(s), bg = s.bgWork && st === 'idle' && !fresh(s); // bg: the turn is over but background work it started still runs
   const spin = (s.live || s.local) && (st === 'working' || st === 'busy' || bg), lap = bg ? 3200 : 1100; // the arc keeps the clock's phase, so a redrawn tab goes on turning instead of starting over
   return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}${bg ? ' bgw' : ''}`, 'data-tip': TAB_LOGO[k] + (bg ? '\n턴은 끝남 · 백그라운드 작업 진행 중' : '') },

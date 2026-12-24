@@ -164,6 +164,14 @@ async function readHistory(p = profile()) {
 
 // The transcript tail carries the latest title, permission mode, PR link and (from the last assistant
 // record) the model and the current context size — everything the TUI status line shows per session.
+const unchanged = new Map(); // file → { key, value }: what was read from it, until its size or time changes (the list is read on every change of any session)
+async function whileSame(file, st, read) {
+  const key = `${st.size} ${st.mtimeMs}`, c = unchanged.get(file);
+  if (c?.key === key) return c.value;
+  const value = await read();
+  unchanged.set(file, { key, value });
+  return value;
+}
 async function readTailTitle(file, bytes = 65536) {
   let fh;
   try {
@@ -394,7 +402,7 @@ async function listProfileSessions(p) {
     await Promise.all(entries.filter((e) => e.endsWith('.jsonl')).map(async (e) => {
       const file = path.join(projects, dir, e);
       const sessionId = e.slice(0, -6);
-      const [st, title, job] = await Promise.all([fsp.stat(file), readTailTitle(file), readJob(shortId(sessionId), p)]);
+      const st = await fsp.stat(file), [title, job] = await Promise.all([whileSame(file, st, () => readTailTitle(file)), readJob(shortId(sessionId), p)]);
       byId.set(sessionId, {
         sessionId, short: shortId(sessionId), profile: p.id, projectDir: dir, file, size: st.size, mtime: st.mtimeMs,
         customTitle: title.customTitle, aiTitle: title.aiTitle,
@@ -489,27 +497,25 @@ function ingest(line, s) {
 }
 
 // Streams complete lines from `start`; resolves with the byte offset just past the last complete line.
-function streamLines(file, start, onLine) {
+async function streamLines(file, start, onLine) {
   if (file.endsWith('.zst')) { // 묶인 Codex 세션 :: 다시 쓰이지 않으니 통째로 한 번 (offset = 묶인 파일 크기)
     return start ? fsp.stat(file).then((st) => st.size) : codex.readText(file).then(async (t) => { t.split('\n').forEach((l) => l && onLine(l)); return (await fsp.stat(file)).size; });
   }
-  return new Promise((resolve, reject) => {
-    let rest = Buffer.alloc(0);
-    let consumed = start;
-    const stream = fs.createReadStream(file, { start });
-    stream.on('data', (chunk) => {
-      const buf = rest.length ? Buffer.concat([rest, chunk]) : chunk;
-      let from = 0, idx;
-      while ((idx = buf.indexOf(10, from)) !== -1) {
-        onLine(buf.subarray(from, idx).toString('utf8'));
-        from = idx + 1;
-      }
+  let buf = Buffer.allocUnsafeSlow(256 * 1024), have = 0, pos = start, consumed = start; // one buffer, used again: a new one per chunk left hundreds of MB behind on a 377MB transcript (12/24)
+  const fh = await fsp.open(file, 'r');
+  try {
+    for (;;) {
+      if (have === buf.length) { const big = Buffer.allocUnsafeSlow(have * 2); buf.copy(big); buf = big; } // a line longer than the buffer
+      const { bytesRead } = await fh.read(buf, have, buf.length - have, pos);
+      if (!bytesRead) return consumed;
+      const end = have + bytesRead, seen = buf.subarray(0, end);
+      pos += bytesRead;
+      let from = 0;
+      for (let idx = seen.indexOf(10, have); idx !== -1; idx = seen.indexOf(10, from)) { onLine(seen.toString('utf8', from, idx)); from = idx + 1; }
       consumed += from;
-      rest = buf.subarray(from);
-    });
-    stream.on('end', () => resolve(consumed));
-    stream.on('error', reject);
-  });
+      buf.copy(buf, 0, from, end); have = end - from;
+    }
+  } finally { await fh.close(); }
 }
 async function scanFrom(file, s) {
   const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);

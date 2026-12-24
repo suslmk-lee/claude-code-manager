@@ -568,3 +568,13 @@ test('agy: reading its index touches the -shm file, which must not count as a ch
   for (const n of ['conversation_summaries.db', 'conversation_summaries.db-wal', 'jetbox_summaries_proto.pb']) assert.equal(changed(n), true, n);
   assert.equal(changed('conversation_summaries.db-shm'), false); assert.equal(changed(null), false);
 });
+
+test('streamLines: one buffer for the whole file gives every line once, also longer than it and cut mid-character, and stops before a half line', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-lines-')), 'a.jsonl');
+  const lines = ['첫 줄', '', '가'.repeat(400000), 'x'.repeat(256 * 1024 - 1), ...Array.from({ length: 3000 }, (_, i) => `한글 ${i} ${'나'.repeat(i % 97)}`)];
+  fs.writeFileSync(f, lines.join('\n') + '\n반쪽'); // the last one still being written
+  const got = []; const end = await data.streamLines(f, 0, (l) => got.push(l));
+  assert.deepEqual(got, lines); assert.equal(end, Buffer.byteLength(lines.join('\n') + '\n'));
+  fs.appendFileSync(f, ' 마저\n'); const more = []; assert.equal(await data.streamLines(f, end, (l) => more.push(l)), fs.statSync(f).size);
+  assert.deepEqual(more, ['반쪽 마저']);
+});
