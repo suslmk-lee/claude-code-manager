@@ -39,6 +39,7 @@ app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMin
 
 let win;
 const ptys = new Map(); // ptyId → node-pty process
+const livePtys = new Set(); // every one that has not reported its exit yet, also after the page let go of it (will-quit)
 let nextPty = 1;
 const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); }; // pty output can arrive after the window is gone
 
@@ -279,13 +280,13 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
     cwd: cwd && fs.existsSync(cwd) ? cwd : app.getPath('home'),
     env: { ...L.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: process.env.LANG || 'en_US.UTF-8' },
   });
-  ptys.set(id, p);
+  ptys.set(id, p); livePtys.add(p);
   { const k = `${profile}\n${cwd}`; if (Date.now() - (trustYes.get(k) || 0) < 120000) { trustYes.delete(k); confirmTrust(id); } } // trustGate approved this folder
   if (tool) cliPtys.set(id, profile); // Codex · agy 탭 :: ccm-send · 탭 합치기가 찾는 터미널은 이것만 (셸 칸 등은 아님)
   ptyLast.set(id, { at: Date.now(), sawPrompt: false });
   if (args[0] === 'attach') attachPtys.set(args[1], id);
   p.onData((d) => { const m = ptyLast.get(id); if (m) { m.at = Date.now(); if (d.includes('❯')) m.sawPrompt = true; } send('pty:data', { id, data: d }); });
-  p.onExit(({ exitCode }) => { ptys.delete(id); cliPtys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
+  p.onExit(({ exitCode }) => { livePtys.delete(p); ptys.delete(id); cliPtys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
   return id;
 }
 ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile, name }) => {
@@ -1056,6 +1057,14 @@ app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e, prefs) => { prefs.nodeIntegration = false; prefs.contextIsolation = true; });
 });
 app.on('window-all-closed', () => app.quit());
+// node-pty aborts the app ("예기치 않게 종료") when a terminal's exit arrives while Electron is taking Node down: end them all first, then go on (1 s at most)
+let ptysEnded = false;
+app.on('will-quit', (e) => {
+  if (ptysEnded || !livePtys.size) return;
+  ptysEnded = true; e.preventDefault();
+  for (const p of livePtys) try { p.kill(); } catch { /* already gone */ }
+  const t0 = Date.now(), wait = setInterval(() => { if (livePtys.size && Date.now() - t0 < 1000) return; clearInterval(wait); app.quit(); }, 20);
+});
 // 끌 때 남은 사용 분을 보낸다 (2초 이내); 보낼 것이 없으면 바로 끝난다
 let usageFlushed = false;
 app.on('before-quit', (e) => {
