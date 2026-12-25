@@ -516,6 +516,23 @@ function addUsage(b, u, tools) {
   b.cacheCreate += u.cache_creation_input_tokens || 0; b.output += u.output_tokens || 0;
 }
 
+// claude.ai artifacts the session made or updated, the latest last: s.arts [{ url, title }]. The Artifact tool leaves a frame-link record;
+// the claude-artifacts MCP tools (all a background session has) only their result, so the calls that write are remembered until it comes
+// (undocumented shapes, 2.1.358). A cache from before this has no arts: only what is written after its offset is found
+const ART_CALL = /^(Artifact|mcp__claude-artifacts__(publish_files|publish_version|edit_version|create_from_type))$/, ART_URL = /^https:\/\/claude\.ai\/(code\/)?artifact\/[\w-]+$/;
+function addArt(s, url, title) {
+  if (!ART_URL.test(url)) return;
+  const was = (s.arts ||= []).find((a) => a.url === url);
+  s.arts = s.arts.filter((a) => a !== was).concat({ url, title: String(title || was?.title || '').slice(0, 120) || '제목 없음' }).slice(-20);
+}
+function artResult(d, s) {
+  for (const b of Array.isArray(d.message?.content) ? d.message.content : []) if (b.type === 'tool_result' && s.artCalls?.[b.tool_use_id]) {
+    delete s.artCalls[b.tool_use_id];
+    const t = blockText(b.content), r = d.toolUseResult, str = (k) => { try { return JSON.parse(new RegExp(`"${k}":("(?:[^"\\\\]|\\\\.)*")`).exec(t)[1]); } catch { return ''; } };
+    if (!b.is_error) r?.url ? r.path && addArt(s, r.url, r.title) : addArt(s, str('url'), str('title')); // path: the Artifact tool wrote (its other actions have none)
+  }
+}
+
 function ingest(line, s) {
   let d; try { d = JSON.parse(line); } catch { return; }
   if (d.timestamp) {
@@ -527,6 +544,7 @@ function ingest(line, s) {
   inc(s.versions, d.version);
   if (d.type === 'custom-title') s.title = d.customTitle;
   else if (d.type === 'ai-title') s.aiTitle = d.aiTitle;
+  else if (d.type === 'frame-link') { if (d.frameUrl) addArt(s, d.frameUrl, d.title); }
   else if (d.type === 'assistant') {
     const m = d.message || {};
     if (d.isSidechain) s.sidechainMessages++; else s.assistantMessages++;
@@ -539,12 +557,14 @@ function ingest(line, s) {
     s.tokens.thinking += u.output_tokens_details?.thinking_tokens || 0;
     let tools = 0;
     for (const b of Array.isArray(m.content) ? m.content : []) {
-      if (b.type === 'tool_use') { s.toolCalls++; tools++; inc(s.tools, b.name); }
+      if (b.type === 'tool_use') { s.toolCalls++; tools++; inc(s.tools, b.name); if (ART_CALL.test(b.name)) (s.artCalls ||= {})[b.id] = 1; }
     }
     addUsage(s.byModel[m.model || '?'] ||= bucket(), u, tools);
     const day = d.timestamp && localDay(d.timestamp);
     if (day) addUsage(s.days[day] ||= bucket(), u, tools);
-  } else if (d.type === 'user' && !d.isMeta && !d.isSidechain) {
+  } else if (d.type === 'user' && !d.isMeta) {
+    if (s.artCalls) artResult(d, s);
+    if (d.isSidechain) return;
     const c = d.message?.content;
     if (typeof c === 'string' || (Array.isArray(c) && c.some((b) => b.type === 'text'))) s.userMessages++;
   }

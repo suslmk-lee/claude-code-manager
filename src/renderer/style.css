@@ -1124,7 +1124,7 @@ html #addr:hover:not(:disabled), html #br-toolbar .br-url:hover:not(:disabled) {
 #addr .ap { min-width:60px; overflow:hidden; text-overflow:ellipsis; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab { font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab.dirty { color:var(--warn); } #addr .ab:empty { display:none; }
 #addr .badge { flex:none; } #addr .ar { margin-left:auto; display:flex; gap:12px; flex:none; font:11.5px ui-monospace, Menlo, Consolas, monospace; } #addr .ar .warn { color:var(--warn); } #addr .ar .auto { color:var(--warn); } #addr .ac { flex:none; font-size:11px; }
 @media (max-width:1150px) { #addr .ar { display:none; } }
-#addr-acts { display:flex; gap:6px; } #addr-acts:empty { display:none; } #addr-acts button, #btn-gear { padding:5px 11px; font-size:12px; white-space:nowrap; }
+#addr-acts { display:flex; gap:6px; } #addr-acts:empty { display:none; } a.art { color:var(--link); text-decoration:none; } a.art:hover { text-decoration:underline; } #addr-acts a.art { align-self:center; padding:0 4px; font-size:12px; white-space:nowrap; } .arts { display:flex; flex-wrap:wrap; gap:4px 14px; padding:0 10px 10px; font-size:12px; } .arts span { color:var(--dim); } #addr-acts button, #btn-gear { padding:5px 11px; font-size:12px; white-space:nowrap; }
 #addr-pop { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:40; background:var(--panel); border:1px solid var(--line2); border-radius:12px; box-shadow:0 16px 40px rgba(0,0,0,.55); overflow:hidden; animation:addr-drop .16s var(--ease-out); } #addr-pop .detail-head { border-bottom:none; padding:12px 16px; }
 @keyframes addr-drop { from { opacity:0; transform:translateY(-6px); } }
 html.mac #toolbar { -webkit-app-region:no-drag; }

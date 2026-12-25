@@ -656,3 +656,19 @@ test('testSum: counted only when the output says so', () => {
   line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2', content: '3 passed in 1s' }, { type: 'tool_result', tool_use_id: 't1', content: '# pass 3\n# fail 0' }] } });
   assert.deepEqual(turns.filter((t) => t.role === 'result').map((t) => t.test?.pass), [undefined, 3]);
 });
+
+test('fileStats arts: artifacts the session wrote (frame-link · Artifact · MCP results), not the ones it listed or read', async () => {
+  const f = path.join(tmp, 'arts.jsonl'), line = (o) => JSON.stringify(o) + '\n', at = (n) => `https://claude.ai/artifact/${n}`;
+  const use = (id, name) => line({ type: 'assistant', message: { model: 'm', content: [{ type: 'tool_use', id, name, input: {} }] } });
+  const res = (id, text, more = {}, err) => line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: err, content: [{ type: 'text', text }] }] }, ...more });
+  const P = 'mcp__claude-artifacts__publish_files';
+  fs.writeFileSync(f, line({ type: 'frame-link', frameUrl: at('A'), title: '첫째', path: '/x', artifactCount: 1 }) + line({ type: 'frame-link', artifactCount: 1 })
+    + use('t1', 'mcp__claude-artifacts__list_artifacts') + res('t1', JSON.stringify({ artifacts: [{ title: '남의 것', url: at('X') }] }))
+    + use('t2', 'Artifact') + res('t2', '', { toolUseResult: { url: at('Y'), title: '읽기만' } })
+    + use('t3', P) + res('t3', '{"title":"거절","url":"' + at('Z') + '"}', {}, true)
+    + use('t4', P) + res('t4', '{"title":"나쁜 주소","url":"https://evil.example/artifact/A"}') + use('t5', P));
+  assert.deepEqual((await data.fileStats(f)).arts, [{ url: at('A'), title: '첫째' }]);
+  fs.appendFileSync(f, res('t5', '{"seq":1,"title":"따옴표 \\"둘째\\"","url":"' + at('B') + '"}When you tell the user') // the call was read in the scan before
+    + use('t6', 'Artifact') + res('t6', '', { toolUseResult: { url: at('A'), path: '/x', title: '첫째 고침' } }));
+  assert.deepEqual((await data.fileStats(f)).arts, [{ url: at('B'), title: '따옴표 "둘째"' }, { url: at('A'), title: '첫째 고침' }]);
+});

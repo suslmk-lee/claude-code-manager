@@ -59,6 +59,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   when dirty (live `git` in the cwd), context size / window (input + cache tokens of the last response),
   5h / 7d account usage with time to reset (from Claude Code's cached utilization, statusline cache as
   fallback), permission mode, the linked PR/MR (`pr-link` records), and the last prompt with its time.
+- **아티팩트** — claude.ai artifacts the session made: 「⧉ 아티팩트」 beside the address row (several: their titles in the unfolded head),
+  opened in the default browser (the browser pane may not be signed in). Found by the statistics scan (`arts` in `sessionStats`, so a
+  원격 PC's too) from `frame-link` records and, for background sessions, the results of the claude-artifacts tools that write.
 - **Right-click** a row or tab for 열기 / 붙기·떼기 / 이름 변경 / 핀 / 중지 / 재시작 / 삭제 (a head with state · name · folder, icon rows with a dim note on the right, 나란히 보기 · 협업 as titled sections, deletes in red at the bottom). Rename writes
   `jobs/<id>/state.json` (name + respawn `--name`) and the session's `custom-title.json`; a live session also
   gets `/rename` typed into its attached terminal. Delete is `claude rm` for background sessions, or removes

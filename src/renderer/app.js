@@ -823,6 +823,20 @@ function moveIn(seg, pane, s) {
   if (!calm && dir) pane.animate([{ ...(term ? {} : { opacity: 0 }), transform: `translateX(${dir * (term ? 10 : 16)}px)` }, { ...(term ? {} : { opacity: 1 }), transform: 'none' }], { duration: term ? 180 : 220, easing: ease });
   moveIn.was = now;
 }
+// claude.ai artifacts the shown session made (data.js s.arts) :: asked when it is opened, then once a minute at most while its transcript grows
+const ARTS = new Map(); // sessionId → { mtime, at, list }
+function artsOf(s) {
+  if (s.local || foreign(s)) return [];
+  const c = ARTS.get(s.sessionId) || { list: [] };
+  const left = 60000 - (Date.now() - (c.at || 0));
+  if (c.mtime !== s.mtime && left > 0) c.wait ||= setTimeout(() => { c.wait = 0; if (S.sel === s.sessionId) renderAddr(); }, left);
+  else if (c.mtime !== s.mtime) {
+    ARTS.set(s.sessionId, { list: c.list, mtime: s.mtime, at: Date.now() });
+    api.sessionStats(s.sessionId).then((st) => { const list = st?.arts || [], e = ARTS.get(s.sessionId), same = JSON.stringify(list) === JSON.stringify(e.list); e.list = list; if (!same && S.sel === s.sessionId) renderAddr(); }).catch(() => {});
+  }
+  return c.list;
+}
+const artLink = (a, text) => el('a', { class: 'art', href: a.url, target: '_blank', 'data-tip': `${a.title}\nclaude.ai 아티팩트 · 기본 브라우저에서 열기`, text });
 // the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
 const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스페이스' };
 function renderAddr() {
@@ -836,10 +850,12 @@ function renderAddr() {
     el('span', { class: 'badge' + (s.live ? ' live' : ''), text: s.live ? `live · ${s.status || s.state || ''}`.replace(/ · $/, '') : (s.kind || 'transcript') }),
     el('span', { class: 'ar' }, modelLabel(s.lastModel) || '', s.lastContext ? el('span', { class: s.lastContext / win > 0.8 ? 'warn' : '', text: `${fmtTok(s.lastContext)}/${fmtTok(win)}` }) : null, s.permissionMode ? el('span', { class: s.permissionMode === 'auto' ? 'auto' : '', text: `${s.permissionMode} mode` }) : null),
     el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
+  const arts = artsOf(s);
   $('#addr-acts').replaceChildren(...[
+    arts.length === 1 ? artLink(arts[0], '⧉ 아티팩트') : arts.length ? el('button', { text: `⧉ 아티팩트 ${arts.length}`, onclick: () => { S.addrOpen = true; renderAddr(); } }) : null,
     !s.local || s.chatNew ? brButton(s) : null,
     s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
-  pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s));
+  pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s), arts.length ? el('div', { class: 'arts' }, el('span', { text: '아티팩트' }), ...[...arts].reverse().map((a) => artLink(a, a.title))) : '');
 }
 $('#addr').onclick = () => { S.addrOpen = !S.addrOpen; renderAddr(); };
 document.addEventListener('mousedown', (e) => { if (S.addrOpen && !$('#addr-wrap').contains(e.target)) { S.addrOpen = false; renderAddr(); } }, true);
