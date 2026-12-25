@@ -322,13 +322,14 @@ async function cliPty(pid, kind) {
 }
 // Type a message into a running background session through its attach client (hidden one if the terminal tab is closed).
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const attachGone = (profile) => new Error(String(profile || '').startsWith('@') ? `원격 PC ${profile.slice(1).split('/')[0]} 의 세션에 연결하지 못했습니다` : '세션에 연결하지 못했습니다'); // 폰 · CCMy 에 그대로 보임
 async function sendToSession({ short, cwd, text, profile }) {
   if (!/^[0-9a-f]{8}$/.test(short)) throw new Error('bad id');
   let id = attachPtys.get(short);
   if (!id || !ptys.has(id)) {
     id = openPty(['attach', short], cwd, 140, 40, false, profile);
     const t0 = Date.now(); // ponytail: ready = prompt glyph seen and 600ms of quiet (max 10s)
-    while (Date.now() - t0 < 10000) { const m = ptyLast.get(id); if (!m) throw new Error('attach exited'); if (m.sawPrompt && Date.now() - m.at > 600) break; await sleep(150); }
+    while (Date.now() - t0 < 10000) { const m = ptyLast.get(id); if (!m) throw attachGone(profile); if (m.sawPrompt && Date.now() - m.at > 600) break; await sleep(150); }
   }
   const p = ptys.get(id); if (!p) throw new Error('attach not available');
   p.write('\x1b[200~' + text + '\x1b[201~');
@@ -345,7 +346,7 @@ async function sendKeyToSession({ short, cwd, raw, profile }) {
   if (!id || !ptys.has(id)) {
     id = openPty(['attach', short], cwd, 140, 40, false, profile);
     const t0 = Date.now();
-    while (Date.now() - t0 < 10000) { const m = ptyLast.get(id); if (!m) throw new Error('attach exited'); if (Date.now() - t0 > 1500 && Date.now() - m.at > 600) break; await sleep(150); }
+    while (Date.now() - t0 < 10000) { const m = ptyLast.get(id); if (!m) throw attachGone(profile); if (Date.now() - t0 > 1500 && Date.now() - m.at > 600) break; await sleep(150); }
   }
   const p = ptys.get(id); if (!p) throw new Error('attach not available');
   p.write(raw);
@@ -427,6 +428,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   tail: (id) => data.tailTurns(id), // 질문으로 끝난 답 → 폰 답 버튼 (remote.js lastAsk)
   shown: shown.list, picture: (f) => shown.picture(f, nativeImage), // ccm-show 로 띄운 그림 (src/shown.js)
+  refused: (text) => send('remote:refused', text), // 메인 PC 가 아님 → 설정 › 연결 › 폰
   wait: true, // 깨우기 :: 폰이 지시 · 세션 상세를 열면 서버가 바로 알려 줌 (remote.js waitLoop)
   sendKey: sendKeyToSession, // 메뉴 답하기 :: 백그라운드 세션에 키 (remote.js runKey)
   tabKey: (sessionId, raw) => win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`), // 터미널 탭에 키

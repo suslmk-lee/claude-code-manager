@@ -20,7 +20,7 @@ let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
 //   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
 //   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk · 메뉴 menuOf), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬),
-//   shown: (sessionId) => [{id, file, at}], picture: (file) => Promise<{type, data}> (shown.js),
+//   refused: (글) => void (서버가 409 로 거절한 까닭, 풀리면 빈 글 · 바뀔 때만 부름), shown: (sessionId) => [{id, file, at}], picture: (file) => Promise<{type, data}> (shown.js),
 //   sendKey: ({short, cwd, raw, profile}) => Promise (백그라운드 attach 에 키), tabKey: (sessionId, raw) => Promise (터미널 탭에 키) }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
@@ -28,10 +28,22 @@ const done = []; // 다음 sync 에 보낼 결과
 async function call(path, body, ms = 10000, type = null) { // type :: 본문이 JSON 이 아니라 바이트일 때
   const c = collect();
   if (!c) return null;
-  return fetcher(c.endpoint.replace(/\/+$/, '') + path, {
+  const r = await fetcher(c.endpoint.replace(/\/+$/, '') + path, {
     method: 'POST', headers: { authorization: 'Bearer ' + c.token, 'content-type': type || 'application/json' },
     body: type ? body : JSON.stringify(body), signal: AbortSignal.timeout(ms),
   });
+  if (r.status === 409) refuse(String((await r.json().catch(() => null))?.error || '서버가 이 PC 의 폰 원격을 받지 않습니다').slice(0, 300));
+  else if (r.ok && path === '/ccm/sync') refuse('');
+  return r;
+}
+// 메인 PC 가 아니면 서버가 모든 요청을 409 {error} 로 거절한다 → 설정 › 연결 › 폰 에 그 글. 15초 틱은 계속하므로 메인 PC 로 바뀌면
+// 다음 sync 에 풀리고, 쉬던 깨우기도 바로 다시 붙는다
+let refused = '';
+function refuse(text) {
+  if (text === refused || (text && !timer)) return; // 끈 뒤 늦게 온 답은 버림
+  refused = text;
+  deps?.refused?.(text);
+  if (!text) nap?.();
 }
 async function post(path, body) {
   const r = await call(path, body);
@@ -40,7 +52,8 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && !s.codex), // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음, Codex 는 CCM 밖이어도 우편함으로 받음)
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live && !s.pc)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && (!s.codex || s.pc)), // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음, 이 PC 의 Codex 는 CCM 밖이어도 우편함으로 받음)
+  pc: s.pc || null, // 원격 PC 의 세션이면 그 PC 이름 (폰은 @이름 으로), 이 PC 면 null
   lastActivity: s.lastActivity || null, model: s.model || null, // 폰이 글 그대로 보여 줌 :: "5분 전" · "Opus 5.6" (아직 답이 없으면 null)
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
   mate: !!s.mate, // Mate 팀앱이 claude -p 로 실행한 세션 (data.js) :: Mate 에서만 쓰므로 폰은 따로 표시하고 누르지 못하게 한다
@@ -241,11 +254,11 @@ async function run(c, s) {
   }
   if (s.tab) await deps.tabSend(s.sessionId, c.body); // CCM 터미널 탭 · 대화 탭
   else if (s.canSend) await deps.send({ short: s.id, cwd: s.cwd, text: c.body, profile: s.profile });
-  else if (s.codex && s.live && deps.codexInbox) { // CCM 밖 Codex :: 우편함 (Codex 훅이 차례가 끝날 때 · 다음 입력 때 읽음)
+  else if (s.codex && s.live && !s.pc && deps.codexInbox) { // CCM 밖 Codex :: 우편함 (Codex 훅이 차례가 끝날 때 · 다음 입력 때 읽음)
     deps.codexInbox(s.sessionId, c.body); deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
     return { ok: true, note: 'Codex 우편함에 넣었습니다 · 일하는 중이면 그 차례가 끝날 때, 쉬고 있으면 다음 입력 때 읽습니다' };
   }
-  else return { ok: false, note: s.live ? 'Mac 일반 터미널에서 실행 중인 세션이라 폰에서 보낼 수 없습니다. CCM 에서 열면 보낼 수 있습니다' : '꺼진 세션입니다. 켜기로 켠 뒤 보내 주세요' };
+  else return { ok: false, note: s.codex && s.pc ? `원격 PC (${s.pc}) 의 Codex 세션에는 보낼 수 없습니다. 그 PC 에서 직접 해 주세요` : s.live ? 'Mac 일반 터미널에서 실행 중인 세션이라 폰에서 보낼 수 없습니다. CCM 에서 열면 보낼 수 있습니다' : '꺼진 세션입니다. 켜기로 켠 뒤 보내 주세요' };
   deps.notice?.(`폰에서 보낸 지시 :: ${s.name}`, c.body.slice(0, 200));
   return { ok: true, note: '' };
 }
@@ -316,7 +329,7 @@ async function syncNow() {
 }
 
 // 깨우기 (12/2, quantum-mate api/ccm_wait.go) :: 서버에 대기 연결을 열어 두고, 깨면 곧장 sync. 15초 틱은 그대로 (목록)
-// 서버가 모르면 (404 · 405) 10분, 실패하면 15초 쉰다. 바로 돌아오는 응답이 이어져도 2초에 한 번까지. 끄면 쉬던 것도 바로 멈춤
+// 서버가 모르거나 (404 · 405) 메인 PC 가 아니면 (409) 10분, 실패하면 15초 쉰다. 바로 돌아오는 응답이 이어져도 2초에 한 번까지. 끄면 쉬던 것도 바로 멈춤
 const WAIT_MS = 35000; // 서버가 25초 붙잡음 + 여유
 let waitGen = 0, nap = null;
 const rest = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); nap = () => { clearTimeout(t); r(); }; });
@@ -327,7 +340,7 @@ async function waitLoop(gen) {
     try {
       const r = await call('/ccm/wait', {}, WAIT_MS);
       if (!r) pause = EVERY; // 수집 토큰 없음
-      else if (r.status === 404 || r.status === 405) pause = 600000;
+      else if (r.status === 404 || r.status === 405 || r.status === 409) pause = 600000; // 409 :: 메인 PC 가 아님 (풀리면 refuse 가 깨움)
       else if (!r.ok) pause = EVERY;
       else if ((await r.json())?.wake && timer && gen === waitGen) await syncNow();
     } catch { pause = EVERY; }
@@ -340,6 +353,7 @@ function setEnabled(on, d) {
   if (d) deps = d;
   clearInterval(timer); timer = null;
   waitGen++; nap?.(); // 돌던 대기는 멈춤
+  refuse('');
   if (on && deps) { timer = setInterval(tick, EVERY); tick(); if (deps.wait) waitLoop(waitGen); }
   return !!timer;
 }

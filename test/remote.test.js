@@ -485,3 +485,45 @@ test('remote: ccm-show 로 띄운 그림 :: 시각 자리에 끼우고 (경로 �
   [/파일이 지워졌습니다/, /그림 파일이 아닙니다/, no, /줄이지 못합니다/, no, no, no].forEach((re, i) => assert.match(JSON.parse(up[i + 1].body).error, re));
   assert.equal(up.length, 8);
 });
+
+test('remote: 메인 PC 가 아니면 (409) 까닭을 한 번만 알리고, 깨우기는 쉬고 틱은 계속, 메인이 되면 글이 사라지고 바로 다시 붙음', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-')), file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' })); usage.setFile(file);
+  t.after(() => { remote.setEnabled(false); remote.setFetcher(null); fs.rmSync(dir, { recursive: true, force: true }); });
+  let main = false; const calls = [], said = [];
+  const why = '폰 원격은 메인 PC (M1) 의 CCM 에서만 됩니다.';
+  remote.setFetcher(async (url) => {
+    calls.push(url.replace('http://qm.test', ''));
+    return main ? { ok: true, status: 200, json: async () => ({ commands: [], wake: false }) } : { ok: false, status: 409, json: async () => ({ error: why }) };
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), n = (p) => calls.filter((c) => c === p).length;
+  remote.setEnabled(true, { snapshot: async () => [], refused: (x) => said.push(x), wait: true });
+  await sleep(30);
+  await remote.tick(); await remote.tick();
+  assert.equal(n('/ccm/sync'), 3); assert.deepEqual(said, [why]); // 되풀이하지 않음
+  await sleep(2100); assert.equal(n('/ccm/wait'), 1); // 2초가 아니라 10분 쉼
+  main = true; await remote.tick(); await sleep(30);
+  assert.deepEqual(said, [why, '']); assert.equal(n('/ccm/wait'), 2);
+  main = false; await remote.tick(); assert.equal(said.at(-1), why);
+  remote.setEnabled(false); assert.equal(said.at(-1), ''); // 끄면 글도 없음
+});
+
+test('remote: 원격 PC 의 세션 :: PC 이름을 보내고, 지시는 그 프로필로, 그 PC 의 Codex 에는 보낼 수 없다고 답함', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-')), file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' })); usage.setFile(file);
+  t.after(() => { remote.setEnabled(false); remote.setFetcher(null); fs.rmSync(dir, { recursive: true, force: true }); });
+  const calls = [], sent = [], inbox = [];
+  let commands = ['aaaa1111', 'bbbb2222', 'cccc3333'].map((session, i) => ({ id: i + 1, session, body: '계속' }));
+  remote.setFetcher(async (_u, opt) => { calls.push(JSON.parse(opt.body)); const c = commands; commands = []; return { ok: true, status: 200, json: async () => ({ commands: c }) }; });
+  remote.setEnabled(true, { send: async (r) => sent.push(r), codexInbox: (id) => inbox.push(id), snapshot: async () => [
+    { id: 'aaaa1111', sessionId: 'A', cwd: '/r', live: true, canSend: true, profile: '@M4Air', pc: 'M4Air' },
+    { id: 'bbbb2222', sessionId: 'B', live: true, codex: true, profile: '@M4Air', pc: 'M4Air' },
+    { id: 'cccc3333', sessionId: 'C', live: true, codex: true, pc: null }] });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(calls[0].sessions.map((s) => [s.pc, s.canSend, s.outside]), [['M4Air', true, false], ['M4Air', false, true], [null, true, false]]);
+  assert.deepEqual(sent, [{ short: 'aaaa1111', cwd: '/r', text: '계속', profile: '@M4Air' }]); assert.deepEqual(inbox, ['C']);
+  await remote.tick();
+  assert.deepEqual(calls[1].done.map((d) => d.ok), [true, false, true]); assert.match(calls[1].done[1].note, /M4Air.*보낼 수 없습니다/);
+});
