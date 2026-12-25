@@ -341,6 +341,7 @@ test('readTailTitle picks up permission mode, PR link, last model and context si
     line({ type: 'pr-link', prNumber: 26, prUrl: 'https://git.example/x/-/merge_requests/26', prRepository: 'x' }) +
     line({ type: 'assistant', timestamp: '2026-10-13T06:45:01.903Z', gitBranch: 'main', message: { model: 'claude-opus-5-5', usage: { input_tokens: 2, cache_read_input_tokens: 623027, cache_creation_input_tokens: 2399 } } }) +
     line({ type: 'assistant', isSidechain: true, timestamp: '2026-10-13T07:00:00.000Z', message: { model: 'claude-opus-5-5' } }) +
+    line({ type: 'assistant', message: { model: '<synthetic>', usage: {} } }) + // an error note Claude Code wrote, not an answer
     line({ type: 'system', subtype: 'away_summary', timestamp: '2026-10-13T06:48:08.047Z', content: 'recap' }) +
     line({ type: 'system', subtype: 'turn_duration', durationMs: 1 }));
   const t = await data.readTailTitle(f);

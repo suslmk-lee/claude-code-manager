@@ -203,7 +203,7 @@ async function readTailTitle(file, bytes = 65536) {
           // 최근 PR (폰 세션 상세, 12/3) :: 대화 끝부분에서 서로 다른 PR 을 나온 순서대로 (같은 PR 이 다시 나오면 맨 뒤로). job 기록은 백그라운드일 때만 갱신돼 멈춘다
           out.prs = (out.prs || []).filter((p) => p.href !== d.prUrl).concat({ id: String(d.prNumber), href: d.prUrl, repo: d.prRepository || '' });
         }
-        else if (d.type === 'assistant' && d.message?.model && !d.isSidechain) {
+        else if (d.type === 'assistant' && d.message?.model && d.message.model !== '<synthetic>' && !d.isSidechain) { // synthetic :: Claude Code 가 적은 오류 안내, 모델의 답이 아님
           const u = d.message.usage || {};
           out.lastModel = d.message.model;
           out.lastContext = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);

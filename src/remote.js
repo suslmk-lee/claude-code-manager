@@ -40,7 +40,8 @@ async function post(path, body) {
 
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
-  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && !s.codex), // Codex 는 CCM 밖이어도 우편함으로 받음 lastActivity: s.lastActivity, // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음)
+  needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && !s.codex), // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음, Codex 는 CCM 밖이어도 우편함으로 받음)
+  lastActivity: s.lastActivity || null, model: s.model || null, // 폰이 글 그대로 보여 줌 :: "5분 전" · "Opus 5.6" (아직 답이 없으면 null)
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
   mate: !!s.mate, // Mate 팀앱이 claude -p 로 실행한 세션 (data.js) :: Mate 에서만 쓰므로 폰은 따로 표시하고 누르지 못하게 한다
   ask, prs: prsOf(s), menu }); // ask :: 질문으로 끝난 답 (lastAsk), prs :: 이 세션이 만든 PR (최근 3개, 폰이 링크로), menu :: 떠 있는 메뉴 (menuOf)
