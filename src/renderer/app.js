@@ -42,7 +42,7 @@ const S = {
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
 // CCMy만 보기 (only.js); here so that everything loaded before it can ask ONLY.on
-const ONLY = { on: false, view: 'new', timer: 0, n: -1, menu: null, sig: '', drafts: new Map(), pend: null, cwd: '', model: '', q: '' };
+const ONLY = { on: false, view: 'new', timer: 0, n: -1, menu: null, sig: '', drafts: new Map(), pend: null, cwd: '', at: '', pc: '', opt: new Map() }; // cwd + at (profile): where 새 일 starts; pc: the list's filter; opt: model · 생각 깊이 · 권한 picked for a session, applied with its next message
 // the user is looking at this session: its tab, or its conversation in CCMy만 보기 (only.js)
 const onScreen = (id) => document.hasFocus() && (ONLY.on ? ONLY.view === id : S.view === 'sessions' && id === S.sel);
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
@@ -708,7 +708,7 @@ function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth ·
   const tree = depth ? (() => { const t = document.createElement('span'); t.innerHTML = `<svg class="tree" viewBox="0 0 18 30" style="margin-left:${(depth - 1) * 16}px">${last ? SUBTREE.last : SUBTREE.mid}</svg>`; t.firstChild.dataset.tip = subTip(s); return t.firstChild; })() : subTwig(s);
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : '') + (depth ? ' child' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
     tabindex: '0', role: 'button', onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); openSession(s.sessionId); } } },
-    el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 ccm-send new 로 만든 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), pickWho(s), pickPc(s), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 ccm-send new 로 만든 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), cliKey(s) === 'claude' && !isAway(s) ? profileBadge(s) : null, fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
       s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
@@ -1175,6 +1175,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   back: '<path d="M14.5 6l-6 6 6 6"/>', fwd: '<path d="M9.5 6l6 6-6 6"/>', reload: '<path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.2 4.5v3.8h-3.8"/>',
   pick: '<path d="M9 4.5H6A1.5 1.5 0 0 0 4.5 6v3M4.5 15v3A1.5 1.5 0 0 0 6 19.5h3M15 4.5h3A1.5 1.5 0 0 1 19.5 6v3"/><path d="M12 12l7.5 2.6-3.1 1.3-1.3 3.1z"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2h5.4l1.6 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.3"/>',
+  search: '<circle cx="11" cy="11" r="6.2"/><path d="M15.7 15.7L20 20"/>', compose: '<path d="M12 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M10 14l.6-2.8 7.6-7.6 2.2 2.2-7.6 7.6z"/>', globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.6 2.4 3.6 5.2 3.6 8.2s-1 5.8-3.6 8.2c-2.6-2.4-3.6-5.2-3.6-8.2s1-5.8 3.6-8.2z"/>',
   code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>', plus: '<path d="M12 5.5v13M5.5 12h13"/>', minus: '<path d="M5.5 12h13"/>',
   // the right-click menu
   tab: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9.5h18"/>', eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',

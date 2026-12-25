@@ -447,11 +447,11 @@ function start(key, deps, emitAll, model) {
   })();
 }
 // one message in (the user's, or an "[이벤트] …" / "[자동 진행] …" line from the app); a conversation starts on its first one
-function send(key, text, deps, emit, model) {
+function send(key, text, deps, emit, model, images) {
   if (!convs.has(key)) start(key, deps, emit, model);
   const me = convs.get(key), now = notesBlock();
   if (me.notes !== now) { me.notes = now; text = `[지침 갱신] 기억된 지침이 바뀌었다. 지금부터는 아래만 유효하다.\n${MEMO(now)}\n\n${text}`; }
-  me.input.push(userMsg(text)); return true;
+  me.input.push(userMsg(text, images)); return true;
 }
 // 작업 일지: a session finished a piece of work → one line in today's file. A one-shot haiku call with no tools reads the
 // last turns and says what was done; if that fails the line falls back to what the app already knows (job detail / prompt).

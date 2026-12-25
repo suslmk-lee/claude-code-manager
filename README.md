@@ -227,7 +227,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   own screens covered (kept alive underneath, so terminals and polling go on); kept over a restart, 「CCM 열기」 goes back. Left:
   the sessions as a work list. Right: 새 일 (pick a folder and it starts a session with that text; otherwise CCMy picks and asks),
   the conversation with CCMy, or one session's conversation, where typed text goes to that session as it is (a stopped one is
-  switched on first). A permission or choice menu is a card: 이번만 허용 · 거절 · the choices, sent only while that very menu is
+  switched on first). Every row shows which AI it is (its logo) and, for a 원격 PC, the PC's name; with 원격 PCs the list can be
+  narrowed to one. The boxes (`src/renderer/pick.js`, CCMy's own panel too) have 모델 · 생각 깊이 · 권한: for 새 일 they are the
+  options of the 새 세션 dialog, and the folder may be one on a 원격 PC; for a session they are written into its respawn flags and
+  applied by a respawn with the next message (`data.sessionOpts`; not `/model`, which would change the user's default); for CCMy
+  its model, which starts the conversation over. A leading / lists the skills there (`only:skills`). CCMy sees attached pictures
+  and gets their paths to hand on. A permission or choice menu is a card: 이번만 허용 · 거절 · the choices, sent only while that very menu is
   still up (`only:key`); a command too long to show whole can only be allowed in CCM. Text is never typed under an open menu.
   중지 (Esc) before any answer: Claude Code puts the text back in its input box, so it is cleared there.
   Under the last answer, a result card: files changed (`data.repoDiff`: git, not the tool log, since sessions also edit with shell

@@ -142,6 +142,18 @@ test('renameSession updates job record + respawn flags + custom-title.json', asy
   await assert.rejects(data.renameSession({ sessionId: '../x', projectDir: '-tmp-a', name: 'x' }));
 });
 
+test('sessionOpts: only what was picked changes in the respawn flags, and an unnamed session keeps its name', async () => {
+  const file = path.join(tmp, 'jobs', '11111111', 'state.json'), put = (respawnFlags) => fs.writeFileSync(file, JSON.stringify({ state: 'done', name: 'n', respawnFlags }));
+  put(['--name', 'old', '--model', 'opus', '--permission-mode', 'auto']);
+  assert.deepEqual(await data.sessionOpts({ sessionId: sid, name: 'x', model: 'claude-sonnet-5-6', effort: 'low' }), ['--name', 'old', '--model', 'claude-sonnet-5-6', '--permission-mode', 'auto', '--effort', 'low']);
+  assert.equal((await data.listSessions())[0].job.effort, 'low');
+  put(undefined);
+  assert.deepEqual(await data.sessionOpts({ sessionId: sid, name: 'x', permissionMode: 'plan' }), ['--name', 'x', '--permission-mode', 'plan']);
+  assert.equal((await data.listSessions())[0].job.effort, null);
+  await assert.rejects(data.sessionOpts({ sessionId: sid, model: '--x' }));
+  await assert.rejects(data.sessionOpts({ sessionId: '../x', model: 'opus' }));
+});
+
 test('deleteTranscript removes the jsonl and sidecar dir only', async () => {
   const other = path.join(projA, 'keep.txt');
   fs.writeFileSync(other, 'x');

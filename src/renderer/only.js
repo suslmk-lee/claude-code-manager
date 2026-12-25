@@ -6,12 +6,13 @@
 const ONLY_TURNS = 120;
 const onlySess = () => S.sessions.find((s) => s.sessionId === ONLY.view) || null;
 const onlyBtn = (text, onclick, cls = '') => el('button', { class: 'o-bt ' + cls, text, onclick });
-const onlyList = el('div', { class: 'o-list' }), onlyUse = el('span'), onlyUpd = onlyBtn('업데이트', () => $('#btn-update').click(), 'p');
-const onlyNewIt = el('button', { class: 'o-it', onclick: () => onlyGo('new') }, el('span', { text: '새 일' })), onlyCcmyIt = el('button', { class: 'o-it', onclick: () => onlyGo('ccmy') }, el('span', { text: 'CCMy와 대화' }), el('i'));
+const onlyList = el('div', { class: 'o-list' }), onlyUse = el('div', { class: 'o-use' }), onlyUpd = onlyBtn('업데이트', () => $('#btn-update').click(), 'p');
+const onlyNewIt = el('button', { class: 'o-it', onclick: () => onlyGo('new') }, svgIcon(ICON.compose), el('span', { text: '새 일' }), el('kbd', { text: isMac ? '⌘N' : 'Ctrl N' })), onlyCcmyIt = el('button', { class: 'o-it', onclick: () => onlyGo('ccmy') }, ccmyIcon(), el('span', { text: 'CCMy와 대화' }), el('i'));
 const onlyMain = el('main', { class: 'o-main' }), onlySide = el('aside', { class: 'o-res-pane', hidden: '', 'aria-label': '결과' }); // onlySide: 바뀐 코드 · 테스트; a preview is the browser pane itself, in the same place
 const onlyRoot = el('div', { id: 'only', hidden: '' },
-  el('aside', { class: 'o-side' }, el('div', { class: 'o-top' }), onlyNewIt, onlyCcmyIt, el('button', { class: 'o-it', onclick: () => openPalette() }, el('span', { text: '찾기' }), el('kbd', { text: isMac ? '⌘K' : 'Ctrl K' })),
-    onlyList, el('div', { class: 'o-foot' }, onlyUpd, onlyUse, el('button', { class: 'o-link', text: 'CCM 열기', 'data-tip': '원래 화면으로 돌아갑니다', onclick: () => onlyOff() }))),
+  el('aside', { class: 'o-side' }, el('div', { class: 'o-top' }), onlyNewIt, onlyCcmyIt, el('button', { class: 'o-it', onclick: () => openPalette() }, svgIcon(ICON.search), el('span', { text: '찾기' }), el('kbd', { text: isMac ? '⌘K' : 'Ctrl K' })),
+    onlyList, el('div', { class: 'o-foot' }, onlyUpd, onlyUse, el('div', { class: 'o-foot-row' }, el('button', { class: 'o-link', 'data-tip': '탭 · 터미널이 있는 원래 화면으로', onclick: () => onlyOff() }, svgIcon(ICON.tab), 'CCM 열기'),
+      el('span', { class: 'o-gap' }), el('button', { class: 'o-link', 'aria-label': '설정', 'data-tip': '설정', onclick: () => openLook() }, $('#btn-gear svg').cloneNode(true))))),
   onlyMain, onlySide);
 document.body.append(onlyRoot);
 
@@ -58,9 +59,10 @@ function onlyAction(action, arg) {
   return true;
 }
 // [진행 중, 지난 일]
-function onlyWorks() {
+function onlyWorks(all = false) { // all: whatever PC the list is showing
+  const S_ = S.sessions.filter((s) => all || !ONLY.pc || (ONLY.pc === '-' ? !isAway(s) : s.machine === ONLY.pc));
   const rank = (s) => (needsInput(s) ? 0 : activity(s) === 'working' ? 1 : 2), by = (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
-  return [S.sessions.filter((s) => s.live).sort((a, b) => rank(a) - rank(b) || by(a, b)), S.sessions.filter((s) => !s.live).sort(by).slice(0, 30)];
+  return [S_.filter((s) => s.live).sort((a, b) => rank(a) - rank(b) || by(a, b)), S_.filter((s) => !s.live).sort(by).slice(0, 30)];
 }
 const onlyDot = (s) => (needsInput(s) ? 'w' : activity(s) === 'working' ? 'r' : freshDone.has(s.sessionId) ? 'd' : '');
 const ONLY_DOT = { w: '답을 기다림', r: '작업 중', d: '방금 끝남' };
@@ -69,26 +71,39 @@ function onlyRender() { // on every refresh of the session list
   const [now, past] = onlyWorks(), unread = CCMY.msgs.length && CCMY.msgs[CCMY.msgs.length - 1] !== CCMY.lastSeen && ONLY.view !== 'ccmy';
   onlyNewIt.classList.toggle('on', ONLY.view === 'new'); onlyCcmyIt.classList.toggle('on', ONLY.view === 'ccmy'); onlyCcmyIt.lastChild.className = unread ? 'o-d w' : '';
   onlyUpd.hidden = $('#btn-update').hidden;
-  getUsage().then((u) => { onlyUse.textContent = u?.fiveHour?.pct != null ? `5시간 ${Math.round(u.fiveHour.pct)}%` : ''; });
-  const sig = JSON.stringify([ONLY.view, ...[now, past].map((l) => l.map((s) => [s.sessionId, s.name, onlyDot(s)]))]);
+  getUsage().then((u) => { const say = JSON.stringify([u?.fiveHour, u?.sevenDay]); if (onlyUse.dataset.say === say) return; onlyUse.dataset.say = say;
+    onlyUse.replaceChildren(...[['5시간', u?.fiveHour], ['7일', u?.sevenDay]].filter(([, w]) => typeof w?.pct === 'number').map(([t, w]) => el('div', { 'data-tip': `Claude 사용량 ${t} 창${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}` }, el('span', { text: t }), el('i', { class: w.pct >= 90 ? 'bad' : w.pct >= 70 ? 'warn' : '' }, el('b', { style: `width:${Math.min(100, w.pct)}%` })), el('span', { text: `${Math.round(w.pct)}%` })))); });
+  const pcs = [...new Set(S.sessions.filter(isAway).map((s) => s.machine).filter(Boolean))];
+  if (ONLY.pc && ONLY.pc !== '-' && !pcs.includes(ONLY.pc)) { ONLY.pc = ''; return onlyRender(); }
+  const sig = JSON.stringify([ONLY.view, ONLY.pc, pcs, ...[now, past].map((l) => l.map((s) => [s.sessionId, s.name, s.profile, s.cwd, onlyDot(s), s.live || fmtAgo(s.lastActivity)]))]);
   if (sig !== ONLY.sig) { // rebuilt only when it changes: the poll must not swallow a click
     ONLY.sig = sig;
-    const row = (s) => { const d = onlyDot(s); return el('button', { class: 'o-it' + (s.sessionId === ONLY.view ? ' on' : ''), 'data-tip': shortPath(s.cwd), onclick: () => onlyOpen(s.sessionId) }, el('span', { text: s.name }), d ? el('i', { class: 'o-d ' + d, role: 'img', 'aria-label': ONLY_DOT[d] }) : null); };
-    const top = onlyList.scrollTop;
-    onlyList.replaceChildren(...(now.length ? [el('h5', { text: '진행 중' }), ...now.map(row)] : []), ...(past.length ? [el('h5', { text: '지난 일' }), ...past.map(row)] : []));
+    const row = (s) => { const d = onlyDot(s); return el('button', { class: 'o-it o-s' + (s.live ? ' two' : '') + (s.sessionId === ONLY.view ? ' on' : ''), 'data-tip': [pickWho(s).alt, isAway(s) ? `원격 PC ${s.machine}` : '이 PC', shortPath(s.cwd)].join(' · '), onclick: () => onlyOpen(s.sessionId), oncontextmenu: (e) => onlyCtx(e, s) },
+      pickWho(s), el('span', { class: 'o-n' }, el('span', { text: s.name }), s.live ? el('small', {}, pickPc(s), el('span', { text: baseName(s.cwd) })) : null), s.live ? null : pickPc(s),
+      d ? el('i', { class: 'o-d ' + d, role: 'img', 'aria-label': ONLY_DOT[d] }) : s.live ? null : el('time', { text: fmtAgo(s.lastActivity).replace(' 전', '') })); };
+    const top = onlyList.scrollTop, pick = (v, t) => el('button', { class: ONLY.pc === v ? 'on' : '', 'aria-pressed': String(ONLY.pc === v), text: t, onclick: () => { ONLY.pc = v; onlyRender(); } });
+    onlyList.replaceChildren(...(pcs.length ? [el('div', { class: 'o-pcs', role: 'group', 'aria-label': 'PC' }, pick('', '전체'), pick('-', '이 PC'), ...pcs.map((p) => pick(p, p)))] : []),
+      ...(now.length ? [el('h5', { text: '진행 중' }), ...now.map(row)] : []), ...(past.length ? [el('h5', { text: '지난 일' }), ...past.map(row)] : []));
     onlyList.scrollTop = top;
   }
   if (ONLY.view === 'new') onlyNow(); else if (ONLY.view !== 'ccmy') onlyState();
 }
+function onlyCtx(e, s) {
+  e.preventDefault();
+  showMenu(e, [ctxItem(ICON.eye, '열기', () => onlyOpen(s.sessionId)), foreign(s) || s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
+    s.job && !foreign(s) ? ctxItem(ICON.pin, s.pinned ? '핀 해제' : '핀 고정', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions)) : null,
+    s.live && s.kind === 'background' ? ctxItem(ICON.stop, '끄기', () => act('stop', s), '기록은 그대로') : null, ctxSep(), ctxItem(ICON.tab, 'CCM에서 열기', () => onlyOff(s.sessionId))]);
+}
 // the box to type in: Enter sends, Shift+Enter is a new line
-function onlyBox(placeholder, send, ...extra) {
-  const ta = el('textarea', { rows: '1', placeholder, 'aria-label': placeholder, onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }, oninput: () => fit() });
+function onlyBox(placeholder, send, { left = [], right = [], skills } = {}) {
+  const ta = el('textarea', { rows: '1', placeholder, 'aria-label': placeholder, onkeydown: (e) => { if (slash(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }, oninput: () => fit() }), slash = pickSlash(ta, () => skills?.());
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; };
   const pics = el('div', { class: 'o-pics' }), att = attachImages(ta, pics), file = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => { att.take([...file.files]); file.value = ''; ta.focus(); } });
   const submit = async () => { const text = ta.value.trim(); if (!(text || att.list.length) || ta.disabled) return; ta.disabled = true; const ok = await send(text, att.list).catch((e) => { onlyNote(e.message); return false; }); ta.disabled = false; if (ok && ta.isConnected) { ta.value = ''; att.clear(); fit(); } if (ok) ONLY.drafts.delete(ta.__view); if (ta.isConnected) ta.focus(); };
   ta.value = ONLY.drafts.get(ONLY.view) || ''; ta.__view = ONLY.view;
   setTimeout(() => { if (ta.isConnected) { fit(); ta.focus(); } });
-  return el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, select, .att')) ta.focus(); } }, pics, ta, el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'o-link', 'data-tip': '붙여넣기나 끌어다 놓기로도 넣을 수 있습니다', onclick: () => file.click() }, '사진'), file, ...extra, el('span', { class: 'o-gap' }), el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: submit })));
+  return el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, select, .att')) ta.focus(); } }, pics, ta, el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '더하기', 'data-tip': '사진 · 스킬 넣기', onclick: (e) => pickMenu(e.currentTarget, [{ icon: svgIcon(ICON.camera), text: '사진 넣기', note: '붙여넣기나 끌어다 놓기도 됩니다', fn: () => file.click() },
+    skills?.() ? { icon: svgIcon(ICON.spark), text: '스킬 고르기', note: '맨 앞에 / 를 쳐도 나옵니다', fn: () => { if (!ta.value.startsWith('/')) ta.value = ''; ta.value ||= '/'; ta.focus(); ta.dispatchEvent(new Event('input')); } } : null]) }, svgIcon(ICON.plus)), file, ...left, el('span', { class: 'o-gap' }), ...right, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: submit })));
 }
 // pictures go as files the session reads by path (a 원격 PC's session: files on that PC)
 async function onlyPics(list, profile) {
@@ -100,40 +115,55 @@ const ONLY_PIC = /\n*\[사진\]\n((?:\S.*\.(?:png|jpg|webp|gif)\n?)+)$/; // what
 const onlyNote = (text, ...btns) => { const n = onlyMain.querySelector('.o-note'); if (n) n.replaceChildren(...(text ? [el('span', { text: text.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') }), ...btns] : [])); };
 
 // ---------- 새 일 ----------
+const onlyWhere = () => (ONLY.cwd ? { cwd: ONLY.cwd, profile: ONLY.at || 'default' } : null);
 function onlyHome() {
-  const dirs = [...new Set(S.sessions.filter((s) => !foreign(s) && !s.machine && s.cwd).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).map((s) => s.cwd))].slice(0, 12);
-  if (ONLY.cwd && !dirs.includes(ONLY.cwd)) dirs.unshift(ONLY.cwd);
-  const dir = el('select', { 'aria-label': '폴더' }, el('option', { value: '', text: '폴더는 CCMy가 고르기' }), ...dirs.map((d) => el('option', { value: d, text: shortPath(d) })), el('option', { value: '+', text: '다른 폴더 고르기…' }));
-  const model = el('select', { 'aria-label': '모델' }, ...[['', '기본 모델'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']].map(([v, t]) => el('option', { value: v, text: t })));
-  dir.value = ONLY.cwd; model.value = ONLY.model; model.hidden = !ONLY.cwd; // CCMy starts it with the usual options
-  dir.onchange = async () => {
-    if (dir.value === '+') { const d = await api.pickDir(); if (d) ONLY.cwd = d; return onlyGo('new'); }
-    ONLY.cwd = dir.value; model.hidden = !ONLY.cwd;
-  };
-  model.onchange = () => { ONLY.model = model.value; };
+  const dir = pickBtn('p-dir', '어느 PC 의 어느 폴더에서 할지', (at) => {
+    const seen = new Set(), by = new Map([['', []]]);
+    for (const s of [...S.sessions].sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0))) {
+      if (foreign(s) || !s.cwd || /[\\/]\.claude[\\/]worktrees[\\/]/.test(s.cwd) || !(s.profile === 'default' || /^@[^/]+$/.test(s.profile))) continue; // Claude's own profile, here or on a 원격 PC
+      const p = isAway(s) ? s.profile : '', key = `${p}:${s.cwd}`; if (seen.has(key)) continue; seen.add(key);
+      if (!by.has(p)) by.set(p, []); if (by.get(p).length < (p ? 6 : 8)) by.get(p).push(s.cwd);
+    }
+    if (ONLY.cwd && !seen.has(`${ONLY.at}:${ONLY.cwd}`)) (by.get(ONLY.at) || by.get('')).unshift(ONLY.cwd);
+    const set = (cwd, p) => { ONLY.cwd = cwd; ONLY.at = p; face(); };
+    pickMenu(at, [{ icon: ccmyIcon(), text: 'CCMy가 고르기', note: '일을 듣고 알맞은 폴더를 찾거나 만듭니다', on: !ONLY.cwd, fn: () => set('', '') },
+      ...[...by].flatMap(([p, l]) => (l.length ? [{ title: p ? `원격 PC ${p.slice(1)}` : '이 PC' }, ...l.map((d) => ({ icon: svgIcon(p ? ICON.pc : ICON.folder), text: baseName(d), note: shortPath(d), on: ONLY.cwd === d && ONLY.at === p, fn: () => set(d, p) }))] : [])),
+      { icon: svgIcon(ICON.plus), text: '다른 폴더…', fn: async () => { const d = await api.pickDir(); if (d) set(d, ''); } }]);
+  });
+  const face = () => pickFace(dir, ...(ONLY.cwd ? [svgIcon(ONLY.at ? ICON.pc : ICON.folder), el('span', { text: (ONLY.at ? `${ONLY.at.slice(1)} · ` : '') + baseName(ONLY.cwd) })] : [svgIcon(ICON.folder), el('span', { text: '폴더는 CCMy가 고르기' })]));
+  face();
+  const o = pickOpts(pickNew, pickNewSet, '다음에 새로 시작하는 일에도 이대로 씁니다');
   onlyMain.replaceChildren(el('div', { class: 'o-top' }), el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-home' }, el('div', { class: 'o-hi' }, ccmyIcon(), el('span', { text: '무엇을 만들어 볼까요?' })),
-    onlyBox('맡길 일을 적어 주세요', onlyStart, dir, model), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-now' }))));
+    onlyBox('맡길 일을 적어 주세요', onlyStart, { left: [dir], right: [o.model, o.perm], skills: onlyWhere }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-now' }), el('div', { class: 'o-late' }))));
   onlyNow();
 }
 function onlyNow() {
   const box = onlyMain.querySelector('.o-now'); if (!box) return;
-  const list = onlyWorks()[0].filter((s) => onlyDot(s)).slice(0, 6), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, onlyDot(s), s.job?.needs, s.job?.detail, ccmyWait(s)]));
+  onlyLate();
+  const list = onlyWorks(true)[0].filter((s) => onlyDot(s)).slice(0, 6), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, onlyDot(s), s.job?.needs, s.job?.detail, ccmyWait(s)]));
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.replaceChildren(...(list.length ? [el('h5', { text: '지금 돌아가는 일' }), ...list.map((s) => { const d = onlyDot(s); return el('button', { class: 'o-li', onclick: () => onlyOpen(s.sessionId) }, el('i', { class: 'o-d ' + d }), el('b', { text: s.name }),
-    el('span', { text: d === 'w' ? s.job?.needs || '답을 기다리고 있습니다' : d === 'r' ? s.job?.detail || '작업 중' : '끝났습니다' }), d === 'w' ? el('em', { class: 'o-bt p', text: '답하기' }) : el('em', { text: d === 'r' ? '작업 중' : ccmyAgo(s.lastActivity || Date.now()) })); })] : []));
+  box.replaceChildren(...(list.length ? [el('h5', { text: '지금 돌아가는 일' }), ...list.map((s) => { const d = onlyDot(s); return el('button', { class: 'o-li', onclick: () => onlyOpen(s.sessionId) }, pickWho(s), el('b', { text: s.name }), pickPc(s),
+    el('span', { text: d === 'w' ? s.job?.needs || '답을 기다리고 있습니다' : d === 'r' ? s.job?.detail || '작업 중' : '끝났습니다' }), d === 'w' ? el('em', { class: 'o-bt p', text: '답하기' }) : el('em', { text: d === 'r' ? '작업 중' : ccmyAgo(s.lastActivity || Date.now()) }), el('i', { class: 'o-d ' + d })); })] : []));
+}
+function onlyLate() { // the last three that answered and are at rest: what each said
+  const box = onlyMain.querySelector('.o-late'); if (!box) return;
+  const list = S.sessions.filter((s) => s.lastReply && !onlyDot(s) && !s.madeById).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 3), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, s.lastReply, fmtAgo(s.lastActivity)]));
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.replaceChildren(...(list.length ? [el('h5', { text: '최근에 한 일' }), el('div', { class: 'o-cards' }, ...list.map((s) => el('button', { class: 'o-lc', onclick: () => onlyOpen(s.sessionId) },
+    el('p', { text: ccmyPlain(s.lastReply).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) }), el('span', {}, pickWho(s), el('b', { text: s.name }), pickPc(s), el('time', { text: fmtAgo(s.lastActivity) })))))] : []));
 }
 async function onlyStart(text, pics) {
-  if (!ONLY.cwd && pics.length) { onlyNote('사진을 함께 보내려면 폴더를 골라 주세요. CCMy는 아직 사진을 받지 못합니다.'); return false; }
-  if (!ONLY.cwd) { ONLY.drafts.delete('new'); onlyMain.querySelector('textarea').value = ''; onlyGo('ccmy'); ccmyAsk(text); return true; }
+  if (!ONLY.cwd) { ONLY.drafts.delete('new'); onlyMain.querySelector('textarea').value = ''; onlyGo('ccmy'); ccmyAsk(text, pics.slice()); return true; }
   onlyNote('시작하는 중…');
-  const cwd = ONLY.cwd, o = ccmyNewOpts(); if (!S.profiles.some((p) => p.id === o.profile) || /^@|^(codex|agy|samanda)$/.test(o.profile)) delete o.profile; // this PC's Claude
-  const files = await onlyPics(pics), full = onlyWith(text, files);
-  const r = await api.newSession({ ...o, ...(ONLY.model ? { model: ONLY.model } : {}), cwd, prompt: full });
+  const cwd = ONLY.cwd, at = ONLY.at, o = pickNew(), files = await onlyPics(pics, at || undefined), full = onlyWith(text, files);
+  const r = await api.newSession({ ...o, name: text.split('\n')[0].replace(/^[-\s/]+/, '').slice(0, 40).trim(), ...(at ? { profile: at } : {}), cwd, prompt: full });
   if (!r.ok) { onlyNote(r.untrusted ? 'Claude Code가 아직 신뢰하지 않는 폴더입니다. CCM에서 이 폴더로 한 번 열어 확인해 주세요.' : r.output || '시작하지 못했습니다', r.untrusted ? onlyBtn('CCM에서 열기', () => { onlyOff(); openNewSession(cwd); }) : ''); return false; }
   let s = null;
-  for (let i = 0; i < 10 && !s; i++) { await ccmyChanged(r.id); s = S.sessions.find((x) => x.short === r.id); if (!s) await new Promise((ok) => setTimeout(ok, 500)); }
+  for (let i = 0; i < 10 && !s; i++) { await ccmyChanged(r.id); s = S.sessions.find((x) => x.short === r.id && (at ? x.profile === at : !isAway(x))); if (!s) await new Promise((ok) => setTimeout(ok, 500)); }
   if (!s) { onlyNote('시작했습니다. 잠시 뒤 왼쪽 목록에 나옵니다.'); return true; }
+  ONLY.first = { id: s.sessionId, ...o };
   if (ONLY.on && ONLY.view === 'new') { onlyMain.querySelector('textarea').value = ''; onlyOpen(s.sessionId); ONLY.pend = { text: onlyShown(full), at: Date.now() }; }
   return true;
 }
@@ -154,10 +184,21 @@ function onlyBlocks(turns) {
 const onlyActs = (acts) => { const n = new Map(); for (const t of acts) { const k = ONLY_TOOL[t.name] || '도구'; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, v]) => `${k} ${v}번`).join(', '); };
 function onlyWork() {
   const s = onlySess(), id = ONLY.view;
-  onlyMain.replaceChildren(el('div', { class: 'o-top' }, el('b', { text: s?.name || '세션' }), el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', text: '브라우저', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) ? onlyBrowserOff() : onlyBrowser()) }), el('button', { class: 'o-link', text: 'CCM에서 열기', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) })),
+  onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), s ? pickPc(s) : null, el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
     el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread' }, el('div', { class: 'o-dim', text: '대화 불러오는 중…' })), el('div', { class: 'o-col o-result' })),
-    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics)))));
+    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)))));
   onlyLoad();
+}
+// model · 생각 깊이 · 권한 of a session: what is picked goes on with the next message (its respawn, so the user's own defaults stay as they are)
+function onlyTools(id) {
+  const s = onlySess(); if (!s) return {};
+  const now = () => S.sessions.find((x) => x.sessionId === id) || s, ctx = el('span', { class: 'o-ctx' });
+  if (foreign(s) || (s.live && s.kind !== 'background') || !(s.profile === 'default' || /^@[^/]+$/.test(s.profile))) return { right: [ctx, el('span', { class: 'o-ctx', text: modelLabel(s.lastModel || '') })], skills: foreign(s) ? null : () => ({ cwd: s.cwd, profile: s.profile }) };
+  const get = () => { const w = ONLY.opt.get(id) || {}; return { last: now().lastModel || (ONLY.first?.id === id && ONLY.first.model) || '', model: w.model || '', effort: w.effort || now().job?.effort || '', permissionMode: w.permissionMode || now().permissionMode || '' }; };
+  const o = pickOpts(get, (part) => { ONLY.opt.set(id, { ...ONLY.opt.get(id), ...part }); onlyNote('다음 말을 보낼 때 이 세션을 다시 켜서 적용합니다.'); }, '이 세션에만, 다음 말부터 적용됩니다');
+  ONLY.tools = { id, draw: () => { o.draw(); const x = now(), win = x.ctxWindow || (/haiku-4/.test(x.lastModel || '') ? 200000 : 1000000), pct = x.lastContext ? Math.round(x.lastContext / win * 100) : 0; ctx.textContent = pct ? `맥락 ${pct}%` : ''; ctx.classList.toggle('warn', pct >= 80); ctx.dataset.tip = '이 대화가 차지한 길이입니다. 가득 차면 Claude 가 앞부분을 요약합니다.'; } };
+  ONLY.tools.draw();
+  return { right: [ctx, o.model, o.perm], skills: () => ({ cwd: s.cwd, profile: s.profile }) };
 }
 async function onlyLoad() {
   const id = ONLY.view, s = onlySess(); if (!s || !ONLY.on || ONLY.loading === id) return;
@@ -232,6 +273,7 @@ function onlyPane(open) {
   onlyMain.querySelector('.o-brb')?.classList.toggle('on', open); }
 function onlyState() { // the line above the box: working (with 중지), stopped, or nothing
   const s = onlySess(), line = onlyMain.querySelector('.o-prog'); if (!s || !line) return;
+  if (ONLY.tools?.id === s.sessionId) ONLY.tools.draw();
   const ttl = onlyMain.querySelector('.o-top b'); if (ttl.textContent !== s.name) ttl.textContent = s.name;
   const work = activity(s) === 'working', since = workingSince.get(s.sessionId), say = work ? `작업 중${since ? ` · ${Math.max(1, Math.round((Date.now() - since) / 60000))}분` : ''}` : s.live ? '' : '꺼져 있습니다. 말을 보내면 다시 켜서 이어 갑니다.';
   if (line.dataset.say === say) return;
@@ -251,18 +293,22 @@ async function onlySend(id, text, pics) {
   }
   const via = onlyVia(s);
   if (!via && (s.live || foreign(s))) { onlyNote(s.live ? '다른 터미널에서 실행 중인 세션이라 여기서 보낼 수 없습니다.' : '이 세션은 CCM에서 다시 켜 주세요.', inCcm); return false; }
+  const want = ONLY.opt.get(id);
+  if (want && s.live && activity(s) === 'working') { onlyNote('바꾼 모델 · 권한은 지금 하는 일이 끝나야 적용할 수 있습니다.', onlyBtn('바꾸지 않고 보내기', () => { ONLY.opt.delete(id); onlyState(); onlyNote('Enter 를 누르면 그대로 보냅니다.'); })); return false; }
   let to = s;
-  if (!via) {
-    onlyNote('다시 켜는 중…');
-    const r = s.kind === 'background' ? await api.agentAction('respawn', s.short, s.profile) : await api.resumeBg({ sessionId: s.sessionId, cwd: s.cwd, name: s.name, profile: s.profile });
+  if (!via || want) {
+    onlyNote(want && via ? '바꾼 설정으로 다시 켜는 중…' : '다시 켜는 중…');
+    if (want && s.kind === 'background') await api.sessionOpts({ ...want, name: s.name, sessionId: s.sessionId, profile: s.profile });
+    const r = s.kind === 'background' ? await api.agentAction('respawn', s.short, s.profile) : await api.resumeBg({ ...want, sessionId: s.sessionId, cwd: s.cwd, name: s.name, profile: s.profile });
     if (!r.ok) { onlyNote(r.untrusted ? 'Claude Code가 아직 신뢰하지 않는 폴더입니다.' : r.output || '다시 켜지 못했습니다', inCcm); return false; }
     const short = r.id || s.short;
     to = null;
-    for (let i = 0; i < 20 && !to; i++) { await loadSessions(); to = S.sessions.find((x) => x.short === short && x.live && x.kind === 'background'); if (!to) await new Promise((ok) => setTimeout(ok, 500)); }
+    for (let i = 0; i < 20 && !to; i++) { await loadSessions(); to = S.sessions.find((x) => x.short === short && x.profile === s.profile && x.live && x.kind === 'background'); if (!to) await new Promise((ok) => setTimeout(ok, 500)); }
     if (!to) { onlyNote('켰지만 아직 준비되지 않았습니다. 잠시 뒤 다시 보내 주세요.'); return false; }
   }
   const full = onlyWith([text, pickedBlock(id)].filter(Boolean).join('\n\n'), await onlyPics(pics, to.profile)); // + what was picked on the page
-  if (via === 'tab' || via === 'chat') await ccmyTabSend(to.sessionId, full); else await api.ptySendToSession(to.short, to.cwd, full, to.profile);
+  ONLY.opt.delete(id);
+  if (!want && (via === 'tab' || via === 'chat')) await ccmyTabSend(to.sessionId, full); else await api.ptySendToSession(to.short, to.cwd, full, to.profile);
   takePickedBlock(id);
   if (ONLY.on && ONLY.view === id) {
     if (to.sessionId !== id) { onlyMain.querySelector('textarea').value = ''; onlyOpen(to.sessionId); } // it went on as a copy

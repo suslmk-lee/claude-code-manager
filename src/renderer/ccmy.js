@@ -75,15 +75,16 @@ const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
 const ccmyNewCheck = () => { const d = ccmyThread.querySelector('.ccmy-newline'); if (!d || d.offsetTop - ccmyThread.offsetTop >= ccmyThread.scrollTop) ccmyNewPill.hidden = true; }; // the first unread one came into view
 ccmyThread.addEventListener('scroll', ccmyNewCheck);
 const ccmyChat = el('div', { class: 'ccmy-chat' }, ccmyNewPill, ccmyThread);
-const ccmyModelChip = el('span', { class: 'ccmy-model', 'data-tip': 'CCMy가 쓰는 모델 (설정 › CCMy에서 바꿉니다)' });
+const ccmyPick = pickCcmy(), ccmyPics = el('div', { class: 'o-pics' }), ccmyAtt = attachImages(ccmyInput, ccmyPics);
+const ccmyFile = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => { ccmyAtt.take([...ccmyFile.files]); ccmyFile.value = ''; ccmyInput.focus(); } });
 const ccmyView = (v) => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInput.focus(); };
 const ccmyListBtn = el('button', { class: 'x', 'aria-label': '세션 목록', 'data-tip': '세션 목록 (기다리는 · 끝난 · 최근 세션)', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') }, ccmySvg('list'));
 // under the head: in the chat what is waiting or has finished (opens the list), in the list the way back
 const ccmyStrip = el('button', { class: 'ccmy-strip', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') });
 const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
 // one box: the text on top, quick questions and send on the row below
-ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button')) ccmyInput.focus(); } }, ccmyInput,
-  el('div', { class: 'ccmy-ask-row' }, ccmyQuick, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
+ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, .att')) ccmyInput.focus(); } }, ccmyPics, ccmyInput,
+  el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '사진 넣기', 'data-tip': '사진 넣기 (붙여넣기나 끌어다 놓기도 됩니다)', onclick: () => ccmyFile.click() }, svgIcon(ICON.plus)), ccmyFile, ccmyQuick, ccmyPick.model, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
 const ccmyBigBtn = el('button', { class: 'x', onclick: () => {
   CCMY.stick = ccmyThread.scrollHeight - ccmyThread.scrollTop - ccmyThread.clientHeight < 60; // on the latest message: still there at the other size
   CCMY.big = !CCMY.big; try { localStorage.setItem('ccmyBig', CCMY.big ? '1' : ''); } catch { /* not kept */ }
@@ -91,7 +92,7 @@ const ccmyBigBtn = el('button', { class: 'x', onclick: () => {
 } });
 const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); ccmyToggle(false); } } },
   el('div', { class: 'ccmy-head' },
-    el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' }), ccmyModelChip),
+    el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' })),
       ccmyListBtn,
       el('button', { class: 'x', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }, ccmySvg('reset')),
       el('button', { class: 'x', 'aria-label': 'CCMy만 보기', 'data-tip': 'CCMy만 보기 (CCM 화면을 가리고 대화로만 일합니다)', onclick: () => onlyOn() }, ccmySvg('only')),
@@ -538,15 +539,18 @@ function ccmyPrompt(text, turn = {}) {
   turn.at = Date.now();
   CCMY.turns.push(turn); CCMY.status = '생각 중…';
   ccmyThreadRender();
-  api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; if (turn.link) { const l = CCMY.links.get(turn.link); if (l) { l.busy = false; l.again = null; } } CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
+  api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv, turn.images).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; if (turn.link) { const l = CCMY.links.get(turn.link); if (l) { l.busy = false; l.again = null; } } CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
 }
-function ccmyAsk(text = ccmyInput.value.trim()) {
-  if (!text) return;
-  ccmyInput.value = ''; ccmyInput.style.height = '';
+async function ccmyAsk(text = ccmyInput.value.trim(), pics = ccmyAtt.list.slice()) {
+  if (!text && !pics.length) return;
+  ccmyInput.value = ''; ccmyInput.style.height = ''; ccmyAtt.clear();
+  let files = ''; // it sees the pictures; the paths are for a session it hands the work to
+  if (pics.length) try { files = `\n\n[사진 파일 :: 세션에 맡길 때는 이 경로를 함께 적는다]\n${(await Promise.all(pics.map((p) => api.saveImage(p.dataUrl, 'only')))).join('\n')}`; } catch { /* seen, not kept as files */ }
   for (const c of CCMY.msgs) if (c.who === 'confirm' && c.kind === 'work' && c.state === 'ask') { c.state = 'no'; api.ccmyConfirm(c.id, false, { talk: true }); } // 「말로 고쳐도 됩니다」: the card steps aside so the message reaches CCMy
-  CCMY.msgs.push({ who: 'me', text }); CCMY.stick = true;
+  CCMY.msgs.push({ who: 'me', text: [text, pics.length ? `(사진 ${pics.length}장)` : ''].filter(Boolean).join('\n') }); CCMY.stick = true;
+  text = (text || '이 사진을 봐 주세요.') + files;
   const briefs = CCMY.briefs.splice(0);
-  ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text);
+  ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text, pics.length ? { images: pics.map((p) => ({ type: p.type, data: p.data })) } : {});
 }
 function ccmyReset() { CCMY.closing.chat = Date.now(); api.ccmyClose('chat'); CCMY.msgs = []; CCMY.turns = CCMY.turns.filter((t) => t.conv !== 'chat'); CCMY.status = CCMY.turns.length ? '생각 중…' : ''; ccmyThreadRender(); }
 const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_waiting: '입력 대기 정리 중…', list_sessions: '세션 목록 확인 중…', read_session: '세션 대화 읽는 중…', open_session: '세션 여는 중…', send_to_session: '전송 확인을 기다리는 중…', when_done: '연결 등록 확인을 기다리는 중…', link_sessions: '협업 연결 확인을 기다리는 중…', coordinate_sessions: '조율 시작 확인을 기다리는 중…', direct: '세션에 지시하는 중…', lead_ask: '사용자에게 넘기는 중…', lead_done: '조율 마무리 중…', relay: '연결된 세션에 전달 중…', read_handoff: '인수인계 메모 읽는 중…', start_session: '시작 확인을 기다리는 중…', resume_session: '확인을 기다리는 중…', stop_session: '중지 확인을 기다리는 중…', remember: '저장 확인을 기다리는 중…', forget: '지침 지우는 중…', read_journal: '작업 일지 읽는 중…', usage: '사용량 확인 중…', check_repo: '실제 변경 확인 중…', read_workmap: '업무 건 읽는 중…', register_work: '업무 등록 확인을 기다리는 중…' };
@@ -672,7 +676,7 @@ function ccmyRender() {
   const n = needs.length + CCMY.done.length;
   ccmyBadge.textContent = String(n); ccmyBadge.hidden = !n;
   ccmyFab.classList.toggle('alert', needs.length > 0);
-  ccmyModelChip.textContent = ccmyModel();
+  ccmyPick.draw();
   if (!CCMY.open) return;
   ccmyChat.hidden = CCMY.view !== 'chat'; ccmyList.hidden = CCMY.view !== 'list';
   const inList = CCMY.view === 'list', say = inList ? '대화로 돌아가기' : [needs.length ? `답을 기다리는 세션 ${needs.length}개` : '', CCMY.done.length ? `끝난 세션 ${CCMY.done.length}개` : ''].filter(Boolean).join(', ');

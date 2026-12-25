@@ -146,6 +146,7 @@ ipcMain.handle('agents:respawnAll', () => data.respawnAll());
 ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
 ipcMain.handle('session:new', (_e, req) => data.newSession(req));
+ipcMain.handle('session:opts', (_e, req) => data.sessionOpts(req));
 ipcMain.handle('session:resumeBg', (_e, req) => data.resumeInBackground(req));
 ipcMain.handle('session:end', (_e, { sessionId, profile }) => data.endSession(sessionId, profile)); // 터미널 세션의 Claude 를 끝냄 (「여기서 이어서」)
 let badgeN = 0;
@@ -387,7 +388,7 @@ const ccmyDeps = {
   skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
-ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model));
+ipcMain.handle('ccmy:send', (_e, { text, model, conv, images }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model, images));
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
@@ -398,6 +399,14 @@ ipcMain.handle('ccmy:noteDel', (_e, { text, scope }) => ccmymem.del(text, scope)
 ipcMain.handle('ccmy:journal', (_e, req) => ccmy.journal(req));
 // CCMy만 보기 (renderer/only.js) :: 떠 있는 메뉴와 그 답. 화면에서 본 메뉴 (menuId) 가 아직 떠 있을 때만 키를 넣는다. menuId 없이는 Esc (작업 중지) 만
 ipcMain.handle('only:diff', (_e, { cwd, since, until, profile }) => data.repoDiff(cwd, since, until, profile));
+// the skills a session in that folder can be asked for with /name: its profile's and the folder's own
+ipcMain.handle('only:skills', async (_e, { profile = 'default', cwd }) => {
+  const skills = require('./skills'), [, pc, sub = 'default'] = /^@([^/]+)(?:\/(.+))?$/.exec(profile) || [], id = pc ? sub : profile || 'default';
+  const all = pc ? await machines.call(pc, 'skillScan', []) : skills.scan();
+  const own = !pc && path.isAbsolute(cwd || '') ? skills.scan([{ id: '', label: '', dir: path.join(cwd, '.claude', 'skills') }]) : [];
+  const found = [...own, ...all.filter((p) => p.id === (id === 'default' ? 'claude' : `claude/${id}`))].flatMap((p) => p.skills);
+  return [...new Map(found.reverse().map((s) => [s.name, { name: s.name, desc: s.desc }])).values()].sort((a, b) => a.name.localeCompare(b.name));
+});
 ipcMain.handle('only:menu', async (_e, sessionId) => remote.menuFull(await data.tailTurns(sessionId)));
 ipcMain.handle('only:key', async (_e, { sessionId, short, cwd, profile, tab, key, menuId }) => {
   const m = remote.menuFull(await data.tailTurns(sessionId));

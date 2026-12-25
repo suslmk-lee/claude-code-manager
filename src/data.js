@@ -374,7 +374,7 @@ async function readJob(short, p = profile()) {
   const job = await readJson(pdir(p, 'jobs', short, 'state.json'), null);
   return job && {
     state: job.state, detail: job.detail, tokens: job.tokens, updatedAt: job.updatedAt, intent: job.intent, name: job.name, nameSource: job.nameSource,
-    needs: typeof job.needs === 'string' ? job.needs : null,
+    needs: typeof job.needs === 'string' ? job.needs : null, effort: job.respawnFlags?.[job.respawnFlags.indexOf?.('--effort') + 1 || -1] || null,
     prs: (job.children || []).filter((c) => c.kind === 'pr').map((c) => ({ id: c.id, href: c.href })),
     frames: (job.children || []).filter((c) => c.kind === 'frame').length,
   };
@@ -921,14 +921,29 @@ async function deleteMemory(file) {
 }
 
 // Hand a (closed) chat session to the daemon: `--bg --resume` keeps the same id when nothing else runs it.
-async function resumeInBackground({ sessionId, cwd, name, profile: profileId }) {
-  const h = awayP(profileId); if (h) return h.call('resumeInBackground', [{ sessionId, cwd, name, profile: h.profile }]);
+async function resumeInBackground({ sessionId, cwd, name, model, effort, permissionMode, profile: profileId }) {
+  const h = awayP(profileId); if (h) return h.call('resumeInBackground', [{ sessionId, cwd, name, model, effort, permissionMode, profile: h.profile }]);
   if (!UUID.test(sessionId)) throw new Error('bad id');
-  const r = await claude(['--bg', ...sessionFlags({ name }), '--resume', sessionId], { cwd, profile: profileId, launch: true });
+  const r = await claude(['--bg', ...sessionFlags({ name, model, effort, permissionMode }), '--resume', sessionId], { cwd, profile: profileId, launch: true });
   const output = (r.stdout + r.stderr).trim();
   if (r.code !== 0) return { ok: false, untrusted: /not trusted/i.test(output), output };
   const m = /backgrounded\s*·\s*([0-9a-f]{8})/.exec(output);
   return { ok: true, id: m?.[1], copy: /copy/i.test(output), output };
+}
+
+// The model · effort · permission mode a background session starts with from its next respawn on. Not /model in the session: that
+// saves the pick as the user's default for every new session.
+async function sessionOpts({ sessionId, profile: profileId, name, ...opts }) { // name: kept when it was started without one, or it comes back named after its id
+  const h = awayP(profileId); if (h) return h.call('sessionOpts', [{ sessionId, name, ...opts, profile: h.profile }]);
+  if (!UUID.test(sessionId)) throw new Error('bad id');
+  const add = sessionFlags({ model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode });
+  const file = pdir(profile(profileId), 'jobs', shortId(sessionId), 'state.json'), job = await readJson(file, null);
+  if (!job) throw new Error('백그라운드 세션이 아니라 바꿀 수 없습니다');
+  const flags = Array.isArray(job.respawnFlags) ? [...job.respawnFlags] : [];
+  if (name && !flags.includes('--name')) flags.push(...sessionFlags({ name }));
+  for (let i = 0; i < add.length; i += 2) { const at = flags.indexOf(add[i]); if (at !== -1 && at + 1 < flags.length) flags[at + 1] = add[i + 1]; else flags.push(add[i], add[i + 1]); }
+  await writeAtomic(file, JSON.stringify({ ...job, respawnFlags: flags }, null, 2));
+  return flags;
 }
 
 // ---------- rename / delete ----------
@@ -1062,5 +1077,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };
