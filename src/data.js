@@ -612,12 +612,15 @@ function testSum(text) {
   if (has(/^(?:ok|FAIL)\s+\S+/m)) return { pass: (t.match(/^ok\s+\S+/gm) || []).length, fail: (t.match(/^FAIL\s+\S+/gm) || []).length, unit: '묶음' }; // go: packages
   return null;
 }
+// 일하는 중에 사람이 보낸 글은 "user" 줄이 아니라 이 첨부로만 남는다 (글 또는 블록 배열). 작업 알림 · 서브에이전트 회신도 같은 모양이라 사람 것만
+const queuedAsk = (d) => { const a = d.type === 'attachment' && !d.isMeta ? d.attachment : null; return a?.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' && !a.isMeta ? a.prompt : null; };
 function ingestTurn(line, turns) {
   let d; try { d = JSON.parse(line); } catch { return; }
   if (d.isSidechain) return;
   const base = { ts: d.timestamp, uuid: d.uuid };
-  if (d.type === 'user' && !d.isMeta) {
-    const c = d.message?.content;
+  const asked = queuedAsk(d);
+  if (asked || (d.type === 'user' && !d.isMeta)) {
+    const c = asked || d.message?.content;
     const text = blockText(c).trim();
     const images = Array.isArray(c) ? c.filter((b) => b.type === 'image').length : 0;
     if (text || images) turns.push({ ...base, role: 'user', text: clip(text, 6000), ...(images ? { images } : {}) });
@@ -689,8 +692,8 @@ async function tailTurns(sessionId, bytes = 256 * 1024) {
   for (const line of lines) {
     let d; try { d = JSON.parse(line); } catch { continue; }
     if (d.isSidechain) continue;
-    const content = d.message?.content, blocks = Array.isArray(content) ? content : [];
-    if (d.type === 'user' && !d.isMeta) {
+    const asked = queuedAsk(d), content = asked || d.message?.content, blocks = Array.isArray(content) ? content : [];
+    if (asked || (d.type === 'user' && !d.isMeta)) {
       const text = blockText(content).trim();
       if (text) turns.push({ role: 'user', text });
       for (const b of blocks) if (b.type === 'tool_result') turns.push({ role: 'result', id: b.tool_use_id, text: '' });
