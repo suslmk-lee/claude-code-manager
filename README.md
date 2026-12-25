@@ -374,8 +374,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   holding the account's password is refused on save; one saved before is marked in settings and hidden from sessions. `login`
   records its outcome on the account: still on the password form 6 s after submitting = 「거절된 듯」, so the next session does
   not try again. An account can list other sites whose login goes to its origin (SSO): `accounts` there shows it. Settings
-  groups accounts by site with a status dot, role chips, 매번 묻기 edged in yellow, and per account 고치기 (name · role · note ·
-  new password · SSO sites · ID visible) with its own log, and 복제. The pane's 「저장할까요?」 is a card with a named box each and
+  lists the sites on the left and the chosen one's accounts on the right: a status dot, role chip, 고치기 (name · role · note ·
+  new password · 매번 묻기 · SSO sites · ID visible) with its own log, 복제 and 지우기 behind •••; 「이름 바꾸기」 gathers the accounts
+  whose name or role holds the password (dots everywhere in settings, `leak` in the view), 「기록」 the log. The pane's 「저장할까요?」 is a card with a named box each and
   checks the name against the password as you type.
 - **Codex · agy 에서 ccm-show · ccm-browser** — with the browser feature on, both skills are also written to `~/.codex/skills`
   and `~/.gemini/config/skills` (where ccm-send's Codex · agy copies live), each only on a PC that has that CLI: the commands

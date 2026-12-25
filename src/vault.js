@@ -25,11 +25,12 @@ function originOf(u) {
 // as the password box, 12/17) would land in its transcript. Refused on save; one already saved is flagged and kept from sessions
 const leaks = (text, pw) => !!(pw && text && (pw.length >= 4 ? String(text).includes(pw) : String(text) === pw));
 const pwOf = (a) => { try { return dec(a.pw); } catch { return ''; } };
-const suspect = (a) => { const pw = pwOf(a); return leaks(a.label, pw) || leaks(a.role, pw); };
+const leakIn = (a) => { const pw = pwOf(a); return ['label', 'role'].filter((k) => leaks(a[k], pw)); }; // which of the two hold it: settings shows dots there
+const suspect = (a) => leakIn(a).length > 0;
 // what the settings page and the session commands get: never the password. sites :: other origins whose login goes through
 // this one (SSO: the service sends you to this origin's form). last :: the last login's outcome (login records it)
 const view = (a) => ({ id: a.id, origin: a.origin, label: a.label, role: a.role || '', note: a.note || '', user: a.user, policy: a.policy,
-  sites: a.sites || [], showId: !!a.showId, last: a.last || null, lastUsed: a.lastUsed || null, suspect: suspect(a) });
+  sites: a.sites || [], showId: !!a.showId, last: a.last || null, lastUsed: a.lastUsed || null, suspect: suspect(a), leak: leakIn(a) });
 const list = (origin) => load().filter((a) => !origin || a.origin === origin).map(view);
 // accounts that sign in elsewhere for this origin (its login goes to their origin): shown, never typed here
 const via = (origin) => load().filter((a) => a.origin !== origin && (a.sites || []).includes(origin)).map(view);
@@ -76,6 +77,12 @@ function check({ url, user, pw }) {
 }
 // who used which account where: never the password
 function log(e) { try { fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), ...e }) + '\n', { mode: 0o600 }); } catch { /* the login still happened */ } }
-function readLog(n = 30) { try { return fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-n).reverse().map((l) => JSON.parse(l)); } catch { return []; } }
+// a line keeps the name the account had then: one that held a password of that site (renamed since or not) reads as dots
+function readLog(n = 30) {
+  try {
+    const pws = load().map((a) => [a.origin, pwOf(a)]);
+    return fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-n).reverse().map((l) => JSON.parse(l)).map((l) => (pws.some(([o, pw]) => o === l.origin && leaks(l.label, pw)) ? { ...l, label: '••••••' } : l));
+  } catch { return []; }
+}
 
 module.exports = { init, originOf, list, via, save, remove, secret, touch, result, check, log, readLog, leaks, ADMIN };

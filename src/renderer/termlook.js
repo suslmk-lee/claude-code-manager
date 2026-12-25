@@ -1,5 +1,5 @@
 'use strict';
-/* global el, $, S, askConfirm, setHead, setRow, setPick */
+/* global el, $, S, askConfirm, setHead, setRow, setPick, setMore */
 // Terminal look: colour theme + font for every xterm in the app (Claude terminal and 셸). Saved in localStorage
 // ("termLook"), applied live. Themes are the usual 16-colour palettes; the first one keeps xterm's defaults.
 
@@ -159,80 +159,124 @@ function uiSwatch(a) { // mini app window: header strip with the accent dot, bod
 }
 // 설정 › 연결 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
 const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
-// 설정 › 연결 › 브라우저 로그인 계정 (src/vault.js, 실험 기능 'browser') :: 사이트별 · 권한별 계정. 비밀번호는 가리고, 「보기」는 Touch ID 뒤에 10초만
+// a ••• button with its few actions: [[text, fn, danger]]. A popover: 설정 is a modal dialog, where the app's right-click menu (#ctx) cannot be clicked
+function moreMenu(name, items, disabled) {
+  const pop = el('div', { class: 'plug-menu', popover: 'auto', 'data-own-esc': '' },
+    ...items.map(([text, fn, danger]) => el('button', { class: danger ? 'danger' : null, text, onclick: () => { pop.hidePopover(); fn(); } })));
+  const b = el('button', { class: 'plug-more', text: '•••', 'aria-label': `${name} 메뉴`, 'data-own-esc': '', disabled: disabled ? '' : null, onclick: () => {
+    pop.showPopover(); const r = b.getBoundingClientRect(), h = pop.offsetHeight;
+    pop.style.left = `${r.right - pop.offsetWidth}px`; pop.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`; pop.firstChild.focus();
+  } });
+  return el('span', {}, b, pop);
+}
+// 설정 › 연결 › 브라우저 로그인 계정 (src/vault.js, 실험 기능 'browser') :: 왼쪽에서 사이트, 오른쪽에 그 사이트의 계정. 비밀번호는 가리고, 「보기」는 Touch ID 뒤에 10초만.
+// 이름 · 역할에 비밀번호가 든 계정 (a.leak) 은 여기서도 점으로만 보이고, 「이름 바꾸기」 탭에서 한꺼번에 고친다
 function accountsPage() {
-  const list = el('div', { class: 'ccmy-notes' }), logBox = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
-  const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
-  const POL = { auto: '자동 입력', ask: '매번 묻기' };
+  const POL = { auto: '자동 입력', ask: '매번 묻기' }, DOTS = '••••••';
   const LAST = { ok: ['ok', '로그인 칸 넘어감'], rejected: ['bad', '거절된 듯 (로그인 칸 그대로)'], failed: ['bad', '넣지 못함'], declined: ['wait', '사용자가 거절'] };
+  const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, ''), bare = (o) => o.replace(/^https:\/\//, '');
   const when = (t) => new Date(t).toLocaleString(), who = (l) => (l.session === '사용자' ? '사용자' : `세션 ${String(l.session).slice(0, 8)}`);
-  const warn = el('p', { class: 'hint acct-warn' });
-  let log = [];
+  const day = (t) => { const d = new Date(t); return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); };
+  const shown = (a, k) => (a.leak.includes(k) ? DOTS : a[k]);
+  let all = [], log = [], tab = 'list', site = null, edit = null, adding = null; // edit: the account open in 고치기 · adding: what 추가 starts from
+  const tabs = el('div', { class: 'st-seg', role: 'tablist' }), body = el('div', {}), msg = el('p', { class: 'plug-msg bad', role: 'status', hidden: '' });
+  const say = (e) => { msg.textContent = e ? errText(e) : ''; msg.hidden = !e; };
+  const find = el('input', { type: 'search', placeholder: '사이트 · 이름 · ID 찾기', 'aria-label': '계정 찾기', autocomplete: 'off', spellcheck: 'false', oninput: () => { if (tab !== 'list') tab = 'list'; edit = adding = null; draw(); } });
+  const input = (v, ph, max) => el('input', { value: v || '', placeholder: ph, maxlength: max || null, autocomplete: 'off', spellcheck: 'false' });
+  const secret = (ph) => el('input', { type: 'password', placeholder: ph, autocomplete: 'new-password' });
+  const field = (nm, i) => el('label', { class: 'br-field' }, el('span', { class: 'nm', text: nm }), i);
+  const policy = (now, extra) => el('select', {}, ...[...(extra ? [['', extra]] : []), ...Object.entries(POL)].map(([k, v]) => el('option', { value: k, text: v, selected: k === now ? '' : null })));
+  const acts = (save, close, name) => { const err = el('span', { class: 'err', role: 'alert' });
+    return el('div', { class: 'acts' }, err, close ? el('button', { type: 'button', text: '닫기', onclick: close }) : null, el('button', { type: 'button', class: 'primary', text: name, onclick: async () => { try { await save(); } catch (e) { err.textContent = errText(e); } } })); };
   // 고치기 :: everything but the site. The name and role are what sessions see; the note only the user
-  const editor = (a, box) => {
-    const i = (v, ph, max) => el('input', { value: v || '', placeholder: ph, maxlength: max, autocomplete: 'off', spellcheck: 'false' });
-    const e = { label: i(a.label, '예: 조직 관리자', '40'), role: i(a.role, '예: 조직 보안 관리자 — login 으로 고를 수 있음', '40'), note: i(a.note, '만료일 · 용도 (세션에는 안 보임)', '200'),
-      sites: i(a.sites.map((o) => o.replace(/^https:\/\//, '')).join(' '), '로그인이 이 사이트로 넘어오는 서비스 주소 (띄어 써서 여럿)'), pw: el('input', { type: 'password', placeholder: '바꿀 때만', autocomplete: 'new-password' }),
-      showId: el('input', { type: 'checkbox', checked: a.showId ? '' : null }) };
-    const err = el('span', { class: 'err' }), row = (nm, input) => el('label', { class: 'br-field' }, el('span', { class: 'nm', text: nm }), input);
-    const save = async () => { try { await api.vaultSave({ id: a.id, label: e.label.value, role: e.role.value, note: e.note.value, sites: e.sites.value, showId: e.showId.checked, pw: e.pw.value || undefined }); fill(); } catch (x) { err.textContent = errText(x); } };
+  const editor = (a) => {
+    const v = (k) => (a.leak.includes(k) ? '' : a[k]);
+    const e = { label: input(v('label'), '예: 조직 관리자', '40'), role: input(v('role'), '예: 조직 보안 관리자', '40'), note: input(a.note, '만료일 · 용도 (세션에는 안 보임)', '200'), pw: secret('바꿀 때만'), policy: policy(a.policy),
+      sites: input(a.sites.map(bare).join(' '), '띄어 써서 여럿'), showId: el('input', { type: 'checkbox', checked: a.showId ? '' : null }) };
+    const save = async () => {
+      if (a.leak.includes('label') && !e.label.value.trim()) throw new Error('새 이름을 적어 주세요');
+      await api.vaultSave({ id: a.id, label: e.label.value, role: e.role.value, note: e.note.value, policy: e.policy.value, sites: e.sites.value, showId: e.showId.checked, pw: e.pw.value || undefined }); edit = null; await fill();
+    };
     const mine = log.filter((l) => (l.id ? l.id === a.id : l.origin === a.origin && l.label === a.label)).slice(0, 8);
-    box.querySelector('.acct-edit')?.remove();
-    box.append(el('div', { class: 'acct-edit' },
-      el('div', { class: 'grid' }, row('이름 — 세션(AI)에게 보임', e.label), row('역할 — 세션에게 보임', e.role), row('메모', e.note), row('새 비밀번호', e.pw)),
-      row('SSO :: 이 계정으로 로그인하는 다른 사이트', e.sites),
-      el('label', { class: 'look-check' }, e.showId, ' 이 계정의 ID 를 세션에게 보여 줌 — 점검 도구가 어느 ID 가 어느 역할인지 적어야 할 때'),
-      el('div', { class: 'acts' }, err, el('button', { text: '닫기', onclick: () => box.querySelector('.acct-edit').remove() }), el('button', { class: 'primary', text: '저장', onclick: save })),
-      el('div', { class: 'acct-log' }, el('span', { class: 'nm', text: '이 계정의 최근 기록' }), ...(mine.length ? mine.map((l) => el('div', { text: `${when(l.t)} · ${who(l)} · ${l.result}` })) : [el('div', { text: '없음' })]))));
-    e.label.focus();
+    return el('div', { class: 'acct-edit' },
+      el('div', { class: 'grid' }, field('이름 (세션에 보임)', e.label), field('역할 (세션에 보임)', e.role), field('새 비밀번호', e.pw), field('로그인할 때', e.policy)),
+      field('메모', e.note), field('이 계정으로 로그인하는 다른 사이트 (SSO)', e.sites),
+      el('label', { class: 'look-check' }, e.showId, ' 이 계정의 ID 를 세션에게 보여 줌'),
+      acts(save, () => { edit = null; draw(); }, '저장'),
+      el('div', { class: 'acct-log' }, el('span', { class: 'nm', text: '이 계정의 최근 기록' }), ...(mine.length ? mine.map((l) => el('div', { text: `${when(l.t)} · ${who(l)} · ${l.result}` })) : [el('div', { text: '없음' })])));
   };
   const card = (a) => {
-    const pw = el('span', { class: 'hint acct-pw', text: '••••••' }), st = a.last && LAST[a.last.result];
-    const box = el('div', { class: 'acct' + (a.policy === 'ask' ? ' ask' : '') + (a.suspect ? ' suspect' : '') });
-    box.append(el('div', { class: 'acct-row' },
-      el('i', { class: 'dot ' + (st ? st[0] : 'none'), 'data-tip': st ? `마지막 로그인 :: ${st[1]} · ${when(a.last.t)}` : '세션이 아직 로그인하지 않음' }),
-      el('span', { class: 'who' }, el('b', { text: a.label }), a.role ? el('span', { class: 'chip', text: a.role }) : null,
-        a.suspect ? el('span', { class: 'chip bad', text: '이름에 비밀번호', 'data-tip': '이름이나 역할에 이 계정의 비밀번호가 들어 있습니다. 세션에는 이 계정을 보여 주지 않습니다 — 고치기에서 바꿔 주세요' }) : null,
-        el('span', { class: 'id', text: a.user + (a.showId ? ' · 세션에 보임' : ''), 'data-tip': a.note || null }), a.note ? el('span', { class: 'id', text: `· ${a.note}` }) : null),
-      el('span', { class: 'id', text: a.lastUsed ? when(a.lastUsed) : '안 씀', 'data-tip': '마지막으로 넣은 때' }), pw,
-      el('select', { onchange: async (e) => { try { await api.vaultSave({ id: a.id, policy: e.target.value }); fill(); } catch (err) { msg.textContent = errText(err); } } },
-        ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v, selected: k === a.policy ? '' : null }))),
-      el('button', { text: '보기', onclick: async () => { try { pw.textContent = await api.vaultReveal(a.id); setTimeout(() => { pw.textContent = '••••••'; }, 10000); } catch (err) { msg.textContent = errText(err); } } }),
-      el('button', { text: '고치기', onclick: () => editor(a, box) }),
-      el('button', { text: '복제', 'data-tip': '같은 사이트 · 역할로 아래 추가 칸을 채움 (ID · 비밀번호는 새로)', onclick: () => { f.url.value = a.origin; f.role.value = a.role; f.label.value = ''; f.policy.value = a.policy; f.label.focus(); } }),
-      el('button', { class: 'x', text: '×', 'aria-label': '삭제', onclick: async () => { if (confirm(`${a.origin} · ${a.label} 계정을 지울까요?`)) { await api.vaultRemove(a.id); fill(); } } })));
-    return box;
+    const st = a.last && LAST[a.last.result], name = shown(a, 'label'), pw = el('span', { class: 'acct-pw' });
+    const reveal = async () => { try { pw.textContent = await api.vaultReveal(a.id); say(); setTimeout(() => { pw.textContent = ''; }, 10000); } catch (e) { say(e); } };
+    const drop = async () => { if (await askConfirm(`${bare(a.origin)} 의 "${name}" 계정 (${a.user}) 을 지울까요?`, { title: '계정 지우기', ok: '지우기' })) { try { await api.vaultRemove(a.id); await fill(); } catch (e) { say(e); } } };
+    return el('div', { class: 'acct' },
+      el('div', { class: 'acct-top' }, el('i', { class: 'acct-dot ' + (st ? st[0] : ''), 'data-tip': st ? `마지막 로그인 :: ${st[1]} · ${when(a.last.t)}` : '세션이 아직 로그인하지 않음' }),
+        el('b', { text: name }), a.role ? el('span', { class: 'chip', text: shown(a, 'role') }) : null, a.leak.length ? el('span', { class: 'chip warn', text: `${a.leak.includes('label') ? '이름' : '역할'}에 비밀번호` }) : null,
+        el('span', { class: 'when', text: a.lastUsed ? day(a.lastUsed) : '안 씀', 'data-tip': a.lastUsed ? `마지막으로 넣은 때 :: ${when(a.lastUsed)}` : null })),
+      el('div', { class: 'acct-sub' }, el('span', { class: 'id', text: [a.user + (a.showId ? ' (세션에 보임)' : ''), POL[a.policy], st && st[0] === 'bad' && st[1], a.note].filter(Boolean).join(' · ') }), pw,
+        el('button', { type: 'button', text: '비밀번호 보기', onclick: reveal }),
+        el('button', { type: 'button', text: '고치기', 'aria-expanded': String(edit === a.id), onclick: () => { edit = edit === a.id ? null : a.id; draw(); body.querySelector('.acct-edit input')?.focus(); } }),
+        moreMenu(name, [['복제', () => { adding = { url: a.origin, role: a.leak.includes('role') ? '' : a.role, policy: a.policy }; draw(); focusAdd(); }], ['지우기', drop, true]])),
+      edit === a.id ? editor(a) : null);
+  };
+  const focusAdd = () => [...body.querySelectorAll('.acct-add input')].find((i) => !i.value)?.focus();
+  const addForm = () => {
+    const f = { url: input(adding?.url, 'https://…'), label: input('', '예: 데모', '40'), role: input(adding?.role, '선택, 예: 조직 관리자', '40'), user: input(''), pw: secret(''), policy: policy(adding?.policy, '기본 (관리자는 매번 묻기)') };
+    const save = async () => { const a = await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, role: f.role.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); site = a.origin; adding = null; find.value = ''; await fill(); };
+    return el('div', { class: 'acct-add' }, el('h3', { text: '계정 추가' }), field('로그인 페이지 주소', f.url),
+      el('div', { class: 'grid' }, field('이름 (세션에 보임)', f.label), field('역할 (세션에 보임)', f.role), field('ID', f.user), field('비밀번호', f.pw)), field('로그인할 때', f.policy),
+      el('p', { class: 'hint', text: '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.' }),
+      acts(save, all.length ? () => { adding = null; draw(); } : null, '추가'));
+  };
+  const listTab = () => {
+    if (!all.length) return [el('p', { class: 'hint', text: '저장한 계정이 없습니다. 여기서 추가하거나, 브라우저 칸에서 직접 로그인하면 저장할지 묻습니다.' }), addForm()];
+    const q = find.value.trim().toLowerCase(), by = new Map(), hit = (a) => [bare(a.origin), a.user, a.note, ...['label', 'role'].filter((k) => !a.leak.includes(k)).map((k) => a[k])].some((t) => t.toLowerCase().includes(q));
+    for (const a of all) if (!q || hit(a)) by.set(a.origin, [...(by.get(a.origin) || []), a]);
+    if (!by.size && !adding) return [el('p', { class: 'hint', text: `「${find.value.trim()}」에 맞는 계정이 없습니다.` })];
+    if (!by.has(site)) site = by.keys().next().value;
+    const mine = by.get(site) || [], sso = [...new Set(mine.flatMap((a) => a.sites))].map(bare);
+    return [el('div', { class: 'acct-two' },
+      el('nav', { 'aria-label': '사이트' }, ...[...by].map(([o, as]) => el('button', { type: 'button', 'aria-current': o === site && !adding ? 'true' : null, 'data-site': o, onclick: () => { site = o; edit = adding = null; say(); draw(); [...body.querySelectorAll('[data-site]')].find((b) => b.dataset.site === o)?.focus(); } },
+        el('span', { class: 'o', text: bare(o) }), as.some((a) => a.leak.length) ? el('i', { class: 'acct-dot wait', 'data-tip': '이름이나 역할에 비밀번호가 들어 있는 계정이 있음' }) : null, el('small', { text: String(as.length) })))),
+      el('div', { class: 'acct-pane' }, ...(adding ? [addForm()] : [el('h3', { text: bare(site) }), sso.length ? el('p', { class: 'hint', text: `이 로그인을 쓰는 사이트: ${sso.join(' · ')}` }) : null, ...mine.map(card)].filter(Boolean))))];
+  };
+  const renameTab = () => {
+    const rows = all.filter((a) => a.leak.length).map((a) => ({ a, in: a.leak.map((k) => [k, input('', k === 'label' ? '새 이름, 예: 관리자' : '새 역할', '40')]), err: el('span', { class: 'err', role: 'alert' }) }));
+    const save = async () => {
+      let left = false;
+      for (const r of rows) {
+        const set = r.in.filter(([, i]) => i.value.trim()); r.err.textContent = '';
+        if (!set.length || r.done) continue;
+        try { await api.vaultSave({ id: r.a.id, ...Object.fromEntries(set.map(([k, i]) => [k, i.value])) }); r.done = true; } catch (e) { left = true; r.err.textContent = errText(e); }
+      }
+      if (!left) await fill(); // one refused: the rows stay as typed, with why
+    };
+    return [el('p', { class: 'hint', text: '이름과 역할은 세션에 보이는 글입니다. 비밀번호 대신 어떤 계정인지 알 수 있는 말로 바꿔 주세요. 바꾸기 전에는 세션이 이 계정을 쓸 수 없습니다.' }),
+      el('div', { class: 'plug-list' }, ...rows.map((r) => el('div', { class: 'acct-fix' }, el('b', { text: bare(r.a.origin) }), el('span', { class: 'id', text: r.a.user }), el('div', {}, ...r.in.map(([k, i]) => { i.setAttribute('aria-label', `${bare(r.a.origin)} ${r.a.user} ${k === 'label' ? '새 이름' : '새 역할'}`); return i; }), r.err)))),
+      el('div', { class: 'acct-acts' }, el('button', { type: 'button', class: 'primary', text: '적은 것 저장', onclick: save }))];
+  };
+  const logTab = () => {
+    return [log.length ? el('div', { class: 'ccmy-notes' }, ...log.slice(0, 30).map((l) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: l.result.split(':')[0] }),
+      el('span', { text: `${when(l.t)} · ${bare(l.origin)} · ${l.label} · ${who(l)}`, 'data-tip': l.result })))) : el('p', { class: 'hint', text: '기록이 없습니다.' })];
+  };
+  const draw = () => {
+    const bad = all.filter((a) => a.leak.length).length;
+    if (tab === 'fix' && !bad) tab = 'list';
+    tabs.replaceChildren(...[['list', `계정 ${all.length}`], ...(bad ? [['fix', `이름 바꾸기 ${bad}`]] : []), ['log', '기록']].map(([k, t]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), text: t, onclick: () => { tab = k; edit = adding = null; say(); draw(); tabs.querySelector('[aria-selected="true"]').focus(); } })));
+    const top = body.querySelector('nav')?.scrollTop || 0;
+    body.replaceChildren(...{ list: listTab, fix: renameTab, log: logTab }[tab]());
+    const nav = body.querySelector('nav'); if (nav) nav.scrollTop = top;
   };
   const fill = async () => {
-    const all = await api.vaultList();
-    log = await api.vaultLog();
-    const by = new Map();
-    for (const a of all.sort((x, y) => x.origin.localeCompare(y.origin) || x.label.localeCompare(y.label))) by.set(a.origin, [...(by.get(a.origin) || []), a]);
-    const bad = all.filter((a) => a.suspect).length;
-    warn.textContent = bad ? `이름이나 역할에 비밀번호가 들어간 계정이 ${bad}개 있습니다 (빨간 표시). 세션에는 보이지 않게 막았으니 고치기에서 이름을 바꿔 주세요.` : '';
-    list.replaceChildren(...(all.length ? [...by].map(([o, as]) => {
-      const sso = [...new Set(as.flatMap((a) => a.sites))].map((x) => x.replace(/^https:\/\//, ''));
-      return el('div', { class: 'acct-site' }, el('div', { class: 'acct-site-hd' }, el('b', { text: o.replace(/^https:\/\//, '') }), el('span', { text: `${as.length}개${sso.length ? ` · SSO: ${sso.join(' · ')}` : ''}` })), ...as.map(card));
-    }) : [el('p', { class: 'hint', text: '저장한 계정이 없습니다. 아래에서 추가하거나, 브라우저 칸에서 직접 로그인하면 저장할지 묻습니다.' })]));
-    logBox.replaceChildren(...(log.length ? log.slice(0, 15).map((l) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: l.result.split(':')[0] }),
-      el('span', { text: `${when(l.t)} · ${l.origin.replace(/^https:\/\//, '')} · ${l.label} · ${who(l)}`, 'data-tip': l.result })))
-      : [el('p', { class: 'hint', text: '기록이 없습니다.' })]));
+    try { [all, log] = await Promise.all([api.vaultList(), api.vaultLog()]); } catch (e) { return say(e); }
+    all.sort((x, y) => x.origin.localeCompare(y.origin, undefined, { numeric: true }) || x.label.localeCompare(y.label)); draw();
   };
-  const f = { url: el('input', { placeholder: '로그인 페이지 주소 (https://…)', autocomplete: 'off' }), label: el('input', { placeholder: '이름 — 세션에 보임 (비밀번호 말고)', maxlength: '40', autocomplete: 'off' }),
-    role: el('input', { placeholder: '역할 (선택, 예: 조직 관리자)', maxlength: '40', autocomplete: 'off' }),
-    user: el('input', { placeholder: 'ID', autocomplete: 'off', spellcheck: 'false' }), pw: el('input', { type: 'password', placeholder: '비밀번호', autocomplete: 'new-password' }),
-    policy: el('select', { style: 'width:auto' }, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
-  const add = async () => { try { await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, role: f.role.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); f.label.value = f.role.value = f.user.value = f.pw.value = ''; msg.textContent = ''; fill(); } catch (e) { msg.textContent = errText(e); } };
+  const [q, more] = setMore('세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 이름 · 역할 · 마지막 결과만 보이고 (ID 는 허락한 계정만) ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다.');
   fill();
-  return el('div', {},
+  return el('div', { class: 'plug' },
+    el('div', { class: 'plug-top acct-bar' }, tabs, find, q, el('button', { type: 'button', class: 'primary', text: '+ 추가', onclick: () => { tab = 'list'; edit = null; adding = {}; say(); draw(); focusAdd(); } })), more, msg, body,
     setRow('Claude 가 조작할 때 브라우저 칸', '필요할 때만 :: 화면을 가리지 않고 뒤에서 조작합니다.', setPick([['', '필요할 때만 열기'], ['always', '항상 열기']], LOOK.browserOpen === 'always' ? 'always' : '', (v) => { LOOK.browserOpen = v; applyLook(); }),
-      '필요할 때만(기본) :: 주소 줄의 「브라우저」 버튼에 하는 일을 보여 주고, 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.'),
-    setHead('계정', '세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 이름 · 역할 · 마지막 결과만 보이고 (ID 는 허락한 계정만) ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다.'),
-    warn, list,
-    setHead('계정 추가', '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.'),
-    el('div', { class: 'ccmy-note-add' }, f.url), el('div', { class: 'ccmy-note-add' }, f.label, f.role), el('div', { class: 'ccmy-note-add' }, f.user, f.pw, f.policy, el('button', { text: '추가', onclick: add })), msg,
-    el('p', { class: 'hint', text: '이름과 역할은 세션에 보입니다. 비밀번호를 넣지 마세요.' }),
-    setHead('최근 기록', '비밀번호는 기록하지 않습니다.'), logBox);
+      '필요할 때만(기본) :: 주소 줄의 「브라우저」 버튼에 하는 일을 보여 주고, 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.'));
 }
 // 설정 › 플러그인 (src/plugins.js) :: 설치됨 (업데이트가 위) · 둘러보기 (찾기 + 분류) · 마켓플레이스. 줄을 누르면 그 자리에서 자세히, ••• 은 끄기 · 삭제
 let pluginProfile = 'default', pluginTab = 'installed';
@@ -245,17 +289,8 @@ function pluginsPage() {
   const all = () => (last?.markets || []).flatMap((m) => m.plugins.map((p) => ({ ...p, market: m.name })));
   const catOf = (p) => PLUGIN_CATS[p.category] || '기타';
   const say = (t, bad) => { msg.textContent = t; msg.hidden = !t; msg.classList.toggle('bad', !!bad); };
-  const menu = (p) => { // a popover: 설정 is a modal dialog, where the app's right-click menu (#ctx) cannot be clicked
-    const pop = el('div', { class: 'plug-menu', popover: 'auto', 'data-own-esc': '' },
-      el('button', { text: p.enabled ? '끄기' : '켜기', onclick: () => { pop.hidePopover(); run(p, p.enabled ? 'disable' : 'enable'); } }),
-      el('button', { class: 'danger', text: '삭제', onclick: async () => { pop.hidePopover();
-        if (await askConfirm(`"${p.name}" 플러그인을 삭제할까요?\n새로 시작하는 세션부터 쓸 수 없습니다. 다시 설치할 수 있습니다.`, { title: '플러그인 삭제', ok: '삭제' })) run(p, 'uninstall'); } }));
-    const b = el('button', { class: 'plug-more', text: '•••', 'aria-label': `${p.name} 메뉴`, 'data-own-esc': '', disabled: busy ? '' : null, onclick: () => {
-      pop.showPopover(); const r = b.getBoundingClientRect(), h = pop.offsetHeight;
-      pop.style.left = `${r.right - pop.offsetWidth}px`; pop.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`; pop.firstChild.focus();
-    } });
-    return el('span', {}, b, pop);
-  };
+  const menu = (p) => moreMenu(p.name, [[p.enabled ? '끄기' : '켜기', () => run(p, p.enabled ? 'disable' : 'enable')],
+    ['삭제', async () => { if (await askConfirm(`"${p.name}" 플러그인을 삭제할까요?\n새로 시작하는 세션부터 쓸 수 없습니다. 다시 설치할 수 있습니다.`, { title: '플러그인 삭제', ok: '삭제' })) run(p, 'uninstall'); }, true]], busy);
   const row = (p, browse) => {
     const on = open.has(p.id), mine = p.scope === 'user', has = p.installed !== null;
     const note = [browse ? p.market : p.update ? `${p.installed} → ${p.version}` : p.installed, p.enabled === false && '꺼짐', has && !mine && '프로젝트에 설치됨', p.gone && '마켓플레이스에 없음'].filter(Boolean).join(' · ');

@@ -64,8 +64,11 @@ test('vault: a label or role holding the password is refused; one already saved 
   all.push({ id: 'old', origin: 'https://kosmos.example.com', label: 'Qwer1234', user: 'boss@x.io', policy: 'ask', pw: Buffer.from(`enc:${Buffer.from('Qwer1234').toString('hex')}`).toString('base64') });
   fs.writeFileSync(f, JSON.stringify(all));
   assert.equal(vault.list('https://kosmos.example.com').find((a) => a.id === 'old').suspect, true);
+  assert.deepEqual(vault.list().find((a) => a.id === 'old').leak, ['label']); assert.deepEqual(vault.list().find((a) => a.id === ed.id).leak, []);
+  vault.log({ id: 'old', session: 's1', origin: 'https://kosmos.example.com', label: 'Qwer1234', result: '입력' });
   vault.save({ id: 'old', label: '조직 관리자', role: '조직 관리자' }); // fixed in settings
   assert.equal(vault.list('https://kosmos.example.com').find((a) => a.id === 'old').suspect, false);
+  assert.equal(vault.readLog()[0].label, '••••••'); // the name it had is still dots after the fix
   vault.result(ed.id, 'rejected');
   assert.equal(vault.list('https://kosmos.example.com').find((a) => a.id === ed.id).last.result, 'rejected');
   assert.deepEqual(vault.via('https://akashiq.example.com').map((a) => a.id), [ed.id]); // SSO: shown on the service, typed on the IdP
