@@ -698,7 +698,7 @@ function arcStrips() {
 }
 const rgbOf = (c) => { const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); g.fillStyle = c.trim(); g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join(','); };
 const tabIcon = (s, st, n) => { const k = cliKey(s), bg = s.bgWork && st === 'idle' && !fresh(s); // bg: the turn is over but background work it started still runs
-  const spin = (s.live || s.local) && (st === 'working' || st === 'busy' || bg), lap = bg ? 3200 : 1100; // the arc keeps the clock's phase, so a redrawn tab goes on turning instead of starting over
+  const spin = (s.live || s.local) && (st === 'working' || st === 'busy' || bg), lap = bg ? 5500 : 2750; // the arc keeps the clock's phase, so a redrawn tab goes on turning instead of starting over
   return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}${bg ? ' bgw' : ''}`, 'data-tip': TAB_LOGO[k] + (bg ? '\n턴은 끝남 · 백그라운드 작업 진행 중' : '') },
   el('img', { src: `who-icons/${k}.png`, alt: '' }), spin ? el('i', { class: 'arc', style: `--tic-t:-${Date.now() % lap}ms` }) : null, n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null); };
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
