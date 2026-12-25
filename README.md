@@ -550,6 +550,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   session's pending tool call (the last tool_use with no result) goes up as `menu`; the phone sends `kind: key`
   (`1@<tool id>` / `esc@<tool id>`), pressed only while that same menu is up; approving a call that hits the forbidden
   list, "always allow" and plan approval stay on the Mac. Text sent to a session with a menu up is refused.
+  The server takes this from one main PC only: any other CCM gets a 409 whose `error` is shown in 설정 › 연결 › 폰 (no
+  notification); its 15 s tick goes on, so it joins by itself once it is the main PC. Sessions of a 원격 PC go up too, with that
+  PC's name (`pc`); instructions, menus, 켜기 · 끄기 and the conversation go over to that PC, except to a Codex session there.
   Pictures a session put up with ccm-show (`src/shown.js` keeps the last 20 per session in `userData/shown.json`, only those that
   opened) sit in the phone's conversation as `k: show` items (name and time, never the path; png · jpg · webp · gif). When the
   phone taps one, the sync answer's `files` asks for it and it goes up as raw bytes (`POST /ccm/file`), at most 900 KB: a larger

@@ -118,8 +118,10 @@ function sendTab() { // ccm-send new 로 만든 세션 (src/ccmsend.js)
     setRow('끝난 세션 정리', '회신한 뒤 이 시간 동안 새 지시가 없으면 보관합니다.', setPick([[0, '끔'], [6, '6시간'], [12, '12시간'], [24, '24시간'], [72, '72시간']], LOOK.sendArchiveHours ?? 24, (h) => { LOOK.sendArchiveHours = h; applyLook(); api.ccmsendArchiveHours(h).catch(() => {}); }),
       '기본은 24시간입니다. 만든 세션에 (회신) 을 보낸 뒤 지시도 활동도 없으면 끝내고 보관합니다 (세션 목록 › 보관함). 일하는 중 · 답 기다림 · 지금 화면에 띄운 세션은 건너뜁니다. 대화 기록은 남고, 다시 보내면 꺼내서 켭니다.'));
 }
+const phoneNo = el('p', { class: 'st-p st-no', role: 'status', hidden: '' }); // why the server turned this PC away (it takes 폰 원격 from the main PC only): one node, so it changes under an open page
+api.onRemoteRefused((text) => { phoneNo.textContent = text; phoneNo.hidden = !text; });
 function phoneTab() {
-  return el('div', {}, setHead('QuantumMate 모바일'),
+  return el('div', {}, setHead('QuantumMate 모바일'), phoneNo,
     setRow('폰에서 세션 보기 · 지시 받기', '세션 목록과 알림을 QuantumMate 서버로 보냅니다. 팀앱에 로그인되어 있어야 합니다.', lookSwitch('remote', false, (on) => api.remoteSet(on).catch(() => {})),
       '켜 두면 15초마다 세션 목록(이름 · 폴더 이름 · 상태 · 질문)을 QuantumMate 서버에 올리고, 입력 대기 · 작업 완료를 QuantumMate 알림으로 보냅니다. 폰 앱에서 보낸 지시는 실행 중인 백그라운드 세션에만 입력되고, 입력될 때 이 PC 에 알림이 뜹니다. 10분 넘게 지난 지시는 버립니다.'));
 }
@@ -162,7 +164,7 @@ function setPages() {
       ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage, '다른 PC 등록 원격 로그인 ssh 공개키 주소 tailscale']] : []),
       ['phone', '폰', phoneTab],
       ...(LAB_ON.has('browser') ? [['accounts', '브라우저 로그인', accountsPage, '계정 비밀번호 사이트 조작 항상 열기 sso']] : [])],
-    async () => { const ms = LAB_ON.has('remote') ? await api.machines().catch(() => []) : null; return [...(ms ? ['원격 PC ', el('b', { text: ms.length ? `${ms.length}대 중 ${ms.filter((m) => m.status === 'online').length}대 연결됨` : '없음' }), ' · '] : []), '폰 ', onOff(LOOK.remote === 'on')]; }],
+    async () => { const ms = LAB_ON.has('remote') ? await api.machines().catch(() => []) : null; return [...(ms ? ['원격 PC ', el('b', { text: ms.length ? `${ms.length}대 중 ${ms.filter((m) => m.status === 'online').length}대 연결됨` : '없음' }), ' · '] : []), '폰 ', LOOK.remote === 'on' && !phoneNo.hidden ? el('b', { text: '이 PC 는 메인 PC 아님' }) : onOff(LOOK.remote === 'on')]; }],
     ['플러그인', 'plugins', [['plugins', '플러그인', pluginsPage, '설치 업데이트 둘러보기 마켓플레이스 plugin']], () => ['프로필마다 따로 설치되고, 새로 시작하는 Claude Code 세션부터 적용됩니다']],
     ['앱', 'info', [['info', '버전', infoTab], ['keys', '단축키', keysPage], ['lab', '실험 기능', labTab, '코드 협업 모드 브라우저 조작 원격 pc 업무 건 스킬 보관함']],
       () => [el('b', { text: `v${api.appVersion}` }), UPD?.newer ? ` · 새 버전 v${UPD.version} 있음` : '', ' · 바뀐 설정은 바로 적용되고 저장됩니다']],
