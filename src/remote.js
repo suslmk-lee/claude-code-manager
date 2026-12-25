@@ -4,6 +4,7 @@
 //   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (설정 › 연결 › 폰)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
+//   POST /ccm/file?session=&id=   폰이 누른 그림 (sync 응답의 files) :: 바이트 그대로, 못 올리면 {error}. ccm-show 로 띄운 것만 (shown.js)
 //   POST /ccm/wait → {wake}   깨우기 (12/2) :: 서버가 붙잡아 두다가 폰이 지시를 넣거나 세션 상세를 열면 바로 돌려줌 → 곧장 sync (waitLoop)
 // 지시는 실행 중인 백그라운드 세션 (canSend, attach) 과 CCM 탭이 가진 세션 (tab :: 터미널 탭 · 대화 탭, 11/30) 에 넣는다. 결과는 다음 sync 의 done 으로 보고. 실패는 조용히 버리고 다음 틱에 다시
 // 15초 폴링 (목록) + 깨우기 (폰이 기다리는 일 :: 지시 · 세션 상세는 1~2초). 서버가 깨우기를 모르면 (404) 폴링만
@@ -19,16 +20,17 @@ let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
 //   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
 //   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk · 메뉴 menuOf), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬),
+//   shown: (sessionId) => [{id, file, at}], picture: (file) => Promise<{type, data}> (shown.js),
 //   sendKey: ({short, cwd, raw, profile}) => Promise (백그라운드 attach 에 키), tabKey: (sessionId, raw) => Promise (터미널 탭에 키) }
 let timer = null, busy = false;
 const done = []; // 다음 sync 에 보낼 결과
 
-async function call(path, body, ms = 10000) {
+async function call(path, body, ms = 10000, type = null) { // type :: 본문이 JSON 이 아니라 바이트일 때
   const c = collect();
   if (!c) return null;
   return fetcher(c.endpoint.replace(/\/+$/, '') + path, {
-    method: 'POST', headers: { authorization: 'Bearer ' + c.token, 'content-type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
+    method: 'POST', headers: { authorization: 'Bearer ' + c.token, 'content-type': type || 'application/json' },
+    body: type ? body : JSON.stringify(body), signal: AbortSignal.timeout(ms),
   });
 }
 async function post(path, body) {
@@ -172,8 +174,20 @@ function outMsg(cmd) {
   }
   return text.trim() ? { to, text: text.trim() } : null;
 }
-// name :: 이 세션 이름 (보낸 메시지의 from)
-function viewItems(turns, maxTurns = 10, name = '') {
+// ccm-show 로 띄운 그림을 띄운 때의 자리에. 경로는 보내지 않는다. text 는 옛 앱에서 글로 보이게.
+// 읽어 온 첫 차례보다 앞선 것은 뺀다 (자리가 없어 맨 위에 몰림)
+const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
+function putShown(items, turns, shown) {
+  const from = Date.parse(turns[0]?.ts);
+  for (const x of shown) {
+    const name = mask(String(x.file).split(/[\\/]/).pop());
+    if (!PICTURE.test(x.file) || x.at < from) continue;
+    const i = items.findIndex((y) => Date.parse(y.ts) > x.at);
+    items.splice(i < 0 ? items.length : i, 0, { k: 'show', id: x.id, name, text: `시안 :: ${name}`, ts: new Date(x.at).toISOString() });
+  }
+}
+// name :: 이 세션 이름 (보낸 메시지의 from), shown :: 이 세션이 띄운 파일 (shown.js, 오래된 것부터)
+function viewItems(turns, maxTurns = 10, name = '', shown = []) {
   const items = [];
   for (const t of turns) {
     if (t.role === 'user') {
@@ -186,6 +200,7 @@ function viewItems(turns, maxTurns = 10, name = '') {
       items.push(o ? { k: 'msg', dir: 'out', from: name, to: o.to, text: cut(mask(o.text), 4000), ts: t.ts } : { k: 'tool', name: t.name, text: cut(mask(String(t.text || '').split('\n')[0]), 120), ts: t.ts });
     } else if (t.role === 'result') { const open = items.find((x) => (x.k === 'tool' || (x.k === 'msg' && x.dir === 'out')) && x.ok === undefined); if (open) open.ok = !t.isError; } // 결과는 성공 여부만 (보낸 메시지도: 보내졌는지)
   }
+  putShown(items, turns, shown);
   let n = 0, start = 0; // 끝에서 10번째 내 지시부터
   for (let i = items.length - 1; i >= 0; i--) if (items[i].k === 'me' && ++n === maxTurns) { start = i; break; }
   return items.slice(start).slice(-150);
@@ -257,6 +272,18 @@ async function runKey(c, s) {
   return { ok: true, note: word };
 }
 
+// 폰이 누른 그림 올리기 :: 그 세션이 띄운 기록에 있는 id 의 그림만. 못 올리면 까닭 한 줄
+async function sendFile({ session, id }, s) {
+  const to = `/ccm/file?session=${encodeURIComponent(session)}&id=${encodeURIComponent(id)}`;
+  let p;
+  try {
+    const x = s?.sessionId && deps.shown?.(s.sessionId).find((y) => y.id === id && PICTURE.test(y.file));
+    if (!x) throw new Error('띄운 기록에 없는 그림입니다');
+    p = await deps.picture(x.file);
+  } catch (e) { return call(to, { error: String(e.message || e).slice(0, 200) }); }
+  return call(to, p.data, 30000, p.type);
+}
+
 async function tick() {
   if (busy || !deps) return;
   busy = true;
@@ -275,8 +302,9 @@ async function tick() {
     for (const short of res?.views || []) { // 폰이 보고 있는 세션의 대화
       const s = sessions.find((x) => x.id === short);
       const tr = s?.sessionId && await deps.transcript?.(s.sessionId).catch(() => null);
-      if (tr) await post('/ccm/view', { session: short, items: viewItems(tr.turns || [], 10, s.name || '') }).catch(() => {});
+      if (tr) await post('/ccm/view', { session: short, items: viewItems(tr.turns || [], 10, s.name || '', deps.shown?.(s.sessionId)) }).catch(() => {});
     }
+    for (const f of res?.files || []) await sendFile(f, sessions.find((x) => x.id === f.session)).catch(() => {}); // 폰이 누른 그림 (옛 서버에는 없음)
   } catch { /* 창이 아직 없음 등 :: 다음 틱 */ } finally { busy = false; }
 }
 
