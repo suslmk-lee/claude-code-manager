@@ -624,6 +624,25 @@ test('repoDiff: what changed in the folder between the request and the answer (C
     assert.equal((await data.repoDiff(d, +at(10), +at(4))).files.length, 2); // no commit before it: from nothing
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+test('일하는 중에 사람이 보낸 글 (queued_command) 은 사용자 차례, 알림 · 서브에이전트 회신은 아님', async () => {
+  const q = (prompt, a = {}, d = {}) => JSON.stringify({ type: 'attachment', timestamp: '2026-12-25T01:00:00.000Z', uuid: 'q', attachment: { type: 'queued_command', commandMode: 'prompt', prompt, origin: { kind: 'human' }, ...a }, ...d });
+  const lines = [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '진행할까요?' }] } }),
+    q('잠깐 중지합시다.'),
+    q([{ type: 'text', text: '이 화면' }, { type: 'image', source: {} }]),
+    q('알림', { commandMode: 'task-notification', origin: { kind: 'task-notification' } }),
+    q('회신', { origin: { kind: 'peer' }, isMeta: true }), q('회신', { origin: { kind: 'peer' } }), q('메타', { isMeta: true }), q('메타', {}, { isMeta: true }), q('곁가지', {}, { isSidechain: true }),
+    JSON.stringify({ type: 'attachment', attachment: { type: 'skill_listing' } }),
+  ];
+  const turns = []; for (const l of lines) data.ingestTurn(l, turns);
+  assert.deepEqual(turns.slice(1).map((t) => [t.role, t.text, t.images, t.ts]), [['user', '잠깐 중지합시다.', undefined, '2026-12-25T01:00:00.000Z'], ['user', '이 화면', 1, '2026-12-25T01:00:00.000Z']]);
+  assert.deepEqual(require('../src/remote').viewItems(turns).map((x) => [x.k, x.text]), [['ai', '진행할까요?'], ['me', '잠깐 중지합시다.'], ['me', '이 화면']]);
+  const sid = 'dddddddd-1111-2222-3333-555555555555';
+  fs.writeFileSync(path.join(projA, sid + '.jsonl'), lines.join('\n') + '\n');
+  const tail = await data.tailTurns(sid);
+  assert.deepEqual(tail.slice(1).map((t) => t.text), ['잠깐 중지합시다.', '이 화면']);
+  assert.equal(require('../src/remote').lastAsk(tail), null); // 질문에 이미 답함
+});
 test('testSum: counted only when the output says so', () => {
   assert.deepEqual(data.testSum('ℹ tests 5\nℹ pass 4\nℹ fail 1\n'), { pass: 4, fail: 1 });
   assert.deepEqual(data.testSum('Test Files  1 passed (1)\n     Tests  2 failed | 7 passed (9)\n'), { pass: 7, fail: 2 });
