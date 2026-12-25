@@ -6,7 +6,7 @@ const { lockWatch, appended, clip, findBin } = require('./codex');
 
 const HOME = process.env.AGY_HOME || path.join(os.homedir(), '.gemini', 'antigravity-cli');
 const BRAIN = path.join(HOME, 'brain'), PRESENCE = path.join(HOME, 'presence'), INDEX = 'conversation_summaries.db';
-// agy 실행 파일 :: 앱은 로그인 셸의 PATH 를 못 받으니 설치 자리를 직접 본다 (설치 스크립트는 ~/.local/bin)
+// agy 실행 파일 :: 설치 자리를 먼저, 없으면 PATH (설치 스크립트는 ~/.local/bin)
 const bin = () => findBin('agy', 'CCM_AGY_BIN', [path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']);
 // 계정 한도 :: `agy usage --json` 의 묶음 (같은 한도를 나눠 쓰는 모델들) 별 남은 비율 → 사용률. 앱이 한도 띠에 1분마다 부른다
 function usage() {

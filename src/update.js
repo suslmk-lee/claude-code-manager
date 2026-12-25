@@ -99,7 +99,13 @@ async function installMac(dmg, target, { pid = process.pid, relaunch = true } = 
   const want = await id(target), got = await id(staged);
   if (want && got !== want) await fail(`설치 이미지의 앱이 이 앱이 아닙니다 (번들 ID ${got || '없음'})`);
   const signed = (app) => run('codesign', ['--verify', '--deep', '--strict', app]).then(() => null, (e) => e.message);
-  if (want && !(await signed(target))) { const bad = await signed(staged); if (bad) await fail(`새 버전의 서명이 맞지 않습니다 (${bad})`); }
+  if (want && !(await signed(target))) {
+    const bad = await signed(staged); if (bad) await fail(`새 버전의 서명이 맞지 않습니다 (${bad})`);
+    // …and by the same signer: this app's designated requirement (bundle id + certificate) holds for the new one. An ad-hoc app names
+    // no signer (its requirement is its own hash), so there is nothing to compare. A release under another certificate is refused: install that one by hand
+    const req = /designated => (.*)/.exec(await run('codesign', ['-d', '-r-', target]).catch((e) => fail(e.message)))?.[1];
+    if (req && !/^cdhash /.test(req)) await run('codesign', ['--verify', '--strict', `-R=${req}`, staged]).catch(() => fail('새 버전에 서명한 사람이 지금 앱과 다릅니다. 설치하지 않았습니다'));
+  }
   // waits up to 60 s for the app to exit; still running → gives up and removes the staged copy (never swaps a running app)
   const sh = 'n=0; while kill -0 "$2" 2>/dev/null; do n=$((n+1)); [ $n -gt 300 ] && { rm -rf "$1.update"; exit 1; }; sleep 0.2; done; rm -rf "$1.old"; mv "$1" "$1.old" && { mv "$1.update" "$1" && rm -rf "$1.old" || mv "$1.old" "$1"; }; [ "$3" = 1 ] && open "$1"';
   spawn('/bin/sh', ['-c', sh, 'sh', target, String(pid), relaunch ? '1' : '0'], { detached: true, stdio: 'ignore' }).unref();

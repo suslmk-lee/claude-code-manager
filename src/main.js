@@ -176,6 +176,7 @@ ipcMain.handle('chat:close', (_e, key) => chat.close(key));
 ipcMain.handle('chat:list', () => chat.list());
 
 ipcMain.on('wv:preload', (e) => { e.returnValue = 'file://' + path.join(__dirname, 'webview-preload.js'); });
+ipcMain.handle('usage:on', () => app.isPackaged && !!appusage.collect()); // does this PC send app usage? (설정 › 앱 › 버전, the one-time notice)
 ipcMain.on('app:version', (e) => { e.returnValue = app.getVersion(); });
 // ---- app update (GitHub Releases): the header shows a button when a newer tag is published; the check runs at start and every 6 h ----
 const update = require('./update');
@@ -271,7 +272,7 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
   const tool = { codex: codex.bin, agy: agy.bin }[profile]; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
   if (profile === 'codex' && !shell && exe) args = [...codex.skillDescArgs(), ...args]; // its model sees what each skill is for (ccm-browser)
-  if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin'})`);
+  if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);
   const away = machines.ptySpec(profile, args, cwd, shell); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
   if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
   else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load
@@ -1048,6 +1049,7 @@ app.whenReady().then(() => {
   scheduleUpdateChecks();
   if (app.isPackaged) appusage.start(app.getVersion()); // dev runs and harness scripts are not team usage
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, '..', 'build', 'icon.png')); // dev runs show our icon too
+  data.loginPath().then((ok) => { if (ok) send('sessions:changed'); });
   buildMenu();
   createWindow();
   require('./perflog').start({ app, win: () => (win && !win.isDestroyed() ? win : null), warn: (mb) => notify(`CCM 메모리 ${(mb / 1024).toFixed(1)}GB`, '세션들이 쉬고 있을 때 CCM 을 껐다 켜면 줄어듭니다. 백그라운드 세션은 그대로 돕니다') });

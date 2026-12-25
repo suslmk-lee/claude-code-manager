@@ -125,11 +125,20 @@ function phoneTab() {
     setRow('폰에서 세션 보기 · 지시 받기', '세션 목록과 알림을 QuantumMate 서버로 보냅니다. 팀앱에 로그인되어 있어야 합니다.', lookSwitch('remote', false, (on) => api.remoteSet(on).catch(() => {})),
       '켜 두면 15초마다 세션 목록(이름 · 폴더 이름 · 상태 · 질문)을 QuantumMate 서버에 올리고, 입력 대기 · 작업 완료를 QuantumMate 알림으로 보냅니다. 폰 앱에서 보낸 지시는 실행 중인 백그라운드 세션에만 입력되고, 입력될 때 이 PC 에 알림이 뜹니다. 10분 넘게 지난 지시는 버립니다.'));
 }
+// 사내 앱 사용 기록 (src/appusage.js) :: 보내는 PC 에서는 한 번 알리고, 설정 › 앱 › 버전 에 늘 보인다
+const USAGE_TEXT = 'QuantumMate 팀앱에 로그인한 PC 에서는 앱 이름, 버전, 켜 둔 시간(분)을 회사 QuantumMate 서버로 보냅니다. 대화, 파일, 폴더 이름은 이 기록에 넣지 않습니다.';
+api.usageOn().then(async (on) => {
+  if (!on || localStorage.getItem('usageTold') || $('#dlg-confirm').open) return; // another question is up → next start
+  await askConfirm(`${USAGE_TEXT}\n\n설정 › 앱 › 버전 에서 다시 볼 수 있습니다.`, { title: '앱 사용 기록을 보냅니다', danger: false, notice: true });
+  localStorage.setItem('usageTold', '1');
+}).catch(() => {});
 function infoTab() {
-  const st = el('span', { class: 'hint' });
+  const st = el('span', { class: 'hint' }), use = el('span', { class: 'hint' });
+  api.usageOn().then((on) => { use.textContent = on ? '보내는 중' : '보내지 않음'; }).catch(() => {});
   if (UPD?.newer) renderCheckResult(st, UPD);
   return el('div', {},
     setRow(`Claude Code Manager v${api.appVersion}`, '새 버전이 있으면 창 위쪽에도 「업데이트」 버튼이 나타납니다.', [st, el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(st) })], 'macOS · Windows 는 누르면 내려받아 설치하고 다시 엽니다.'),
+    setRow('앱 사용 기록', USAGE_TEXT, use),
     setRow('세션 목록 새로고침', '보통은 저절로 바뀝니다. 목록이 어긋나 보일 때만 누르세요.', el('button', { text: '새로고침', onclick: refreshAll })),
     api.dev ? setRow('화면 다시 불러오기 (DEV)', '고친 화면 코드를 다시 읽습니다 (⌘R). 메인 쪽 수정은 npm start 를 다시.', el('button', { text: '다시 불러오기', onclick: () => location.reload() })) : null);
 }

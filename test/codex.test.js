@@ -149,3 +149,20 @@ test('codex: a packed (.zst) session is unpacked bit by bit and lists the same, 
   fs.writeFileSync(f, 'broken'); assert.ok(!(await codex.listSessions()).some((x) => x.sessionId === id && x.lastPrompt)); // unreadable: left out, the others stay
   fs.rmSync(f); assert.ok((await codex.listSessions()).some((x) => x.sessionId === ID));
 });
+
+test('loginPath: what the login shell adds to PATH is searched too, so a codex · claude in an nvm folder is found', { skip: process.platform === 'win32' }, async () => {
+  const data = require('../src/data'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-lp-')), was = process.env.PATH, nvm = path.join(d, 'nvm');
+  try {
+    fs.mkdirSync(nvm); fs.writeFileSync(path.join(nvm, 'tool-ccm-x'), '');
+    const sh = path.join(d, 'sh'), slow = path.join(d, 'slow');
+    fs.writeFileSync(sh, `#!/bin/sh\necho hello from rc\nPATH="$PATH:${nvm}:rel/bin"; export PATH\nexec /bin/sh -c "$2"\n`, { mode: 0o755 });
+    fs.writeFileSync(slow, '#!/bin/sh\nsleep 30\n', { mode: 0o755 });
+    assert.equal(codex.findBin('tool-ccm-x', 'CCM_TEST_BIN', []), null);
+    assert.equal(await data.loginPath({ shell: slow, wait: 200 }), false); // no answer → as before
+    assert.equal(await data.loginPath({ shell: path.join(d, 'none') }), false);
+    assert.equal(process.env.PATH, was);
+    assert.equal(await data.loginPath({ shell: sh }), true);
+    assert.equal(codex.findBin('tool-ccm-x', 'CCM_TEST_BIN', []), path.join(nvm, 'tool-ccm-x'));
+    assert.ok(process.env.PATH.startsWith(was.split(':')[0]) && !process.env.PATH.includes('rel/bin'));
+  } finally { process.env.PATH = was; fs.rmSync(d, { recursive: true, force: true }); }
+});

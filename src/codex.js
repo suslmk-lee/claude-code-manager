@@ -57,11 +57,11 @@ function userText(content = []) {
 }
 const outText = (o) => typeof o === 'string' ? o : Array.isArray(o) ? o.map((c) => c.text || '').join('\n') : JSON.stringify(o ?? '');
 
-// CLI 실행 파일 찾기 :: 앱은 로그인 셸의 PATH 를 못 받으니 흔한 설치 자리를 직접 본다. Windows 는 이름에 .exe · .cmd 가 붙고
+// CLI 실행 파일 찾기 :: 흔한 설치 자리를 먼저 보고, 없으면 PATH (앱을 켤 때 로그인 셸의 것을 더해 둔다 :: data.loginPath). Windows 는 이름에 .exe · .cmd 가 붙고
 // (설치 프로그램 · npm 전역) 자리가 달라 따로 보고, 마지막으로 PATH 를 훑는다 (agy.js 도 이걸 쓴다)
 function findBin(name, envVar, posix, win = []) {
   if (process.env[envVar] && fs.existsSync(process.env[envVar])) return process.env[envVar];
-  if (process.platform !== 'win32') return posix.find((f) => fs.existsSync(f)) || null;
+  if (process.platform !== 'win32') return [...posix, ...(process.env.PATH || '').split(':').filter(Boolean).map((d) => path.join(d, name))].find((f) => fs.existsSync(f)) || null;
   const dirs = [...win, path.join(os.homedir(), '.local', 'bin'), process.env.APPDATA && path.join(process.env.APPDATA, 'npm'), ...(process.env.PATH || '').split(path.delimiter)].filter(Boolean);
   for (const ext of ['.exe', '.cmd']) for (const d of dirs) { const f = path.join(d, name + ext); if (fs.existsSync(f)) return f; } // .exe 먼저: .cmd 는 셸을 거쳐야 실행된다
   return null;

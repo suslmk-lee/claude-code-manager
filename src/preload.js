@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   agyBin: () => ipcRenderer.invoke('agy:bin'),
   cliDelete: (kind, id) => ipcRenderer.invoke('cli:delete', kind, id), // Codex · agy 대화 완전 삭제 (codex.js remove)
   agyUsage: () => ipcRenderer.invoke('agy:usage'),
+  usageOn: () => ipcRenderer.invoke('usage:on'),
   cliInfo: () => ipcRenderer.invoke('cli:info'),
   claudeFlags: (opts) => ipcRenderer.invoke('claude:flags', opts),
   cliPtyOf: (pid, kind) => ipcRenderer.invoke('cli:ptyOf', pid, kind),

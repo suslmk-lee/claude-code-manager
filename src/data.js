@@ -36,10 +36,25 @@ function env() {
   e[pk] = [...EXTRA_PATH, pv].join(path.delimiter);
   return e;
 }
+// An app opened from the Dock gets a bare PATH, not the one the user's shell sets up (nvm, volta, fnm, a custom npm prefix…): ask the
+// login shell once at start and add what is missing, so a claude · codex · agy installed there is found, and the node it needs too.
+// detached: an interactive shell would otherwise take the terminal `npm start` runs in. No answer in 8 s → as before
+function loginPath({ shell = process.env.SHELL || '/bin/zsh', wait = 8000 } = {}) {
+  if (IS_WIN) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let out = '', p;
+    const end = () => { clearTimeout(t); const got = /__CCM__[^]*?^PATH=(.*)$/m.exec(out)?.[1]; if (!got) return resolve(false);
+      const have = (process.env.PATH || '').split(':').filter(Boolean);
+      process.env.PATH = [...new Set([...have, ...got.split(':').filter((d) => path.isAbsolute(d))])].join(':'); resolve(true); };
+    const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* gone */ } end(); }, wait);
+    try { p = require('child_process').spawn(shell, ['-ilc', 'echo __CCM__; /usr/bin/env'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...env(), TERM: 'dumb', DISABLE_AUTO_UPDATE: 'true' } }); } catch { return end(); }
+    p.stdout.on('data', (d) => { out += d; }); p.on('error', end); p.on('close', end);
+  });
+}
 const isCmd = (bin) => IS_WIN && /\.(cmd|bat)$/i.test(bin);
 function findClaude() {
   if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
-  const dirs = IS_WIN ? [...EXTRA_PATH, ...(process.env.PATH || '').split(path.delimiter).filter(Boolean)] : EXTRA_PATH;
+  const dirs = [...EXTRA_PATH, ...(process.env.PATH || '').split(path.delimiter).filter(Boolean)];
   for (const name of IS_WIN ? ['claude.exe', 'claude.cmd'] : ['claude']) { // prefer .exe: .cmd needs a shell
     for (const d of dirs) {
       const p = path.join(d, name);
@@ -1078,7 +1093,7 @@ async function newSession(opts) {
 }
 
 module.exports = {
-  IS_WIN, HOME, PROJECTS, env, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
+  IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

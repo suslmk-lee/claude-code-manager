@@ -32,7 +32,8 @@ the Mac that builds releases (MAC_M1, trusted for code signing, valid to 2036). 
 so the keychain (Safe Storage) and folder (Desktop · Documents) permissions a user grants survive updates; an ad-hoc
 signature changed every build and was asked again each time. Building where the cert is missing fails (no silent ad-hoc).
 Not Apple-notarized: Gatekeeper still warns on the first open of a downloaded dmg. A build made on this machine carries
-no quarantine flag and opens normally. node-pty's native binaries are unpacked from asar so the embedded terminal works when packaged.
+no quarantine flag and opens normally. An update goes in only when the new app meets the running one's designated requirement, i.e. the
+same certificate: after a certificate change (Developer ID …) everyone installs that one release by hand. Windows checks the `.sha256` only. node-pty's native binaries are unpacked from asar so the embedded terminal works when packaged.
 The app icon is drawn in `build/icon.html` (SVG); `npm run icon` renders it to `build/icon.png`, which
 electron-builder converts to `icon.icns` (macOS) / `icon.ico` (Windows) at pack time. Dev runs (`npm start`) set the Dock icon from the PNG.
 The Agent SDK's optional platform packages (`@anthropic-ai/claude-agent-sdk-<platform>`, a bundled Claude
@@ -563,7 +564,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **사내 앱 사용 기록** — the packaged app posts `{ app: "claude-code-manager", version, minutes }` to the QuantumMate
   server (`{endpoint}/apps/usage`, bearer token from `~/Library/Application Support/ai.quantumcns.quantummate/collect.json`,
   written by the QuantumMate team app): 0 on start, 5 per five 1-minute ticks, the rest on quit. No file → nothing is
-  sent; failures are dropped silently. Spec: quantum-mate `docs/app-usage-client.md`.
+  sent; failures are dropped silently. A PC that sends is told once, and 설정 › 앱 › 버전 shows what goes and whether it does. Spec: quantum-mate `docs/app-usage-client.md`.
 - **Respawn after a Claude Code update** — the flyout's top bar shows the installed CLI version and how many
   running background sessions were started on an older build (from `~/.claude/sessions/*.json`); "모두 재시작"
   runs `claude respawn --all` after a confirm. A session's header shows its version badge (yellow when stale).

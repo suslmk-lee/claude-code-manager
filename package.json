@@ -26,10 +26,10 @@
     "@xterm/xterm": "^5.5.0",
     "marked": "18.1.0",
     "node-pty": "^1.1.0",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "electron": "^44.6.0",
+    "electron": "^44.13.3",
     "electron-builder": "^26.15.3"
   },
   "productName": "Claude Code Manager",

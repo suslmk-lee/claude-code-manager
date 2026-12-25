@@ -28,17 +28,22 @@ test('installMac swaps the app after the old process exits', { skip: process.pla
 
 test('installMac refuses an image whose app is another bundle or not properly signed', { skip: process.platform !== 'darwin' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-upd-id-'));
-  const app = (at, id, sign) => { // a minimal bundle codesign accepts
+  const app = (at, id, sign, { key = '', req } = {}) => { // a minimal bundle codesign accepts
     fs.mkdirSync(path.join(at, 'Contents', 'MacOS'), { recursive: true });
     fs.copyFileSync('/usr/bin/true', path.join(at, 'Contents', 'MacOS', 'Fake'));
-    fs.writeFileSync(path.join(at, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleExecutable</key><string>Fake</string></dict></plist>`);
-    if (sign) execFileSync('codesign', ['-s', '-', '--force', at], { stdio: 'ignore' });
+    fs.writeFileSync(path.join(at, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleExecutable</key><string>Fake</string>${key}</dict></plist>`);
+    if (sign) execFileSync('codesign', ['-s', '-', '--force', ...(req ? [`-r=designated => ${req}`] : []), at], { stdio: 'ignore' });
   };
-  const dmg = (name, id, sign) => { const src = path.join(dir, name), out = path.join(dir, `${name}.dmg`); app(path.join(src, 'Fake.app'), id, sign); execFileSync('hdiutil', ['create', '-quiet', '-srcfolder', src, '-format', 'UDZO', out]); return out; };
+  const dmg = (name, id, sign, o) => { const src = path.join(dir, name), out = path.join(dir, `${name}.dmg`); app(path.join(src, 'Fake.app'), id, sign, o); execFileSync('hdiutil', ['create', '-quiet', '-srcfolder', src, '-format', 'UDZO', out]); return out; };
   try {
     const target = path.join(dir, 'Apps', 'Fake.app'); app(target, 'local.fake', true);
     await assert.rejects(update.installMac(dmg('other', 'local.other', true), target, { pid: 999999, relaunch: false }), /번들 ID local\.other/);
     await assert.rejects(update.installMac(dmg('unsigned', 'local.fake', false), target, { pid: 999999, relaunch: false }), /서명/);
+    // another signer: the target's requirement (here an Info.plist key stands in for the certificate) does not hold for the new app
+    const by = { key: '<key>Signer</key><string>us</string>', req: 'identifier "local.fake" and info [Signer] = "us"' }, ours = path.join(dir, 'Ours', 'Fake.app'); app(ours, 'local.fake', true, by);
+    await assert.rejects(update.installMac(dmg('stranger', 'local.fake', true), ours, { pid: 999999, relaunch: false }), /서명한 사람/);
+    assert.ok(!fs.existsSync(ours + '.update'));
+    await update.installMac(dmg('same', 'local.fake', true, by), ours, { pid: 999999, relaunch: false }); // the same signer goes in
     assert.ok(!fs.existsSync(target + '.update'), 'the refused copy is not left staged');
     assert.equal(execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', path.join(target, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim(), 'local.fake');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
