@@ -419,6 +419,9 @@ function resolve(all, me, { to, text, list, cwd, model, cli, act, solo }, now = 
 // ccm-send new :: who made which session (12/17). stop · close are that session's, and the safeguard watch (main.js) reports to
 // it. <userData>/ccmsend-owners.json, keyed "<PC>:<short id>" ('' = this PC), kept 14 days
 const ownKey = (s) => `${s.machine || ''}:${s.short}`;
+// why a session can't be 보관 by the user (window · phone): only one made by ccm-send new and recorded by this CCM, not 단독. null: it can
+const archiveNo = (t, e) => (!t ? '세션을 찾지 못했습니다' : !e ? (t.machine ? `이 PC 에 만든 기록이 없는 세션입니다. ${t.machine} 의 CCM 에서 보관해 주세요` : 'ccm-send new 로 만든 세션이 아닙니다')
+  : e.solo ? '단독 세션으로 분리한 세션이라 보관하지 않습니다' : null);
 function owners(file) { try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
 function saveOwners(file, o, now = Date.now()) {
   for (const [k, v] of Object.entries(o)) if (!v.archived && now - (v.created || 0) > 14 * 864e5) delete o[k]; // an archived one stays hidden until the user deletes it
@@ -537,4 +540,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
