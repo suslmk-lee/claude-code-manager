@@ -439,6 +439,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
   // 켜기 · 끄기 · 새 세션 :: CCMy 의 stop · resume · start_session 과 같은 호출 (src/ccmy.js)
   stop: async (s) => { const r = await data.agentAction('stop', s.id, s.profile); await ccmyDeps.changed(); return { ok: r.ok, note: r.ok ? '' : r.output }; },
+  archive: (s) => archiveById(s.sessionId, '폰').catch((e) => ({ ok: false, note: e.message })), // 서브세션 보관
   resume: async (s) => {
     // 멈춘 백그라운드 세션은 그 자리에서 (respawn), 아니면 --bg --resume
     const r = s.bg ? await data.agentAction('respawn', s.id, s.profile) : await data.resumeInBackground({ sessionId: s.sessionId, cwd: s.cwd, name: s.name, profile: s.profile });
@@ -668,10 +669,15 @@ async function sweepArchive() {
 }
 ipcMain.handle('ccmsend:archiveHours', (_e, h) => { archiveHours = [0, 6, 12, 24, 72].includes(+h) ? +h : 24; return archiveHours; });
 // the user's 보관 · 꺼내기 (the window's menu and 보관함), for sessions made by ccm-send new
-ipcMain.handle('ccmsend:archive', async (_e, sessionId) => {
+// and the phone's (remote.js)
+async function archiveById(sessionId, by) {
   const t = (await allSessions()).find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
-  if (!e) throw new Error('ccm-send new 로 만든 세션이 아닙니다');
-  const h = await archive(e, t, { by: '사용자', quiet: true });
+  const no = ccmsend.archiveNo(t, e);
+  if (no) return { ok: false, note: no };
+  return e.archived ? { ok: true, note: '이미 보관했습니다' } : archive(e, t, { by, quiet: true });
+}
+ipcMain.handle('ccmsend:archive', async (_e, sessionId) => {
+  const h = await archiveById(sessionId, '사용자');
   if (!h.ok) throw new Error(h.note);
   return true;
 });

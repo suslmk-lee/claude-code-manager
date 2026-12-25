@@ -3,6 +3,7 @@
 // 서버 :: quantum-mate server/internal/api/ccm.go. 인증은 팀앱이 둔 collect.json 의 수집 토큰 (appusage.js 와 같음)
 //   POST /ccm/sync {sessions, done} → {commands: [{id, kind, session, name, body, handoff}]}   15초마다, 켜 둔 동안만 (설정 › 연결 › 폰)
 //     kind :: send 입력 (기본) · stop 끄기 · resume 켜기 · start 새 세션 (session 의 폴더 · 프로필, name · body = 첫 지시). CCMy 의 start · resume · stop_session 과 같은 동작 (11/29)
+//       archive 서브세션 보관 (12/26, body 없음) :: ccm-send remove 와 같은 동작 (main.js archive), 보관한 세션은 다음 sync 부터 목록에 없음
 //   POST /ccm/alert {kind: needs|done, session, name, body}               입력 대기 · 작업 완료 (켜 둔 동안만)
 //   POST /ccm/file?session=&id=   폰이 누른 그림 (sync 응답의 files) :: 바이트 그대로, 못 올리면 {error}. ccm-show 로 띄운 것만 (shown.js)
 //   POST /ccm/wait → {wake}   깨우기 (12/2) :: 서버가 붙잡아 두다가 폰이 지시를 넣거나 세션 상세를 열면 바로 돌려줌 → 곧장 sync (waitLoop)
@@ -18,7 +19,7 @@ const FORBID = /배포|deploy|삭제|지우|지워|delete|remove|rm\s+-|drop\s|t
 const EVERY = 15000;
 let fetcher = (...a) => fetch(...a);
 let deps = null; // { snapshot: () => Promise<session[]>, send: ({short, cwd, text, profile}) => Promise, notice: (title, body) => void, mac: () => Promise<{host, usage}>,
-//   stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
+//   archive: (s) => Promise<{ok, note}>, stop: (s) => Promise<{ok, note}>, resume: (s) => Promise<{ok, note}>, start: ({from, name, prompt, handoff}) => Promise<{ok, note}>,
 //   tail: (sessionId) => Promise<turn[]> (data.tailTurns, 질문으로 끝난 답 · lastAsk · 메뉴 menuOf), wait: true 면 깨우기 연결 (waitLoop, main 에서 켬),
 //   refused: (글) => void (서버가 409 로 거절한 까닭, 풀리면 빈 글 · 바뀔 때만 부름), shown: (sessionId) => [{id, file, at}], picture: (file) => Promise<{type, data}> (shown.js),
 //   sendKey: ({short, cwd, raw, profile}) => Promise (백그라운드 attach 에 키), tabKey: (sessionId, raw) => Promise (터미널 탭에 키) }
@@ -53,6 +54,7 @@ async function post(path, body) {
 // 폰에 보일 만큼만 :: 폴더 경로는 마지막 이름만
 const brief = (s, ask = null, menu = null) => ({ id: s.id, name: s.name, folder: String(s.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '', state: s.state,
   needs: s.needs, detail: s.detail ? String(s.detail).slice(0, 300) : null, canSend: !!(s.canSend || s.tab || (s.codex && s.live && !s.pc)), bg: !!s.bg, live: !!s.live, outside: !!(s.live && !s.canSend && !s.tab && (!s.codex || s.pc)), // live 아님 = 꺼짐 (폰 켜기), outside = Mac 일반 터미널에서 실행 (닿을 길 없음, 이 PC 의 Codex 는 CCM 밖이어도 우편함으로 받음)
+  madeBy: s.madeBy || null, // 서브세션이면 만든 세션의 이름 (ccm-send new, 이 CCM 이 만든 기록만 · 단독으로 분리한 것은 null)
   pc: s.pc || null, // 원격 PC 의 세션이면 그 PC 이름 (폰은 @이름 으로), 이 PC 면 null
   lastActivity: s.lastActivity || null, model: s.model || null, // 폰이 글 그대로 보여 줌 :: "5분 전" · "Opus 5.6" (아직 답이 없으면 null)
   branch: s.branch || null, since: s.since || null, // since :: 작업 중이 된 시각 (ms), 폰이 경과 시간을 센다
@@ -224,6 +226,11 @@ function viewItems(turns, maxTurns = 10, name = '', shown = []) {
 async function run(c, s) {
   if (!s) return { ok: false, note: '세션을 찾지 못했습니다' };
   const kind = c.kind || 'send';
+  if (kind === 'archive') { // Codex 서브세션도 됨 (탭과 함께 끝남)
+    const r = await deps.archive(s);
+    if (r.ok) deps.notice?.(`폰에서 서브세션을 보관했습니다 :: ${s.name}`, '');
+    return r;
+  }
   if (s.codex && kind !== 'send' && kind !== 'key') return { ok: false, note: 'Codex 세션은 폰에서 지시 보내기만 됩니다 (켜기 · 끄기 · 새 세션은 Mac 에서)' }; // 켜기 · 새 세션은 Claude 경로
   if (kind === 'send' || kind === 'start') {
     const hit = FORBID.exec(String(c.body));

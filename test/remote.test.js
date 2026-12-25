@@ -509,6 +509,27 @@ test('remote: 메인 PC 가 아니면 (409) 까닭을 한 번만 알리고, 깨�
   remote.setEnabled(false); assert.equal(said.at(-1), ''); // 끄면 글도 없음
 });
 
+test('remote: 서브세션 :: 만든 세션 이름을 보내고, 폰에서 보관 (Codex 도), 못 하면 까닭', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-')), file = path.join(dir, 'collect.json');
+  fs.writeFileSync(file, JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' })); usage.setFile(file);
+  t.after(() => { remote.setEnabled(false); remote.setFetcher(null); fs.rmSync(dir, { recursive: true, force: true }); });
+  const calls = [], told = [];
+  let commands = ['a', 'b', 'c', 'gone'].map((session, i) => ({ id: i + 1, kind: 'archive', session, name: session })); // body 없음
+  remote.setFetcher(async (_u, opt) => { calls.push(JSON.parse(opt.body)); const c = commands; commands = []; return { ok: true, status: 200, json: async () => ({ commands: c }) }; });
+  let list = [{ id: 'a', sessionId: 'A', name: '하위', madeBy: '만든 세션', live: true, canSend: true }, { id: 'b', sessionId: 'B', name: 'cx', madeBy: '만든 세션', codex: true }, { id: 'c', sessionId: 'C', name: '보통' }];
+  remote.setEnabled(true, { snapshot: async () => list, notice: (x) => told.push(x),
+    archive: async (s) => { if (!s.madeBy) return { ok: false, note: 'ccm-send new 로 만든 세션이 아닙니다' }; list = list.filter((x) => x !== s); return { ok: true }; } });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(calls[0].sessions.map((s) => s.madeBy), ['만든 세션', '만든 세션', null]);
+  await remote.tick();
+  assert.deepEqual(calls[1].sessions.map((s) => s.id), ['c']);
+  assert.deepEqual(calls[1].done.map((d) => [d.ok, d.note]), [[true, ''], [true, ''], [false, 'ccm-send new 로 만든 세션이 아닙니다'], [false, '세션을 찾지 못했습니다']]);
+  assert.equal(told.length, 2);
+  const { archiveNo } = require('../src/ccmsend');
+  assert.equal(archiveNo({}, { owner: {} }), null); assert.match(archiveNo({}, { solo: 1 }), /단독/); assert.match(archiveNo({ machine: 'M4Air' }), /M4Air/); assert.match(archiveNo({}), /ccm-send new/);
+});
+
 test('remote: 원격 PC 의 세션 :: PC 이름을 보내고, 지시는 그 프로필로, 그 PC 의 Codex 에는 보낼 수 없다고 답함', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-remote-')), file = path.join(dir, 'collect.json');

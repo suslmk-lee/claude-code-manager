@@ -562,6 +562,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   The server takes this from one main PC only: any other CCM gets a 409 whose `error` is shown in 설정 › 연결 › 폰 (no
   notification); its 15 s tick goes on, so it joins by itself once it is the main PC. Sessions of a 원격 PC go up too, with that
   PC's name (`pc`); instructions, menus, 켜기 · 끄기 and the conversation go over to that PC, except to a Codex session there.
+  A sub-session (`ccm-send new`) carries its maker's name (`madeBy`; null for a 단독 one) and the phone can put it away (`kind: archive`,
+  the same as `ccm-send remove`, by 「폰」). Only what this CCM recorded: one made by the CCM of a 원격 PC goes up without `madeBy`.
   Pictures a session put up with ccm-show (`src/shown.js` keeps the last 20 per session in `userData/shown.json`, only those that
   opened) sit in the phone's conversation as `k: show` items (name and time, never the path; png · jpg · webp · gif). When the
   phone taps one, the sync answer's `files` asks for it and it goes up as raw bytes (`POST /ccm/file`), at most 900 KB: a larger
