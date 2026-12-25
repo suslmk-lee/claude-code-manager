@@ -504,8 +504,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends
-  too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks the host of each connected CCM (`~/.ccm-host/show/pc-*.sock`,
-  then that PC's own CCM) one at a time; the host passes it up as `{ev:'msg', id}` and the CCM answers with `msgDone(id, …)`.
+  too: host.js writes `ccm-send` there (`ccmsend.js pc`), which asks that PC's own CCM first (`~/.ccm-host/show/app-*.sock`),
+  then the host of each connected CCM (`pc-*.sock`), one at a time — so a session made with `new` is recorded and shown on the PC it
+  runs on, and when that CCM refuses a `new` no other PC makes it; the host passes it up as `{ev:'msg', id}` and the CCM answers with `msgDone(id, …)`.
   That PC's own CCM, starting with both features off, leaves a `ccm-send` / `ccm-show` the host wrote (`ccmsend.hostOwned`: the
   wrapper runs a file in `~/.ccm-host`); and while connected the host watches each profile's `skills` folder (`fs.watch`, no
   polling) and writes back whichever of the two goes missing (e.g. that CCM's own copy, removed when its features go off).

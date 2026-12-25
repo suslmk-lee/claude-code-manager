@@ -58,3 +58,22 @@ test('ccm-show · ccm-browser from Codex · agy: ccm-show installs under ~/.code
   assert.match((await run([path.join(__dirname, '..', 'src', 'ccmshow.js'), path.join(home, 'a.png')])).stderr, /CODEX_THREAD_ID/);
   fs.rmSync(home, { recursive: true });
 });
+
+test('ccm-send on a 원격 PC: its own CCM first, then the connected ones; a new it refuses is not made from another PC', async () => {
+  const net = require('net'), { execFile } = require('child_process');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-own-')), socks = path.join(home, '.ccm-host', 'show'), got = [], say = {};
+  fs.mkdirSync(socks, { recursive: true });
+  const srvs = await Promise.all(['pc-1', 'app-ccm-show', 'app-ccm-show-dev'].map((n) => new Promise((r) => {
+    const srv = net.createServer((c) => c.on('data', () => { got.push(n); c.end(JSON.stringify(say[n] || { text: n }) + '\n'); })); srv.listen(path.join(socks, `${n}.sock`), () => r(srv));
+  })));
+  const env = { ...process.env, HOME: home, CLAUDE_CODE_SESSION_ID: '019b0000-0000-7000-8000-000000000001' };
+  const run = (...args) => new Promise((resolve) => execFile(process.execPath, [path.join(__dirname, '..', 'src', 'ccmsend.js'), 'pc', ...args], { env }, (e, stdout, stderr) => resolve([(stdout + stderr).trim(), got.splice(0)])));
+  assert.deepEqual(await run('new', home, '하위', '일'), ['app-ccm-show', ['app-ccm-show']]);
+  say['app-ccm-show'] = { error: '안 됨' };
+  assert.deepEqual(await run('new', home, '하위', '일'), ['안 됨', ['app-ccm-show']]);
+  assert.deepEqual(await run('다른세션', '말'), ['pc-1', ['app-ccm-show', 'pc-1']]); // a session only the other CCM knows
+  srvs[1].close(); await new Promise((r) => setTimeout(r, 20)); // no CCM on this PC
+  assert.deepEqual(await run('new', home, '하위', '일'), ['pc-1', ['pc-1']]);
+  for (const s of srvs) s.close();
+  fs.rmSync(home, { recursive: true });
+});

@@ -3,9 +3,10 @@
 // sendFromSession, through that session's attach). Claude Code's own session messaging sees only its own PC; this goes
 // through the app. The sender is known by CLAUDE_CODE_SESSION_ID. Two wrappers run it:
 // - where CCM runs, while its team socket is up (실험 기능 협업 모드 or 브라우저 조작): `ELECTRON_RUN_AS_NODE=1 <CCM> ccm-send.js <team socket> …`
-// - on a 원격 PC (src/host.js writes it): `<node> ~/.ccm-host/ccmsend.js pc …` asks the host of each CCM connected over ssh
-//   (~/.ccm-host/show/pc-*.sock, then this PC's own CCM's link app-*.sock), one at a time until one sends it: the host
-//   passes it up the line and that CCM answers
+// - on a 원격 PC (src/host.js writes it): `<node> ~/.ccm-host/ccmsend.js pc …` asks this PC's own CCM (its link
+//   ~/.ccm-host/show/app-*.sock), then the host of each CCM connected over ssh (pc-*.sock: it passes it up the line and that CCM
+//   answers), one at a time until one sends it. Own first: the CCM that makes a session keeps the record and shows it under its
+//   maker, so one asked elsewhere showed up on the other PC only (12/25)
 // A session running in a terminal has no attach to type into: the message goes to its inbox (~/.ccm-host/inbox/<session id>/ on
 // the PC it runs on), and a hook the skill puts in that profile's settings.json (asyncRewake, on Stop and SessionStart) waits there
 // from the session's start and after every turn, and wakes the session with it — idle or as soon as the turn it is in ends (12/5)
@@ -460,6 +461,8 @@ function sweepDue(o, all, { hours, sel, now = Date.now() }) {
 const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
   : '그 세션은 아직 받을 준비가 안 됐습니다 (ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함 · CCM 에서 그 세션의 「여기서 이어서」). 준비되면 읽습니다'}`;
 
+// shortcut: the link is there only while 브라우저 조작 is on; with 협업 모드 alone a connected CCM still comes first, link it from install then
+const sockRank = (n) => (n.startsWith('pc-') ? 1 : n.endsWith('-dev.sock') ? 2 : 0);
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);
   if (sock === '--agy-hook') { process.stdout.write(agyHook(fs.readFileSync(0, 'utf8')) + '\n'); return; }
@@ -499,7 +502,7 @@ function main() {
   if (!list && !act && !plan && !text) done('보낼 메시지가 없습니다.', 1);
   const pc = sock === 'pc', dir = path.join(os.homedir(), '.ccm-host', 'show');
   let socks = [sock];
-  if (pc) { try { socks = fs.readdirSync(dir).filter((n) => n.endsWith('.sock')).sort((a, b) => b.startsWith('pc-') - a.startsWith('pc-')).map((n) => path.join(dir, n)); } catch { socks = []; } }
+  if (pc) { try { socks = fs.readdirSync(dir).filter((n) => n.endsWith('.sock')).sort((a, b) => sockRank(a) - sockRank(b)).map((n) => path.join(dir, n)); } catch { socks = []; } }
   const q = { me, fn: 'msg', args: plan ? { plan } : list ? { list: true } : act ? { act, to: target, text } : fresh ? { to: name, text, cwd, ...(model && { model }), ...(model && why && { why }), ...(cli && { cli }), ...(solo && { solo }) } : { to, text } };
   (async () => {
     let first = null;
@@ -507,6 +510,7 @@ function main() {
       const r = await ask(s, q, pc);
       if (r && !r.error) done((r.text || '') + (solo ? '\n단독 세션입니다: 사용자가 직접 진행하니 회신을 기다리지 마세요.' : ''), 0);
       first ||= r;
+      if (r && (fresh || plan) && path.basename(s).startsWith('app-')) break; // this PC's CCM said no: not made from another PC instead
     }
     if (!first && process.env.ANTIGRAVITY_AGENT && !pc) done('CCM 에 닿지 않습니다. agy 의 샌드박스 안에서 실행했다면 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요. 아니면 CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.', 1);
     if (!first && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
