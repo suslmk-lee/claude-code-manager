@@ -178,10 +178,11 @@ function accountsPage() {
   const when = (t) => new Date(t).toLocaleString(), who = (l) => (l.session === '사용자' ? '사용자' : `세션 ${String(l.session).slice(0, 8)}`);
   const day = (t) => { const d = new Date(t); return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); };
   const shown = (a, k) => (a.leak.includes(k) ? DOTS : a[k]);
-  let all = [], log = [], tab = 'list', site = null, edit = null, adding = null; // edit: the account open in 고치기 · adding: what 추가 starts from
+  let all = [], log = [], tab = 'list', site = null, edit = null, adding = null, csv = null; // csv: the file open in 가져오기
+  // edit: the account open in 고치기 · adding: what 추가 starts from
   const tabs = el('div', { class: 'st-seg', role: 'tablist' }), body = el('div', {}), msg = el('p', { class: 'plug-msg bad', role: 'status', hidden: '' });
   const say = (e) => { msg.textContent = e ? errText(e) : ''; msg.hidden = !e; };
-  const find = el('input', { type: 'search', placeholder: '사이트 · 이름 · ID 찾기', 'aria-label': '계정 찾기', autocomplete: 'off', spellcheck: 'false', oninput: () => { if (tab !== 'list') tab = 'list'; edit = adding = null; draw(); } });
+  const find = el('input', { type: 'search', placeholder: '사이트 · 이름 · ID 찾기', 'aria-label': '계정 찾기', autocomplete: 'off', spellcheck: 'false', oninput: () => { if (tab !== 'list' && tab !== 'csv') tab = 'list'; edit = adding = null; draw(); } });
   const input = (v, ph, max) => el('input', { value: v || '', placeholder: ph, maxlength: max || null, autocomplete: 'off', spellcheck: 'false' });
   const secret = (ph) => el('input', { type: 'password', placeholder: ph, autocomplete: 'new-password' });
   const field = (nm, i) => el('label', { class: 'br-field' }, el('span', { class: 'nm', text: nm }), i);
@@ -255,6 +256,26 @@ function accountsPage() {
       el('div', { class: 'plug-list' }, ...rows.map((r) => el('div', { class: 'acct-fix' }, el('b', { text: bare(r.a.origin) }), el('span', { class: 'id', text: r.a.user }), el('div', {}, ...r.in.map(([k, i]) => { i.setAttribute('aria-label', `${bare(r.a.origin)} ${r.a.user} ${k === 'label' ? '새 이름' : '새 역할'}`); return i; }), r.err)))),
       el('div', { class: 'acct-acts' }, el('button', { type: 'button', class: 'primary', text: '적은 것 저장', onclick: save }))];
   };
+  // 가져오기 :: a CSV export read by the app (vault.openCsv): only addresses and IDs come here. Nothing is ticked to begin with
+  const bring = async () => { try { const r = await api.vaultCsv(); if (!r) return; csv = { ...r, on: new Set() }; tab = 'csv'; edit = adding = null; find.value = ''; say(); draw(); } catch (e) { say(e); } };
+  const endCsv = async () => {
+    const f = csv; csv = null; tab = 'list';
+    const del = await askConfirm(`「${f.name}」에는 비밀번호가 그대로 적혀 있습니다. 다 가져왔으면 지우는 것이 안전합니다.\n휴지통을 거치지 않고 바로 지웁니다.`, { title: '내보낸 파일을 지울까요?', ok: '파일 지우기' });
+    await api.vaultCsvClose(del).catch(say); await fill();
+  };
+  const csvTab = () => {
+    const ST = { new: '', update: '저장한 것과 비밀번호가 다름', same: '이미 있음' }, q = find.value.trim().toLowerCase(), err = el('span', { class: 'err', role: 'alert' });
+    const rows = csv.rows.filter((r) => !q || [r.origin, r.user, r.title].some((x) => x.toLowerCase().includes(q))), can = rows.filter((r) => r.state !== 'same');
+    const go = el('button', { type: 'button', class: 'primary', onclick: async () => {
+      try { const r = await api.vaultCsvTake([...csv.on]); if (r.failed.length) { err.textContent = `${r.done}개 가져옴 · 못 가져온 것: ${r.failed.join(' / ')}`; csv.on.clear(); return count(); } await endCsv(); } catch (e) { err.textContent = errText(e); } } });
+    const all1 = el('input', { type: 'checkbox', onchange: () => { for (const r of can) csv.on[all1.checked ? 'add' : 'delete'](r.i); for (const i of list.querySelectorAll('input:not(:disabled)')) i.checked = all1.checked; count(); } });
+    const count = () => { go.textContent = `고른 ${csv.on.size}개 가져오기`; go.disabled = !csv.on.size; all1.checked = can.length > 0 && can.every((r) => csv.on.has(r.i)); };
+    const list = el('div', { class: 'plug-list acct-csv' }, ...rows.map((r) => el('label', {}, el('input', { type: 'checkbox', disabled: r.state === 'same' ? '' : null, checked: csv.on.has(r.i) ? '' : null, onchange: (e) => { csv.on[e.target.checked ? 'add' : 'delete'](r.i); count(); } }),
+      el('b', { text: bare(r.origin) }), el('span', { class: 'id', text: r.user }), el('small', { text: ST[r.state] }))));
+    count();
+    return [el('p', { class: 'hint', text: `세션이 로그인에 써도 되는 계정만 고르세요. 가져온 계정은 세션이 쓸 때마다 묻고, 이름은 「계정 1」처럼 붙습니다 (고치기에서 바꿀 수 있음).${csv.skipped ? ` 주소가 https 가 아니거나 빈 칸이 있거나 겹치는 ${csv.skipped}줄은 뺐습니다.` : ''}` }),
+      el('label', { class: 'look-check' }, all1, q ? ' 찾은 것 모두' : ' 모두'), list, el('div', { class: 'acct-acts' }, err, el('button', { type: 'button', text: '닫기', onclick: endCsv }), go)];
+  };
   const logTab = () => {
     return [log.length ? el('div', { class: 'ccmy-notes' }, ...log.slice(0, 30).map((l) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: l.result.split(':')[0] }),
       el('span', { text: `${when(l.t)} · ${bare(l.origin)} · ${l.label} · ${who(l)}`, 'data-tip': l.result })))) : el('p', { class: 'hint', text: '기록이 없습니다.' })];
@@ -262,9 +283,9 @@ function accountsPage() {
   const draw = () => {
     const bad = all.filter((a) => a.leak.length).length;
     if (tab === 'fix' && !bad) tab = 'list';
-    tabs.replaceChildren(...[['list', `계정 ${all.length}`], ...(bad ? [['fix', `이름 바꾸기 ${bad}`]] : []), ['log', '기록']].map(([k, t]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), text: t, onclick: () => { tab = k; edit = adding = null; say(); draw(); tabs.querySelector('[aria-selected="true"]').focus(); } })));
+    tabs.replaceChildren(...[['list', `계정 ${all.length}`], ...(bad ? [['fix', `이름 바꾸기 ${bad}`]] : []), ['log', '기록'], ...(csv ? [['csv', `가져오기 ${csv.rows.length}`]] : [])].map(([k, t]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === tab), text: t, onclick: () => { tab = k; edit = adding = null; say(); draw(); tabs.querySelector('[aria-selected="true"]').focus(); } })));
     const top = body.querySelector('nav')?.scrollTop || 0;
-    body.replaceChildren(...{ list: listTab, fix: renameTab, log: logTab }[tab]());
+    body.replaceChildren(...{ list: listTab, fix: renameTab, log: logTab, csv: csvTab }[tab]());
     const nav = body.querySelector('nav'); if (nav) nav.scrollTop = top;
   };
   const fill = async () => {
@@ -274,7 +295,7 @@ function accountsPage() {
   const [q, more] = setMore('세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 이름 · 역할 · 마지막 결과만 보이고 (ID 는 허락한 계정만) ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다.');
   fill();
   return el('div', { class: 'plug' },
-    el('div', { class: 'plug-top acct-bar' }, tabs, find, q, el('button', { type: 'button', class: 'primary', text: '+ 추가', onclick: () => { tab = 'list'; edit = null; adding = {}; say(); draw(); focusAdd(); } })), more, msg, body,
+    el('div', { class: 'plug-top acct-bar' }, tabs, find, q, el('button', { type: 'button', text: '가져오기', 'data-tip': 'Chrome · Edge · 1Password 등에서 내보낸 CSV 파일', onclick: bring }), el('button', { type: 'button', class: 'primary', text: '+ 추가', onclick: () => { tab = 'list'; edit = null; adding = {}; say(); draw(); focusAdd(); } })), more, msg, body,
     setRow('Claude 가 조작할 때 브라우저 칸', '필요할 때만 :: 화면을 가리지 않고 뒤에서 조작합니다.', setPick([['', '필요할 때만 열기'], ['always', '항상 열기']], LOOK.browserOpen === 'always' ? 'always' : '', (v) => { LOOK.browserOpen = v; applyLook(); }),
       '필요할 때만(기본) :: 주소 줄의 「브라우저」 버튼에 하는 일을 보여 주고, 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.'));
 }

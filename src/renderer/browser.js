@@ -1,5 +1,5 @@
 'use strict';
-/* global ONLY, onlySess, onlyPane, $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
+/* global LAB_ON, moreMenu, openLook, ONLY, onlySess, onlyPane, $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
 // Right-hand browser pane per session: tabs, each a persistent <webview> in its own box (never re-attached, only shown or
 // hidden), two of them at once (나란히), an element picker, and picked-element chips that ride along with the next chat
 // message or get pasted into the terminal.
@@ -51,28 +51,68 @@ function refresh(b) { if (brSeen(b.s.sessionId)) syncBrowserPane(brCur()); }
 async function offerSave(t, c) {
   if (!LAB_ON.has('browser') || !c?.pw) return;
   const r = await api.vaultCheck(c).catch(() => null);
-  if (!r || r.state === 'same' || r.state === 'skip') return;
-  t.w.querySelector('.br-save')?.remove();
-  const close = () => bar.remove(), upd = r.state === 'update';
+  if (r && r.state !== 'same' && r.state !== 'skip') saveCard(t, c, r);
+}
+const vaultErr = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
+const bareSite = (o) => o.replace(/^https:\/\//, '');
+// r: { state: 'new' | 'update', origin, id, label } (vault.check's answer, or the 열쇠 card's). No c.pw: it is typed here. then: after saving
+function saveCard(t, c, r, { title, then } = {}) {
+  closeCard(t);
+  const close = () => bar.remove(), upd = r.state === 'update', typed = !c.pw;
   // each box has its name above it (a bare box beside the ID read as the password box: passwords landed in labels, 12/17)
   const field = (name, input, tip) => { const err = el('span', { class: 'err' }); return { input, err, box: el('label', { class: 'br-field' }, el('span', { class: 'nm', text: name }), input, tip ? el('span', { class: 'tip', text: tip }) : null, err) }; };
-  const user = field('ID', el('input', { value: c.user, autocomplete: 'off', spellcheck: 'false' }));
+  const user = field('ID', el('input', { value: c.user || '', autocomplete: 'off', spellcheck: 'false' }));
+  const pw = field(upd ? '새 비밀번호' : '비밀번호', el('input', { type: 'password', autocomplete: 'new-password' })), pwv = () => c.pw || pw.input.value;
   const label = field('이 계정을 부를 이름 — 세션(AI)에게 보입니다', el('input', { placeholder: '예: 프로젝트 편집자 · 조직 관리자', maxlength: '40', autocomplete: 'off' }), '비밀번호는 넣지 마세요. 역할이나 사람 이름을 적습니다');
-  const policy = field('넣을 때', el('select', {}, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), el('option', { value: 'auto', text: '자동으로 넣기' }), el('option', { value: 'ask', text: '매번 나에게 묻기' })));
-  const msg = el('span', { class: 'err' });
-  const leak = () => !!c.pw && !!label.input.value && (c.pw.length >= 4 ? label.input.value.includes(c.pw) : label.input.value === c.pw); // same rule as vault.leaks
-  label.input.addEventListener('input', () => { label.err.textContent = leak() ? '비밀번호와 같은 글이 들어 있습니다. 이름만 적어 주세요' : ''; });
+  const policy = field('세션이 쓸 때', el('select', {}, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), el('option', { value: 'auto', text: '자동으로 넣기' }), el('option', { value: 'ask', text: '매번 나에게 묻기' })));
+  const msg = el('span', { class: 'err', role: 'alert' });
+  const leak = () => !!pwv() && !!label.input.value && (pwv().length >= 4 ? label.input.value.includes(pwv()) : label.input.value === pwv()); // same rule as vault.leaks
+  const look = () => { label.err.textContent = leak() ? '비밀번호와 같은 글이 들어 있습니다. 이름만 적어 주세요' : ''; };
+  label.input.addEventListener('input', look); pw.input.addEventListener('input', look);
   const save = async () => {
     if (!upd && leak()) return label.input.focus();
-    try { await api.vaultSave(upd ? { id: r.id, pw: c.pw } : { url: c.url, user: user.input.value, label: label.input.value, policy: policy.input.value || undefined, pw: c.pw }); close(); }
-    catch (e) { msg.textContent = String(e.message).replace(/^.*?Error: /, ''); }
+    if (!pwv()) return pw.input.focus();
+    try { await api.vaultSave(upd ? { id: r.id, pw: pwv() } : { url: c.url, user: user.input.value, label: label.input.value, policy: policy.input.value || undefined, pw: pwv() }); close(); await loadSite(t); then?.(); }
+    catch (e) { msg.textContent = vaultErr(e); }
   };
-  const bar = el('div', { class: 'br-save' },
-    el('div', { class: 'hd' }, el('b', { text: upd ? '저장한 비밀번호가 바뀌었습니다' : '이 계정을 저장할까요?' }), el('span', { class: 'site', text: r.origin.replace(/^https:\/\//, '') })),
-    upd ? el('p', { text: `"${r.label}" 계정의 비밀번호를 방금 넣은 것으로 바꿀까요?` }) : el('div', { class: 'fields' }, user.box, label.box, policy.box),
-    el('div', { class: 'acts' }, msg, el('button', { text: '안 함', onclick: close }), el('button', { class: 'primary', text: upd ? '바꾸기' : '저장', onclick: save })));
+  const bar = el('div', { class: 'br-save', role: 'dialog', 'aria-label': title || '계정 저장', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) save(); } },
+    el('div', { class: 'hd' }, el('b', { text: title || (upd ? '저장한 비밀번호가 바뀌었습니다' : '이 계정을 저장할까요?') }), el('span', { class: 'site', text: bareSite(r.origin) })),
+    upd ? (typed ? el('div', { class: 'fields' }, el('p', { text: `"${r.label}" 계정` }), pw.box) : el('p', { text: `"${r.label}" 계정의 비밀번호를 방금 넣은 것으로 바꿀까요?` })) : el('div', { class: 'fields' }, user.box, typed ? pw.box : null, label.box, policy.box),
+    el('div', { class: 'acts' }, msg, el('button', { text: typed ? '닫기' : '안 함', onclick: close }), el('button', { class: 'primary', text: upd ? (then ? '바꾸고 로그인' : '바꾸기') : '저장', onclick: save })));
   t.w.append(bar);
-  (upd ? bar.querySelector('.primary') : c.user ? label.input : user.input).focus();
+  (upd ? (typed ? pw.input : bar.querySelector('.primary')) : c.user ? label.input : user.input).focus();
+}
+// 열쇠 (주소 줄) :: the accounts saved for the page's exact site; a click logs in with one (src/browserctl.js userLogin types it, the password never
+// comes here). t.site: { origin, mine, via } | null (a page that takes no account). No 비밀번호 복사: every session here can read the clipboard
+const closeCard = (t) => t.w.querySelector('.br-save')?.remove();
+async function loadSite(t) {
+  const url = t.url, site = await api.vaultSite(url).catch(() => null);
+  if (t.url !== url) return; // moved on meanwhile: that page asks for itself
+  t.site = site; if (t === t.b.cur) renderToolbar(t.b);
+}
+async function keyCard(t) {
+  if (t.w.querySelector('.br-keys')) return closeCard(t);
+  await loadSite(t); if (!t.site) return;
+  closeCard(t);
+  const { origin, mine, via } = t.site, name = (a) => (a.leak.includes('label') ? '••••••' : a.label), msg = el('span', { class: 'err', role: 'alert' });
+  const change = (a, o) => saveCard(t, { url: origin }, { state: 'update', origin, id: a.id, label: name(a) }, o);
+  const login = async (a) => {
+    msg.textContent = ''; card.inert = true; card.classList.add('busy');
+    try {
+      const { refused } = await api.vaultLogin({ wcId: t.view.getWebContentsId(), id: a.id });
+      card.remove(); await loadSite(t);
+      if (refused) change(a, { title: '로그인이 거절된 것 같습니다', then: () => keyCard(t).then(() => [...t.w.querySelectorAll('.br-keys .who')].find((x) => x.dataset.id === a.id)?.click()) });
+    } catch (e) { msg.textContent = vaultErr(e); card.inert = false; card.classList.remove('busy'); }
+  };
+  const card = el('div', { class: 'br-save br-keys', role: 'dialog', 'aria-label': '저장한 계정으로 로그인', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); card.remove(); $('#br-toolbar .br-key')?.focus(); } } },
+    el('div', { class: 'hd' }, el('b', { text: mine.length ? '저장한 계정으로 로그인' : '저장한 계정이 없습니다' }), el('span', { class: 'site', text: bareSite(origin) })),
+    mine.length ? el('div', { class: 'rows' }, ...mine.map((a) => el('div', { class: 'row' },
+      el('button', { class: 'who', 'data-id': a.id, onclick: () => login(a) }, el('b', { text: name(a) }), el('small', { text: [a.user, a.note, a.policy === 'ask' && '확인 후 넣기', a.last?.result === 'rejected' && '지난번 거절됨'].filter(Boolean).join(' · ') })),
+      moreMenu(name(a), [['ID 복사', () => navigator.clipboard.writeText(a.user)], ['비밀번호 바꾸기', () => change(a)]])))) : null,
+    via.length ? el('p', { text: `이 사이트는 다른 주소에서 로그인합니다: ${[...new Set(via.map((a) => bareSite(a.origin)))].join(' · ')}` }) : null,
+    el('div', { class: 'acts' }, msg, el('button', { text: '계정 관리', onclick: () => { card.remove(); openLook('accounts'); } }), el('button', { class: mine.length ? '' : 'primary', text: '+ 계정 추가', onclick: () => saveCard(t, { url: origin }, { state: 'new', origin }, { title: '계정 추가' }) })));
+  t.w.append(card);
+  card.querySelector('.who, .primary').focus();
 }
 
 function brNewTab(b, url, bg) {
@@ -91,9 +131,9 @@ function brNewTab(b, url, bg) {
     else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
     else if (e.channel === 'cred') offerSave(t, e.args[0]);
   });
-  v.addEventListener('focus', () => { if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
+  v.addEventListener('focus', () => { t.w.querySelector('.br-keys:not(.busy)')?.remove(); if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
   v.addEventListener('did-navigate', (e) => {
-    t.url = e.url; t.ready = false; clearError();
+    t.url = e.url; t.ready = false; clearError(); if (t.site && new URL(e.url).origin !== t.site.origin) { t.site = null; t.w.querySelector('.br-keys:not(.busy)')?.remove(); } loadSite(t);
     if (t === b.cur && !t.shown && /^(https?|file):/i.test(e.url)) try { localStorage.setItem(urlKey(b.s), e.url); } catch { /* fine */ }
     bar(); strip(); setTimeout(() => { try { v.send('ping'); } catch { /* not attached */ } }, 400); // new document: ask the picker if it is there
   });
@@ -214,11 +254,12 @@ function renderToolbar(b) {
     ib('back', '뒤로', () => v.canGoBack() && v.goBack()),
     ib('fwd', '앞으로', () => v.canGoForward() && v.goForward()),
     ib('reload', '새로고침', () => v.reload()),
-    el('div', { class: 'br-urlw' }, pickFor(b).sessionId === b.s.sessionId ? null : el('span', { class: 'br-up', text: `↩ ${b.s.name}`, 'data-tip': `맡긴 세션 「${b.s.name}」 의 브라우저입니다\n선택한 요소는 지금 보는 세션에 전달됩니다` }), url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
+    el('div', { class: 'br-urlw' }, pickFor(b).sessionId === b.s.sessionId ? null : el('span', { class: 'br-up', text: `↩ ${b.s.name}`, 'data-tip': `맡긴 세션 「${b.s.name}」 의 브라우저입니다\n선택한 요소는 지금 보는 세션에 전달됩니다` }),
+      t.site ? ib('key', t.site.mine.length ? `저장한 계정 ${t.site.mine.length}개로 로그인` : '이 사이트의 계정 추가', () => keyCard(t), 'br-key' + (t.site.mine.length ? ' has' : '')) : null, url, el('span', { id: 'br-status', text: t.error ? `로드 실패 ${t.error.desc || t.error.code}` : '' })),
     el('div', { class: 'br-zoom' }, ib('minus', '축소 (⌘−)', () => zoomTab(t, -1)),
       el('button', { class: 'pct' + ((t.zoom || 1) === 1 ? ' one' : ''), text: `${Math.round((t.zoom || 1) * 100)}%`, 'data-tip': '누르면 100% (슬라이드는 칸 너비에 맞춤)\n트랙패드 핀치로도 확대됩니다', onclick: () => zoomTab(t, 0) }),
       ib('plus', '확대 (⌘+)', () => zoomTab(t, 1))),
-    el('button', { class: 'icon pick' + (t.picking ? ' active' : '') + (t.ready ? '' : ' wait'), 'data-tip': t.ready ? '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개' : '선택기 준비 중 (페이지가 다 열리면 됩니다)', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } },
+    el('button', { class: 'icon br-pick' + (t.picking ? ' active' : '') + (t.ready ? '' : ' wait'), 'data-tip': t.ready ? '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개' : '선택기 준비 중 (페이지가 다 열리면 됩니다)', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } },
       svgIcon(ICON.pick), t.picking ? '선택 중 · Esc' : '요소 선택'),
     ib('camera', '페이지 스크린샷을 찍어 선택 목록에 추가', () => shotPage(b)),
     el('button', { class: 'icon sq', 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') + '\n\n누르면 선택 목록에 추가' : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) },

@@ -378,7 +378,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   lists the sites on the left and the chosen one's accounts on the right: a status dot, role chip, 고치기 (name · role · note ·
   new password · 매번 묻기 · SSO sites · ID visible) with its own log, 복제 and 지우기 behind •••; 「이름 바꾸기」 gathers the accounts
   whose name or role holds the password (dots everywhere in settings, `leak` in the view), 「기록」 the log. The pane's 「저장할까요?」 is a card with a named box each and
-  checks the name against the password as you type.
+  checks the name against the password as you type. **열쇠** in the pane's address row (https · localhost pages; green when the site has
+  accounts): its card logs in with a click (`browserctl.userLogin`, the same filling as `login`, that exact origin only; a 「매번 묻기」
+  account asks for Touch ID), adds an account, copies an ID, changes a password; a refused login opens 「바꾸고 로그인」. No password
+  copy: any session can read the clipboard. The dialog a session's 「매번 묻기」 login opens has 「1시간 동안 묻지 않기」 (that session and
+  account, in memory, dropped when the account is edited). **가져오기** (settings) reads a CSV export of Chrome · Edge · Firefox ·
+  1Password … in the main process (`vault.openCsv` · `takeCsv`): the window sees addresses and IDs, nothing is ticked, new ones are
+  named 「계정 N」 with the export's title in the note and always ask; then it offers to delete the file.
 - **Codex · agy 에서 ccm-show · ccm-browser** — with the browser feature on, both skills are also written to `~/.codex/skills`
   and `~/.gemini/config/skills` (where ccm-send's Codex · agy copies live), each only on a PC that has that CLI: the commands
   name the session by `CODEX_THREAD_ID` (Codex) or `ANTIGRAVITY_ROOT_CONVERSATION_ID` · `ANTIGRAVITY_CONVERSATION_ID` (agy, a

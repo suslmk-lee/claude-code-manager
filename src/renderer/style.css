@@ -1323,8 +1323,8 @@ dialog.peek:focus, dialog.peek:focus-visible { outline:none; }
 /* the browser pane's bar and tabs, over the top bar's rules they borrow (#addr, #toolbar button.icon) */
 html #br-toolbar .br-url { width:100%; cursor:text; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace; padding:0 70px 0 13px; }
 html #br-toolbar .br-url:focus { border-color:var(--acc); } html #br-toolbar .br-url::placeholder { color:var(--dim); }
-html #br-toolbar button.pick { height:30px; padding:0 10px 0 8px; gap:6px; font-size:12px; } html #br-toolbar button.pick.wait { opacity:.55; }
-html #br-toolbar button.pick.active { color:var(--acc); }
+html #br-toolbar button.br-pick { height:30px; padding:0 10px 0 8px; gap:6px; font-size:12px; } html #br-toolbar button.br-pick.wait { opacity:.55; }
+html #br-toolbar button.br-pick.active { color:var(--acc); }
 #br-toolbar .br-zoom { flex:none; display:flex; align-items:center; height:30px; margin-right:4px; border-radius:8px; background:color-mix(in srgb, var(--fg) 5%, transparent); }
 html #br-toolbar .br-zoom button.sq { width:26px; }
 html #br-toolbar .br-zoom .pct { all:unset; box-sizing:border-box; min-width:44px; height:30px; padding:0 2px; text-align:center; font-size:12px; line-height:30px; color:var(--fg); font-variant-numeric:tabular-nums; cursor:pointer; border-radius:6px; }
@@ -1339,6 +1339,12 @@ html #br-tabs button.icon { align-self:center; margin-bottom:3px; width:28px; he
 .br-field input, .br-field select { width:100%; box-sizing:border-box; }
 :is(.br-save, .acts, .acct-fix) .err { color:var(--bad); font-size:11.5px; } :is(.br-save, .acts, .acct-fix) .err:empty { display:none; }
 .br-save .acts { display:flex; align-items:center; justify-content:flex-end; gap:6px; } .br-save .acts .err { margin-right:auto; }
+/* 열쇠 (주소 줄) and its card: the site's saved accounts, a click logs in (browser.js keyCard) */
+html #br-toolbar button.br-key { flex:none; width:28px; height:28px; color:var(--dim); } html #br-toolbar button.br-key.has { color:var(--acc); }
+.br-keys { width:min(360px, calc(100% - 24px)); right:auto; left:12px; } .br-keys .rows { display:flex; flex-direction:column; gap:2px; margin:0 -8px; max-height:300px; overflow:auto; } .br-keys .row { display:flex; align-items:center; gap:4px; }
+html .br-keys .who { all:unset; box-sizing:border-box; flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; padding:7px 8px; border-radius:9px; cursor:pointer; } html .br-keys .who:hover { background:color-mix(in srgb, var(--fg) 7%, transparent); } html .br-keys .who:focus-visible { outline:2px solid var(--acc); outline-offset:-2px; }
+.br-keys .who > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .br-keys .who small { color:var(--dim); font-size:11.5px; } .br-keys.busy { opacity:.6; } .br-keys.busy .hd b::after { content:' · 로그인하는 중…'; font-weight:400; }
+.acct-csv { max-height:380px; overflow:auto; } .acct-csv input { flex:none; width:auto; margin:0; } .acct-csv label { display:flex; align-items:center; gap:10px; padding:8px 14px; font-size:13px; } .acct-csv label + label { border-top:1px solid var(--line); } .acct-csv label > :is(b, .id) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .acct-csv .id, .acct-csv small { color:var(--dim); } .acct-csv b { font-weight:550; } .acct-csv small { flex:none; width:170px; text-align:right; }
 /* 설정 › 연결 › 브라우저 로그인 :: sites left, the chosen one's accounts right; 고치기 opens under its account */
 .acct-bar .st-seg { margin-right:0; } .acct-bar input { flex:1; min-width:0; } .acct-bar .st-q { margin-left:0; } .acct-bar > button.primary { white-space:nowrap; }
 .acct-two { display:grid; grid-template-columns:minmax(170px, 250px) minmax(0, 1fr); min-height:300px; margin-bottom:12px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }

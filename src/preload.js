@@ -70,6 +70,11 @@ contextBridge.exposeInMainWorld('api', {
   vaultCheck: (c) => ipcRenderer.invoke('vault:check', c),
   vaultSave: (a) => ipcRenderer.invoke('vault:save', a),
   vaultRemove: (id) => ipcRenderer.invoke('vault:remove', id),
+  vaultSite: (url) => ipcRenderer.invoke('vault:site', url), // the pane's 열쇠
+  vaultLogin: (req) => ipcRenderer.invoke('vault:login', req),
+  vaultCsv: () => ipcRenderer.invoke('vault:csv'), // 가져오기
+  vaultCsvTake: (ids) => ipcRenderer.invoke('vault:csvTake', ids),
+  vaultCsvClose: (del) => ipcRenderer.invoke('vault:csvClose', del),
   vaultReveal: (id) => ipcRenderer.invoke('vault:reveal', id),
   ptyOpen: (req) => ipcRenderer.invoke('pty:open', req),
   ptyWrite: (id, data) => ipcRenderer.send('pty:write', { id, data }),

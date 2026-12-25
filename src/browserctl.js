@@ -14,6 +14,7 @@ const shown = require('./shown');
 const { hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE } = require('./ccmsend');
 const vault = require('./vault');
 const FILLING = new Set(); // webContents ids where login is typing a password: js is refused there
+const GRANTS = new Map(); // `${session}\n${account}` → until when 「1시간 동안 묻지 않기」 holds; gone when CCM quits
 
 let deps = null;
 function init(d) { deps = d; }
@@ -273,34 +274,12 @@ const CMDS = {
     const a = want ? all.find((x) => x.label === want) || all.find((x) => lc(x.label) === lc(want)) || byRole[0] : all.length === 1 ? all[0] : null;
     if (!a) throw new Error(want ? `"${want}" 계정이 없습니다. 계정: ${names}` : `계정이 여러 개입니다. 골라서 다시: login <라벨 또는 역할> · 계정: ${names}`);
     const rec = { session: me, id: a.id, origin, label: a.label };
-    if (a.policy === 'ask' && !(await deps.confirmLogin(a, me))) { vault.log({ ...rec, result: '사용자 거절' }); vault.result(a.id, 'declined'); throw new Error('사용자가 이 계정 입력을 거절했습니다. 사용자에게 물어보세요.'); }
-    FILLING.add(wc.id);
-    try {
-      const { user, pw } = vault.secret(a.id);
-      // no key events here (see LOGIN_SET): nothing typed can land outside this page
-      const put = async (which, text) => { if (!(await inPage(wc, LOGIN_SET, origin, which, text))) throw new Error('로그인 칸이 사라졌거나 값이 들어가지 않았습니다. snapshot 으로 화면을 보세요.'); };
-      const submit = async (which) => { if (!(await inPage(wc, LOGIN_SUBMIT, origin, which))) throw new Error('제출 버튼을 찾지 못했습니다. ID/비밀번호는 들어가 있으니 snapshot 으로 로그인 버튼을 찾아 click 하세요.'); };
-      let f = await inPage(wc, LOGIN_FIELDS, origin);
-      if (f.error === 'nopw' && f.userOnly) { // ID → 다음 → password
-        await put('user', user); await submit('user');
-        for (let i = 0; i < 40; i++) { await sleep(250); f = await inPage(wc, LOGIN_FIELDS, origin).catch(() => ({ error: 'loading' })); if (!f.error || f.error === 'origin') break; }
-        if (!f.error) f.user = false; // typed on the step before
-      }
-      if (f.error === 'origin') throw new Error(`페이지가 ${origin} 밖으로 바뀌어 넣지 않았습니다.`);
-      if (f.error) throw new Error('로그인 칸(비밀번호)을 찾지 못했습니다. 로그인 페이지를 연 뒤 다시 하세요.');
-      if (f.user) await put('user', user);
-      await put('pw', pw);
-      await submit('pw');
-      const after = await settle(wc);
-      // the password box still there on the same site: most likely refused (a changed password, a locked account). Kept on the
-      // account so the next session sees it in accounts instead of trying again
-      // up to 6s: a page that signs in by XHR keeps its form a moment after the submit
-      let refused = true;
-      for (let i = 0; i < 12 && refused; i++) { await sleep(500); refused = !(await inPage(wc, LOGIN_FIELDS, origin).catch(() => ({ error: 'gone' }))).error; }
-      vault.touch(a.id); vault.result(a.id, refused ? 'rejected' : 'ok'); vault.log({ ...rec, result: refused ? '거절된 듯 (로그인 칸 그대로)' : '입력' });
-      if (refused) return `로그인 시도: ${a.label} (${origin}) — 제출했지만 로그인 칸이 그대로 있습니다. 거절된 것 같습니다 (비밀번호가 바뀌었거나 계정이 잠김). 다시 시도하지 말고 사용자에게 알리세요.\n${after}`;
-      return `로그인 시도: ${a.label} (${origin}) · ID/비밀번호는 CCM 이 넣었습니다\n${after}\n결과는 snapshot 으로 확인하세요 (2단계 인증 · 캡차가 나오면 사용자에게 넘기기).`;
-    } catch (e) { vault.log({ ...rec, result: `실패: ${e.message}` }); vault.result(a.id, 'failed'); throw e; } finally { await sleep(1000); await inPage(wc, LOGIN_CLEAR).catch(() => {}); FILLING.delete(wc.id); }
+    const key = `${me}\n${a.id}`, yes = a.policy !== 'ask' || (GRANTS.get(key) || 0) > Date.now() || await deps.confirmLogin(a, me);
+    if (yes === 'hour') { GRANTS.set(key, Date.now() + 3600000); vault.log({ ...rec, result: '1시간 허용' }); }
+    if (!yes) { vault.log({ ...rec, result: '사용자 거절' }); vault.result(a.id, 'declined'); throw new Error('사용자가 이 계정 입력을 거절했습니다. 사용자에게 물어보세요.'); }
+    const { refused, after } = await fillLogin(wc, origin, a, rec);
+    if (refused) return `로그인 시도: ${a.label} (${origin}) — 제출했지만 로그인 칸이 그대로 있습니다. 거절된 것 같습니다 (비밀번호가 바뀌었거나 계정이 잠김). 다시 시도하지 말고 사용자에게 알리세요.\n${after}`;
+    return `로그인 시도: ${a.label} (${origin}) · ID/비밀번호는 CCM 이 넣었습니다\n${after}\n결과는 snapshot 으로 확인하세요 (2단계 인증 · 캡차가 나오면 사용자에게 넘기기).`;
   },
   async tabs(_wc, _argv, _r, me) { return (await tabOp(me, 'list')).text; },
   async tab(_wc, argv, _r, me) {
@@ -316,6 +295,51 @@ const CMDS = {
     return (await tabOp(me, 'split', tabNo(argv[0]), tabNo(argv[1]), /^row$/i.test(argv[2] || '') ? 'row' : 'col')).text;
   },
 };
+
+// types account a into the page's login form and submits it: for a session's `login` and the user's 열쇠 (userLogin) alike
+async function fillLogin(wc, origin, a, rec) {
+  if (FILLING.has(wc.id)) throw new Error('이 페이지에 이미 로그인하는 중입니다.');
+  FILLING.add(wc.id);
+  try {
+    const { user, pw } = vault.secret(a.id);
+    // no key events here (see LOGIN_SET): nothing typed can land outside this page
+    const put = async (which, text) => { if (!(await inPage(wc, LOGIN_SET, origin, which, text))) throw new Error('로그인 칸이 사라졌거나 값이 들어가지 않았습니다. snapshot 으로 화면을 보세요.'); };
+    const submit = async (which) => { if (!(await inPage(wc, LOGIN_SUBMIT, origin, which))) throw new Error('제출 버튼을 찾지 못했습니다. ID/비밀번호는 들어가 있으니 snapshot 으로 로그인 버튼을 찾아 click 하세요.'); };
+    let f = await inPage(wc, LOGIN_FIELDS, origin);
+    if (f.error === 'nopw' && f.userOnly) { // ID → 다음 → password
+      await put('user', user); await submit('user');
+      for (let i = 0; i < 40; i++) { await sleep(250); f = await inPage(wc, LOGIN_FIELDS, origin).catch(() => ({ error: 'loading' })); if (!f.error || f.error === 'origin') break; }
+      if (!f.error) f.user = false; // typed on the step before
+    }
+    if (f.error === 'origin') throw new Error(`페이지가 ${origin} 밖으로 바뀌어 넣지 않았습니다.`);
+    if (f.error) throw new Error('로그인 칸(비밀번호)을 찾지 못했습니다. 로그인 페이지를 연 뒤 다시 하세요.');
+    if (f.user) await put('user', user);
+    await put('pw', pw);
+    await submit('pw');
+    const after = await settle(wc);
+    // the password box still there on the same site: most likely refused (a changed password, a locked account). Kept on the
+    // account so the next session sees it in accounts instead of trying again
+    // up to 6s: a page that signs in by XHR keeps its form a moment after the submit
+    let refused = true;
+    for (let i = 0; i < 12 && refused; i++) { await sleep(500); refused = !(await inPage(wc, LOGIN_FIELDS, origin).catch(() => ({ error: 'gone' }))).error; }
+    vault.touch(a.id); vault.result(a.id, refused ? 'rejected' : 'ok'); vault.log({ ...rec, result: refused ? '거절된 듯 (로그인 칸 그대로)' : '입력' });
+    return { refused, after };
+  } catch (e) { vault.log({ ...rec, result: `실패: ${e.message}` }); vault.result(a.id, 'failed'); throw e; } finally { await sleep(1000); await inPage(wc, LOGIN_CLEAR).catch(() => {}); FILLING.delete(wc.id); }
+}
+// 열쇠 :: the user picked an account on the page's own card. The same rules: that exact site only; a 「매번 묻기」 account asks for Touch ID
+async function userLogin(wcId, id) {
+  const wc = webContents.fromId(Number(wcId)), a = vault.list().find((x) => x.id === id);
+  if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') throw new Error('브라우저 탭을 찾지 못했습니다');
+  if (!a) throw new Error('없는 계정입니다');
+  if (vault.originOf(wc.getURL()) !== a.origin) throw new Error(`이 계정은 ${a.origin} 에서만 넣습니다`);
+  const f = await inPage(wc, LOGIN_FIELDS, a.origin);
+  if (f.error && !f.userOnly) throw new Error('로그인 칸이 없습니다. 로그인 페이지를 연 뒤 다시 하세요');
+  if (a.policy === 'ask') await deps.confirmUser(`"${a.leak.includes('label') ? a.user : a.label}" 계정으로 로그인`);
+  const r = await fillLogin(wc, a.origin, a, { session: '사용자', id: a.id, origin: a.origin, label: a.label }).catch((e) => { // the messages speak to a session
+    throw new Error(/제출 버튼/.test(e.message) ? '로그인 버튼을 찾지 못했습니다. 이 페이지에서는 직접 로그인해 주세요' : e.message.replace(/\s*snapshot.*$/, '')); });
+  return { refused: r.refused };
+}
+const forget = (id) => { for (const k of GRANTS.keys()) if (k.endsWith(`\n${id}`)) GRANTS.delete(k); }; // edited or removed: asked again
 
 // one ccm-browser call: { cmd, argv } from session `me` → { text } or { error }. `tab <n> <command…>` runs the command on tab n
 async function run(me, args) {
@@ -485,4 +509,4 @@ function uninstall() {
   try { fs.unlinkSync(showLink()); } catch { /* gone */ }
 }
 
-module.exports = { init, run, show, viewable, install, uninstall };
+module.exports = { init, run, userLogin, forget, show, viewable, install, uninstall };

@@ -830,24 +830,38 @@ browserctl.init({
   confirmLogin: async (a, me) => {
     if (!win || win.isDestroyed()) return false;
     const s = (await data.listSessions().catch(() => [])).find((x) => x.sessionId === me);
-    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['넣기', '거절'], defaultId: 1, cancelId: 1, message: `"${a.label}" 계정으로 로그인할까요?`,
-      detail: `${a.origin}\n요청한 세션: ${s?.name || String(me).slice(0, 8)}\n\nID/비밀번호는 CCM 이 직접 넣고 Claude 에게는 보이지 않습니다.` });
-    return r.response === 0;
+    const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['넣기', '1시간 동안 묻지 않기', '거절'], defaultId: 2, cancelId: 2, message: `"${a.label}" 계정으로 로그인할까요?`,
+      detail: `${a.origin}\n요청한 세션: ${s?.name || String(me).slice(0, 8)}\n\nID/비밀번호는 CCM 이 직접 넣고 Claude 에게는 보이지 않습니다.\n「1시간 동안 묻지 않기」는 이 세션과 이 계정에만 적용되고, CCM 을 끄면 사라집니다.` });
+    return [true, 'hour', false][r.response];
   },
+  confirmUser: (why) => confirmUser(why),
 });
 // 브라우저 계정 (src/vault.js): the settings page and the pane's 「저장할까요?」. Only the app window may call these, never a page in the pane
 const vault = require('./vault');
 vault.init(app.getPath('userData'));
 const own = (fn) => (e, ...a) => { if (!win || e.sender !== win.webContents) throw new Error('허용되지 않은 호출'); return fn(...a); };
+// it is the user at the keyboard: Touch ID where there is one, else a native confirm. Throws when they say no
+async function confirmUser(why) {
+  const { systemPreferences } = require('electron');
+  if (isMac && systemPreferences.canPromptTouchID()) await systemPreferences.promptTouchID(why).catch(() => { throw new Error('취소했습니다'); });
+  else if ((await dialog.showMessageBox(win, { type: 'warning', buttons: ['계속', '취소'], defaultId: 1, cancelId: 1, message: `${why} :: 계속할까요?` })).response !== 0) throw new Error('취소했습니다');
+}
+// the 열쇠 of a page (browser.js): its site's accounts, and those that sign in elsewhere for it. null: not a page that takes any
+ipcMain.handle('vault:site', own((url) => { if (!lab.enabled('browser')) return null; let origin; try { origin = vault.originOf(url); } catch { return null; } return { origin, mine: vault.list(origin), via: vault.via(origin) }; }));
+ipcMain.handle('vault:login', own(({ wcId, id }) => browserctl.userLogin(wcId, id)));
+ipcMain.handle('vault:csv', own(async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }], message: '비밀번호 앱이나 브라우저에서 내보낸 CSV 파일' });
+  return r.canceled ? null : vault.openCsv(r.filePaths[0]);
+}));
+ipcMain.handle('vault:csvTake', own((ids) => vault.takeCsv(ids)));
+ipcMain.handle('vault:csvClose', own((del) => vault.closeCsv(!!del)));
 ipcMain.handle('vault:list', own(() => vault.list()));
 ipcMain.handle('vault:log', own(() => vault.readLog()));
 ipcMain.handle('vault:check', own((c) => vault.check(c)));
-ipcMain.handle('vault:save', own((a) => { const v = vault.save(a); vault.log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: a.id ? '수정' : '저장' }); return v; }));
-ipcMain.handle('vault:remove', own((id) => { const v = vault.list().find((x) => x.id === id); vault.remove(id); if (v) vault.log({ session: '사용자', origin: v.origin, label: v.label, result: '삭제' }); return true; }));
-ipcMain.handle('vault:reveal', own(async (id) => { // Touch ID where there is one, else the same native confirm
-  const { systemPreferences } = require('electron');
-  if (isMac && systemPreferences.canPromptTouchID()) await systemPreferences.promptTouchID('저장한 비밀번호 보기');
-  else if ((await dialog.showMessageBox(win, { type: 'warning', buttons: ['보기', '취소'], defaultId: 1, cancelId: 1, message: '저장한 비밀번호를 화면에 띄울까요?' })).response !== 0) throw new Error('취소했습니다');
+ipcMain.handle('vault:save', own((a) => { const v = vault.save(a); browserctl.forget(v.id); vault.log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: a.id ? '수정' : '저장' }); return v; }));
+ipcMain.handle('vault:remove', own((id) => { const v = vault.list().find((x) => x.id === id); vault.remove(id); browserctl.forget(id); if (v) vault.log({ session: '사용자', origin: v.origin, label: v.label, result: '삭제' }); return true; }));
+ipcMain.handle('vault:reveal', own(async (id) => {
+  await confirmUser('저장한 비밀번호 보기');
   const v = vault.list().find((x) => x.id === id); if (v) vault.log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: '비밀번호 보기' });
   return vault.secret(id).pw;
 }));

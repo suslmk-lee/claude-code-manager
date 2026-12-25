@@ -75,6 +75,51 @@ function check({ url, user, pw }) {
   const known = user && mine.find((a) => a.user === user);
   return known ? { state: 'update', id: known.id, label: known.label, origin } : { state: 'new', origin };
 }
+// ---- 가져오기 :: a password manager's CSV export (Chrome · Edge · Firefox · 1Password · Bitwarden …). Read here in the main process: the window
+// gets addresses and IDs to choose from, never a password. What it brings in always asks before a session may use it, is named
+// 「계정 N」 (sessions see names), and keeps the export's own title in the note, which only the user sees
+function csvRows(text) {
+  const rows = [[]]; let cell = '', q = false; text = String(text).replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+    else if (c === '"' && !cell) q = true;
+    else if (c === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; rows.at(-1).push(cell); cell = ''; rows.push([]); }
+    else cell += c;
+  }
+  rows.at(-1).push(cell);
+  return rows.filter((r) => r.some(Boolean));
+}
+let picked = null; // { file, rows: [{ origin, user, pw, title, state, id }] } between choosing the file and 닫기
+function openCsv(file, text = fs.readFileSync(file, 'utf8')) {
+  picked = null;
+  const [head = [], ...lines] = csvRows(text), col = (...names) => head.findIndex((h) => names.includes(h.trim().toLowerCase()));
+  const at = { url: col('url', 'urls', 'website', 'login_uri', 'web site'), user: col('username', 'login_username', 'user name', 'user', 'email', 'login name'), pw: col('password', 'login_password'), title: col('name', 'title', 'account') };
+  if (at.url < 0 || at.user < 0 || at.pw < 0) throw new Error('주소 · ID · 비밀번호 칸을 찾지 못했습니다. 브라우저나 비밀번호 앱에서 내보낸 CSV 파일인지 확인해 주세요');
+  const rows = [], seen = new Set(), all = load(); let skipped = 0;
+  for (const l of lines) {
+    const user = (l[at.user] || '').trim(), pw = l[at.pw] || ''; let origin = null;
+    try { origin = originOf((l[at.url] || '').trim().split(/[\s,]+/)[0]); } catch { /* app:// · http:// … */ }
+    const key = `${origin}\n${user}`;
+    if (!origin || !user || !pw || seen.has(key)) { skipped++; continue; }
+    seen.add(key);
+    const old = all.find((a) => a.origin === origin && a.user === user);
+    rows.push({ origin, user, pw, title: clip(at.title < 0 ? '' : l[at.title], 200), id: old?.id, state: !old ? 'new' : pwOf(old) === pw ? 'same' : 'update' });
+  }
+  picked = { file, rows };
+  return { name: path.basename(file), skipped, rows: rows.map(({ origin, user, title, state }, i) => ({ i, origin, user, title: leaks(title, rows[i].pw) ? '' : title, state })) };
+}
+function takeCsv(ids) {
+  if (!picked) throw new Error('파일을 다시 골라 주세요');
+  let done = 0; const failed = [];
+  for (const r of ids.map((i) => picked.rows[i]).filter((x) => x && x.state !== 'same')) {
+    try { const v = save(r.id ? { id: r.id, pw: r.pw } : { url: r.origin, user: r.user, pw: r.pw, policy: 'ask', note: leaks(r.title, r.pw) ? '' : r.title }); log({ session: '사용자', id: v.id, origin: v.origin, label: v.label, result: '가져오기' }); r.state = 'same'; done++; }
+    catch (e) { failed.push(`${r.origin} ${r.user}: ${e.message}`); }
+  }
+  return { done, failed };
+}
+function closeCsv(del) { const f = picked?.file; picked = null; if (del && f) fs.rmSync(f); } // the export holds every password in the clear: deleted, not binned
 // who used which account where: never the password
 function log(e) { try { fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), ...e }) + '\n', { mode: 0o600 }); } catch { /* the login still happened */ } }
 // a line keeps the name the account had then: one that held a password of that site (renamed since or not) reads as dots
@@ -85,4 +130,4 @@ function readLog(n = 30) {
   } catch { return []; }
 }
 
-module.exports = { init, originOf, list, via, save, remove, secret, touch, result, check, log, readLog, leaks, ADMIN };
+module.exports = { init, originOf, list, via, save, remove, secret, touch, result, check, openCsv, takeCsv, closeCsv, log, readLog, leaks, ADMIN };
