@@ -106,6 +106,7 @@ document.body.append(ccmyRoot);
 function ccmyPlace() { // keep the bubble inside the window; the panel unfolds toward the roomier side
   ccmyPos.r = Math.max(8, Math.min(ccmyPos.r, innerWidth - 60)); ccmyPos.b = Math.max(8, Math.min(ccmyPos.b, innerHeight - 60));
   ccmyRoot.style.right = ccmyPos.r + 'px'; ccmyRoot.style.bottom = ccmyPos.b + 'px';
+  document.documentElement.classList.toggle('ccmy-corner', ccmyPos.r < 90 && ccmyPos.b < 90 && LOOK.ccmy !== 'off'); // on the corner where 대화 has its 보내기: that row makes room
   ccmyRoot.classList.toggle('down', ccmyPos.b > innerHeight / 2);
   ccmyRoot.classList.toggle('toR', ccmyPos.r > innerWidth / 2);
   // 크게: as tall as the room beside the bubble, always inside the window; a bubble near the middle leaves too little, so the panel covers it

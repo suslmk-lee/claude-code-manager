@@ -83,6 +83,14 @@ test('globalStats aggregates per project, model and day', async () => {
   assert.equal(g.byProject['-tmp-a'].cwd, '/tmp/a');
 });
 
+test('parseFrontmatter reads a quoted value as its text', () => {
+  const d = (v) => data.parseFrontmatter(`---\ndescription: ${v}\n---\nx`).meta.description;
+  assert.strictEqual(d('"signed with \\"CCM\\" cert"'), 'signed with "CCM" cert');
+  assert.strictEqual(d("'it''s fine'"), "it's fine");
+  assert.strictEqual(d('"broken \\x"'), '"broken \\x"'); // not a JSON string: left as written
+  assert.strictEqual(d('say "hi"'), 'say "hi"');
+});
+
 test('parseFrontmatter flattens nested keys', () => {
   const { meta, body } = data.parseFrontmatter('---\nname: x\nmetadata:\n  type: project\n  originSessionId: abc\n---\n\nbody here\n');
   assert.deepEqual(meta, { name: 'x', type: 'project', originSessionId: 'abc' });

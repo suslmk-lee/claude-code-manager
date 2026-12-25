@@ -765,13 +765,18 @@ function frontmatterSpan(text) {
   const nl = text.indexOf('\n---', m[0].length);
   return nl === -1 ? null : { start: m[0].length, end: text[nl - 1] === '\r' && nl - 1 >= m[0].length ? nl - 1 : nl, nl };
 }
+// a quoted YAML value as the text it stands for
+function unquote(v) {
+  if (/^".*"$/.test(v)) try { return String(JSON.parse(v)); } catch { return v; }
+  return /^'.*'$/.test(v) && v.length > 1 ? v.slice(1, -1).replace(/''/g, "'") : v;
+}
 function parseFrontmatter(text) {
   const meta = {};
   const fm = frontmatterSpan(text);
   if (!fm) return { meta, body: text };
   for (const line of text.slice(fm.start, fm.end).split(/\r?\n/)) {
     const m = /^\s*([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
-    if (m && m[2] !== '') meta[m[1]] = m[2].trim(); // ponytail: flat key/value, nested keys collapse
+    if (m && m[2] !== '') meta[m[1]] = unquote(m[2].trim()); // ponytail: flat key/value, nested keys collapse
   }
   return { meta, body: text.slice(fm.nl + 4).replace(/^(\r?\n)+/, '') };
 }

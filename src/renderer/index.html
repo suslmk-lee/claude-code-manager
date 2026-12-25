@@ -25,9 +25,10 @@
     <div class="menu" id="sessions-menu">
       <button class="nav icon sq" id="btn-sessions" data-tip="세션" aria-label="세션"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg></button>
       <div class="flyout" id="flyout">
-        <div class="flyout-bar"><input id="sess-search" placeholder="세션 필터 (이름 · 폴더 · 상태)  —  Enter: 전체 대화 본문 검색" autocomplete="off"><div id="version-bar"></div><button id="btn-archive" hidden data-tip="ccm-send new 로 만든 세션 중 보관한 것 · 꺼내기 · 완전 삭제"></button><button id="btn-cleanup" data-tip="지워도 될 만한 세션 찾기 · 임시 폴더 · 짧게 끝남 · 멈춤 · 오래됨"></button></div>
+        <div class="flyout-bar"><input id="sess-search" placeholder="이름 · 폴더 · 상태로 찾기 (Enter: 대화 본문까지)" autocomplete="off"><button id="btn-archive" hidden data-tip="ccm-send new 로 만든 세션 중 보관한 것 · 꺼내기 · 완전 삭제"></button><button id="btn-cleanup" data-tip="지워도 될 만한 세션 찾기 · 임시 폴더 · 짧게 끝남 · 멈춤 · 오래됨"></button></div>
         <div id="search-results"></div>
         <div id="session-list"></div>
+        <div id="version-bar"></div>
       </div>
     </div>
     <button class="nav icon sq" id="btn-workspace" data-tip="워크스페이스" aria-label="워크스페이스"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button>
@@ -41,7 +42,7 @@
 
   <main id="view-sessions" class="view">
     <aside id="tree-pane" class="hidden"></aside>
-    <section id="session-detail"><div class="empty">왼쪽 위 「세션」 (목록 아이콘) 에서 세션을 고르면 탭으로 열립니다</div></section>
+    <section id="session-detail"></section>
     <aside id="browser-pane" class="hidden">
       <div id="br-divider"></div>
       <div id="br-tabs"></div>

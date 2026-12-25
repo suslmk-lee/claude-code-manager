@@ -259,8 +259,8 @@ function renderVersionBar() {
   const bar = $('#version-bar'), old = outdated(), bg = S.sessions.filter((s) => s.live && s.kind === 'background');
   bar.replaceChildren(...[ // native replaceChildren would print a null as "null"
     el('span', { class: 'msg' }, el('span', { class: 'ver-link', text: `Manager v${api.appVersion}`, 'data-tip': '누르면 새 버전이 있는지 확인합니다', onclick: (e) => { e.stopPropagation(); checkUpdateInline(e.currentTarget.nextSibling); } }), el('span', { id: 'ver-status-bar' }), ` · Claude Code v${S.cliVersion || '?'} · 실행 중인 bg 세션 ${bg.length}개`),
-    old.length ? el('span', { class: 'pill', text: `구버전 ${old.length}개` }) : null,
-    el('button', { class: old.length ? 'primary' : '', text: '모두 재시작 (respawn --all)', disabled: bg.length ? null : 'true', onclick: async () => {
+    old.length ? el('span', { class: 'pill', text: `구버전 ${old.length}개`, 'data-tip': '설치된 것보다 낮은 Claude Code 로 돌고 있는 세션입니다. 「모두 재시작」 을 누르면 새 버전으로 이어집니다' }) : null,
+    el('button', { text: '모두 재시작', 'data-tip': '실행 중인 백그라운드 세션을 지금 설치된 Claude Code 로 다시 시작 (claude respawn --all)', disabled: bg.length ? null : 'true', onclick: async () => {
       const names = (old.length ? old : bg).map((s) => `· ${s.name} (v${s.version || '?'})`).join('\n');
       if (!(await askConfirm(`실행 중인 백그라운드 세션을 모두 현재 Claude Code v${S.cliVersion}로 재시작할까요?\n대화는 그대로 이어지고, 붙어 있던 터미널은 떨어졌다가 다시 붙을 수 있습니다.\n\n${names}`, { title: '모두 재시작', ok: '재시작', danger: false }))) return;
       const r = await api.respawnAll();
@@ -399,8 +399,10 @@ function updateTabArrows() {
 }
 {
   const strip = $('#tabs');
-  strip.ondragover = (e) => { if (S.dragTab) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
-  strip.ondrop = (e) => { e.preventDefault(); if (S.dragTab) moveTab(S.dragTab, S.tabs[S.tabs.length - 1], true); }; // empty strip space → last
+  for (const z of [strip, $('header .spacer')]) { // the empty run after the last tab, inside the strip or past it
+    z.ondragover = (e) => { if (S.dragTab) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
+    z.ondrop = (e) => { e.preventDefault(); if (S.dragTab) moveTab(S.dragTab, S.tabs[S.tabs.length - 1], true); };
+  }
   strip.onwheel = (e) => { if (!e.deltaX && e.deltaY) strip.scrollLeft += e.deltaY; }; // mouse wheel scrolls the strip sideways
   strip.onscroll = updateTabArrows;
   new ResizeObserver(updateTabArrows).observe(strip);
@@ -600,7 +602,7 @@ function renderSessionList() {
       k.forEach((c, i) => add(c, depth + 1, i === k.length - 1));
     };
     for (const s of arr) add(s);
-    list.append(el('div', { class: 'group-title', text: `${title} (${rows.length})` }));
+    list.append(el('div', { class: 'group-title' }, title, el('span', { text: String(rows.length) })));
     for (const r of rows) { r.style.setProperty('--i', list.childElementCount); list.append(r); } // stagger index
   };
   const bucket = (s) => s.pinned ? 'pinned' : needsInput(s) ? 'needs'
@@ -616,8 +618,27 @@ function renderSessionList() {
   group('입력 대기', by.needs || []);
   group('작업 중', by.working || []);
   group('완료', by.done || []);
-  group('트랜스크립트만', by.other || []);
+  group('지난 대화', by.other || []); // only its transcript is left
   renderCleanupBtn(); renderArchiveBtn();
+  if (S.booted && !cur()) drawHome();
+}
+function drawHome() { // redrawn at every refresh: the scroll and the focused row stay
+  const sec = $('#session-detail'), old = sec.querySelector('.home'), at = old ? [...old.querySelectorAll('button, .sess')].indexOf(document.activeElement) : -1, top = old?.scrollTop || 0;
+  const home = homeView(); sec.replaceChildren(home); home.scrollTop = top;
+  if (at >= 0) home.querySelectorAll('button, .sess')[at]?.focus({ preventScroll: true });
+}
+// no tab open: what waits, what runs, what was last touched
+function homeView() {
+  const all = [...S.sessions].sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
+  const needs = all.filter(needsInput), work = all.filter((s) => !needs.includes(s) && activity(s) === 'working'), rest = all.filter((s) => !needs.includes(s) && !work.includes(s)).slice(0, 8);
+  const box = (title, rows) => rows.length ? el('section', {}, el('h2', {}, title, el('span', { text: String(rows.length) })), el('div', { class: 'home-list' }, ...rows.map((s) => sessionRow(s)))) : null;
+  const title = needs.length ? `${needs.length}개 세션이 답을 기다립니다` : work.length ? `${work.length}개 세션이 작업 중입니다` : all.length ? '이어서 할 세션을 고르세요' : '첫 세션을 시작해 보세요';
+  return el('div', { class: 'home' }, el('h1', { text: title }),
+    el('div', { class: 'home-acts' },
+      el('button', { class: 'primary', text: `새 세션  ${kbd('⌘N')}`, onclick: () => openNewSession() }),
+      el('button', { text: `세션 찾기  ${kbd('⌘K')}`, onclick: (e) => { e.stopPropagation(); $('#btn-sessions').click(); } }),
+      el('button', { text: '워크스페이스', onclick: () => setView('workspace') })),
+    box('답을 기다림', needs), box('작업 중', work), box('최근', rest));
 }
 // a branch label with how far it is from its upstream: dev* ↑6 ↓6. Paints what it already knew at once (no flicker on a re-render), then asks again.
 const GIT = new Map(); // cwd → last answer (null: not a repository)
@@ -685,7 +706,8 @@ function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth ·
   const st = activity(s);
   const detail = s.job?.needs || s.job?.detail || s.lastPrompt || s.job?.intent || '';
   const tree = depth ? (() => { const t = document.createElement('span'); t.innerHTML = `<svg class="tree" viewBox="0 0 18 30" style="margin-left:${(depth - 1) * 16}px">${last ? SUBTREE.last : SUBTREE.mid}</svg>`; t.firstChild.dataset.tip = subTip(s); return t.firstChild; })() : subTwig(s);
-  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : '') + (depth ? ' child' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s) },
+  return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : '') + (depth ? ' child' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
+    tabindex: '0', role: 'button', onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); openSession(s.sessionId); } } },
     el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 ccm-send new 로 만든 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), profileBadge(s), fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
@@ -827,7 +849,7 @@ function renderDetail() {
   renderAddr();
   const s = cur();
   const sec = $('#session-detail');
-  if (!s) { sec.replaceChildren(el('div', { class: 'empty', text: '왼쪽 위 「세션」 (목록 아이콘) 에서 세션을 고르면 탭으로 열립니다' })); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
+  if (!s) { drawHome(); if (typeof syncBrowserPane === 'function') syncBrowserPane(null); return; }
   if (S.tab === 'shell') S.tab = 'terminal'; // the shell is a bottom panel now, not a sub-tab
   if (foreign(s) && S.tab === 'memory') S.tab = 'transcript'; // 메모리는 Claude 것
   const tabs = el('div', { class: 'tabs' }, el('div', { class: 'seg' }, ...(foreign(s) ? [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계']] : [['terminal', '터미널'], ['transcript', '대화'], ['stats', '통계'], ['memory', '메모리']]).map(([k, label]) =>
@@ -1256,11 +1278,12 @@ async function ensureMemory() {
     ...S.projects.filter((p) => p.memoryCount).map((p) => el('option', { value: pkey(p), text: `${shortPath(p.cwd)} (${p.memoryCount})${p.profile !== 'default' ? ` · ${p.profile}` : ''}` })));
   sel.value = S.memProject;
 }
-async function loadMemory() { S.memory = null; await ensureMemory(); renderMemoryList(); if (S.memSel) selectMemory(S.memory.find((m) => m.file === S.memSel.file) || null); }
+async function loadMemory() { S.memory = null; await ensureMemory(); renderMemoryList(); selectMemory(S.memory.find((m) => m.file === S.memSel?.file) || S.memory[0] || null); }
 function memRow(m, onclick) {
   return el('div', { class: 'mem' + (m.file === S.memSel?.file ? ' sel' : ''), onclick },
     el('div', { class: 'name', text: m.name }), el('div', { class: 'desc', text: m.description || m.base }),
-    el('div', { class: 'proj', text: `${shortPath(m.project)} · ${m.type || '-'} · ${fmtAgo(m.mtime)}${m.copiedFrom ? ' · 복사본' : ''}` }));
+    el('div', { class: 'meta', 'data-tip': shortPath(m.project) },
+      el('span', { text: `${shortPath(m.project).split(/[\\/]/).filter(Boolean).pop() || '-'} · ${m.type || '-'}${m.copiedFrom ? ' · 복사본' : ''}` }), el('span', { text: fmtAgo(m.mtime) })));
 }
 function renderMemoryList() {
   const q = S.memFilter.toLowerCase();
@@ -1293,7 +1316,8 @@ async function selectMemory(m) {
           await api.deleteMemory(m.file).catch((e) => alert(e.message));
           S.memSel = null; S.memory = null; loadMemory();
         } }))),
-    el('div', { class: 'pane' }, copyBar(m), el('pre', { class: 'md', text: body })));
+    el('div', { class: 'pane' }, m.description ? el('p', { class: 'mem-desc', text: m.description }) : null,
+      mdBody(body.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '')), copyBar(m)));
 }
 function editMemory(m, body) {
   const sec = $('#memory-detail');

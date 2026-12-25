@@ -105,9 +105,12 @@ function wsSection(title, dir, entries, ctx, pseudo = false) {
   const cards = entries.map((e) => { const ss = pseudo ? e.sessions : (ctx.bySessions.get(e.path) || []); return { e, ss, last: ss.reduce((m, s) => Math.max(m, s.lastActivity || 0), 0) }; })
     .sort((a, b) => (isPinned(b.e.path) ? 1 : 0) - (isPinned(a.e.path) ? 1 : 0) || (b.ss.length ? 1 : 0) - (a.ss.length ? 1 : 0) || b.last - a.last || a.e.name.localeCompare(b.e.name));
   const live = cards.reduce((n, c) => n + c.ss.filter((s) => s.live).length, 0), total = cards.reduce((n, c) => n + c.ss.length, 0);
+  const shown = cards.filter((c) => c.ss.length || isPinned(c.e.path) || WS.open.has(c.e.path)), empty = cards.filter((c) => !shown.includes(c)); // no session: a chip that opens into its card
   return el('div', { class: 'ws-cat', style: `--cat:${catColor(title)}` },
     el('h3', { class: 'ws-cat-title' }, folderIcon(), el('span', { class: 'ws-cat-name', text: title, 'data-tip': dir || null }), el('span', { class: 'msg', text: ` · 폴더 ${fmtN(cards.length)} · 세션 ${fmtN(total)}${live ? ` · 실행 중 ${live}` : ''}` })),
-    el('div', { class: 'ws-grid' }, ...cards.map((c, i) => { const k = wsCard(c.e, c.ss, ctx.memByCwd, ctx.tokByCwd); k.style.setProperty('--i', i); return k; })));
+    el('div', { class: 'ws-grid' }, ...shown.map((c, i) => { const k = wsCard(c.e, c.ss, ctx.memByCwd, ctx.tokByCwd); k.style.setProperty('--i', i); return k; })),
+    empty.length ? el('div', { class: 'ws-rest' }, el('span', { class: 'msg', text: `세션 없음 ${fmtN(empty.length)}` }), ...empty.map(({ e }) => el('button', { class: 'ws-chip', text: e.name, 'data-tip': `${e.path}\n누르면 카드로 펼침 · 우클릭: 폴더 이동…`,
+      onclick: () => { WS.open.add(e.path); slideLayout(() => renderWorkspace({ still: true })); }, oncontextmenu: (ev) => { ev.preventDefault(); moveFlow(e.path); } }))) : null);
 }
 // a category folder: its own card (sessions running right in it) and its subfolders folded into one line — subfolders
 // with sessions are named there; opening lists them as cards, the empty ones as chips, inside an indented rail
@@ -160,11 +163,12 @@ function wsCard(e, ss, memByCwd, tokByCwd) {
   const mem = memByCwd.get(e.path) || 0, tok = tokByCwd.get(e.path) || 0;
   const dot = el('span', { class: `glyph ${needs ? 'blocked' : working ? 'working' : live ? 'idle' : 'off'} ${live ? 'live' : 'off'}` });
   let node;
-  const head = el('div', { class: 'ws-head', onclick: () => { if (open) WS.open.delete(e.path); else WS.open.add(e.path); const fresh = wsCard(e, ss, memByCwd, tokByCwd); fresh.style.animation = 'none'; slideLayout(() => node.replaceWith(fresh)); requestAnimationFrame(() => fresh.querySelectorAll('.ws-summary').forEach(marquee)); } },
+  const head = el('div', { class: 'ws-head', onclick: () => { if (open) WS.open.delete(e.path); else WS.open.add(e.path); if (open && !ss.length && !isPinned(e.path)) { slideLayout(() => renderWorkspace({ still: true })); return; } // back to its chip
+    const fresh = wsCard(e, ss, memByCwd, tokByCwd); fresh.style.animation = 'none'; slideLayout(() => node.replaceWith(fresh)); requestAnimationFrame(() => fresh.querySelectorAll('.ws-summary').forEach(marquee)); } },
     dot, el('b', { class: 'ws-name', text: e.name, title: e.path }),
     e.kind === 'dir' ? el('span', { class: 'pbadge', text: '폴더' }) : null,
     el('span', { class: 'spacer' }),
-    ss.length ? el('span', { class: 'ws-counts', 'data-tip': `세션 ${ss.length} · 실행 중 ${live} · 작업 중 ${working} · 입력 대기 ${needs}` }, countEl(ss.length), working ? el('b', { class: 'w', text: ` ●${working}` }) : null, needs ? el('b', { class: 'n', text: ` !${needs}` }) : null) : el('span', { class: 'msg', text: '세션 없음' }),
+    ss.length ? el('span', { class: 'ws-counts', 'data-tip': `세션 ${ss.length} · 실행 중 ${live} · 작업 중 ${working} · 입력 대기 ${needs}` }, '세션 ', countEl(ss.length), working ? el('b', { class: 'w', text: ` ●${working}` }) : null, needs ? el('b', { class: 'n', text: ` !${needs}` }) : null) : el('span', { class: 'msg', text: '세션 없음' }),
     /^([A-Za-z]:)?[\\/]/.test(e.path) ? pinBtn(e.path) : null, el('span', { class: 'ws-chev', text: open ? '▾' : '▸' }));
   const branch = el('span', { class: 'ws-branch', text: '' });
   if (e.kind !== 'dir') gitMark(branch, e.path);

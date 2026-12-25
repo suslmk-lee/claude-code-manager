@@ -112,7 +112,9 @@ function xtermTheme(t) {
 const currentTheme = () => TERM_THEMES.find((t) => t.id === LOOK.theme) || TERM_THEMES[0];
 const fontFamily = () => (LOOK.font ? `${/^[a-z-]+$/.test(LOOK.font) ? LOOK.font : `"${LOOK.font.replace(/"/g, '')}"`}, ${DEFAULT_FONT_STACK}` : DEFAULT_FONT_STACK); // generic keywords (ui-monospace) stay unquoted
 // what newXterm() passes to the Terminal constructor
-function xtermOptions() { return { theme: xtermTheme(currentTheme()), fontFamily: fontFamily(), fontSize: Number(LOOK.size) || 13, allowTransparency: true }; }
+const isLight = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 140; };
+function xtermOptions() { return { minimumContrastRatio: isLight(termBase(currentTheme()).bg) ? 4.5 : 1, // Claude's own pale colours are made for a dark page
+    theme: xtermTheme(currentTheme()), fontFamily: fontFamily(), fontSize: Number(LOOK.size) || 13, allowTransparency: true }; }
 
 // canvas width trick: a family is installed when text measures differently from the generic fallback alone
 const hasFont = (() => {
@@ -135,7 +137,7 @@ function applyLook() {
   document.documentElement.style.setProperty('--term-bg', appTheme().smoked ? withAlpha(tbg, 0.42) : alphaOn() ? withAlpha(tbg, LOOK.alpha) : tbg); // smoked: the colour clouds show through the terminal
   document.documentElement.classList.toggle('translucent', alphaOn()); // page chrome stays opaque, the terminal areas go see-through
   for (const t of [...(S.terms?.values() || []), ...(S.shells?.values() || [])]) {
-    t.term.options.theme = o.theme; t.term.options.fontFamily = o.fontFamily; t.term.options.fontSize = o.fontSize;
+    t.term.options.theme = o.theme; t.term.options.minimumContrastRatio = o.minimumContrastRatio; t.term.options.fontFamily = o.fontFamily; t.term.options.fontSize = o.fontSize;
     if (t.box.isConnected) t.fit.fit();
     t.syncSelection?.(); // the click-forwarding toggle decides who owns a drag
   }

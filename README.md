@@ -186,6 +186,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **설정** — 「⚙ 설정」 at the right of the toolbar (or ⌘,) opens one large window, pages grouped as 화면 (앱 테마 · 카드 스타일 ·
   터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 이어서 진행 · 기억) · 연결 (원격 PC · 실험 기능) · 앱 (단축키 · 정보 · 업데이트).
   Changes apply and save at once. 통계 and 메모리 are the icons beside 폴더 트리.
+- **첫 화면** — with no tab open: the sessions waiting for an answer, the working ones and the eight last touched (`homeView` in app.js).
 - **설정** (⌘,) — `src/renderer/settings.js`: seven pages (화면 · 알림 · CCMy · 세션 · 연결 · 플러그인 · 앱), their tabs as pills, one
   setting a row, the long explanation behind 「?」. 세션, 원격 PC and 브라우저 로그인 show only with their 실험 기능 on. 「설정 찾기」 reads the
   rows off the tabs themselves, so a new `setRow` is found without a list to keep. `openLook(<tab id>)` opens a tab directly.

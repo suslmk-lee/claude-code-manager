@@ -74,7 +74,7 @@ async function showTranscript(s, pane) {
   const toolsCb = el('input', { type: 'checkbox' }); toolsCb.checked = toolsShown();
   const setTools = (on, persist) => { toolsCb.checked = on; list.classList.toggle('no-tools', !on); if (persist) try { localStorage.setItem('showTools', on ? '1' : ''); } catch { /* fine */ } };
   toolsCb.onchange = () => setTools(toolsCb.checked, true);
-  const bar = el('div', { class: 'tr-bar' }, more, filter,
+  const bar = el('div', { class: 'tr-bar' }, filter, more,
     el('label', { class: 'tr-tools', 'data-tip': 'Bash·Write 등 도구 호출 줄과 도구 결과 줄 표시 (기본 숨김)' }, toolsCb, ' 도구 호출'),
     el('span', { class: 'msg', text: `${fmtN(st.total)} 턴 · 서브에이전트 제외` }),
     el('button', { text: '↻', 'data-tip': '다시 읽기', onclick: () => { TR.delete(s.sessionId); renderDetail(); } }),

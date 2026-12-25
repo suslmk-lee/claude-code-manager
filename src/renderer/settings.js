@@ -32,7 +32,6 @@ const unit = (text) => el('span', { class: 'st-u', text });
 // a number field bound to LOOK[key], clamped to lo…hi
 const lookNum = (key, def, lo, hi, step) => el('input', { type: 'number', min: String(lo), max: String(hi), step: String(step), value: String(LOOK[key] || def), onchange: (e) => { const n = Number(e.target.value); LOOK[key] = Number.isFinite(n) && n >= lo ? Math.min(n, hi) : def; e.target.value = String(LOOK[key]); applyLook(); } });
 const setErr = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
-const isLight = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 140; };
 
 // ---------- the tabs ----------
 // a gallery: cards of one LOOK key (applyLook marks the chosen one), dark ones first

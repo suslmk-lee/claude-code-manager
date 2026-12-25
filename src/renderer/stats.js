@@ -29,7 +29,7 @@ function priceFor(prices, model) {
   return key ? prices[key] : null;
 }
 const cost = (b, p) => p ? (b.input * p.input + b.cacheRead * p.cacheRead + b.cacheCreate * p.cacheWrite + b.output * p.output) / 1e6 : null;
-const fmtUsd = (v) => v == null ? '-' : '$' + (v >= 100 ? v.toFixed(0) : v.toFixed(2));
+const fmtUsd = (v) => v == null ? '-' : '$' + (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2));
 const costOf = (byModel, prices) => Object.entries(byModel).reduce((acc, [m, b]) => { const c = cost(b, priceFor(prices, m)); return c == null ? acc : (acc || 0) + c; }, null);
 
 const ST = { range: 30, metric: 'output', data: null, profile: '' }; // profile: '' = all
@@ -106,7 +106,7 @@ function dayChart(days, { metric = ST.metric, n = rangeDays(days), end = todayLo
   }
   svg += '</svg>';
   const box = el('div', { class: 'chart-box' }); box.innerHTML = svg;
-  return el('div', {}, box, el('div', { class: 'legend' }, el('span', { class: 'sw', style: 'background:var(--acc)' }), `일별 ${label}`, el('span', { class: 'sw line' }), '7일 이동평균', el('span', { class: 'msg', text: '· 막대에 마우스를 올리면 상세' })));
+  return el('div', {}, box, el('div', { class: 'legend' }, el('span', {}, el('span', { class: 'sw', style: 'background:var(--acc)' }), `일별 ${label}`), el('span', {}, el('span', { class: 'sw line' }), '7일 이동평균'), el('span', { class: 'msg', text: '· 막대에 마우스를 올리면 상세' })));
 }
 
 // ---- activity heatmap (last 26 weeks, output tokens) ----
