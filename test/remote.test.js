@@ -440,3 +440,47 @@ test('remote: 메뉴 답하기 :: 메뉴를 올리고, 같은 메뉴일 때만 �
   assert.deepEqual(sent, ['A안으로']);
   remote.setEnabled(false);
 });
+
+test('remote: ccm-show 로 띄운 그림 :: 시각 자리에 끼우고 (경로 없이), 폰이 누른 것만 올린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const shown = require('../src/shown');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-shown-')), store = path.join(dir, 'shown.json');
+  t.after(() => { remote.setEnabled(false); remote.setFetcher(null); shown.init(path.join(dir, 'none')); fs.rmSync(dir, { recursive: true, force: true }); });
+  const at = (m) => `2026-12-25T01:0${m}:00.000Z`, ms = (m) => Date.parse(at(m));
+  const turns = [{ role: 'user', text: '시안', ts: at(1) }, { role: 'assistant', text: '만들었습니다', ts: at(3) }, { role: 'user', text: '일하는 중에 보낸 말', ts: at(2) }, { role: 'assistant', text: '끝', ts: at(5) }];
+  const pic = (id, file, m) => ({ id, file, at: ms(m) });
+  const items = remote.viewItems(turns, 10, 'A', [pic('old', '/secret/old.png', 0), pic('a1', '/secret/dir/before-after.PNG', 4), pic('h1', '/secret/page.html', 4), pic('s1', '/secret/x.svg', 4), pic('a2', 'C:\\secret\\b.webp', 6)]);
+  assert.deepEqual(items.map((x) => x.id || x.text), ['시안', '만들었습니다', '일하는 중에 보낸 말', 'a1', '끝', 'a2']);
+  assert.deepEqual(items[3], { k: 'show', id: 'a1', name: 'before-after.PNG', text: '시안 :: before-after.PNG', ts: at(4) });
+  assert.doesNotMatch(JSON.stringify(items), /secret/);
+
+  // 기록 :: 다시 켜도 남고, 세션마다 최근 20개
+  shown.init(store);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from([0, 255, 1])]);
+  const put = (n, b) => { const f = path.join(dir, n); fs.writeFileSync(f, b); shown.add('sid', f); return shown.list('sid').at(-1).id; };
+  for (let i = 0; i < 21; i++) put('o.png', png);
+  const ok = put('ok.png', png), gone = put('gone.png', png), fake = put('fake.png', 'TOKEN=1'), page = put('p.html', '<p>'), gif = put('big.gif', Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(shown.MAX)]));
+  fs.rmSync(path.join(dir, 'gone.png'));
+  const ids = shown.list('sid').map((x) => x.id);
+  assert.equal(ids.length, 20); assert.ok(ids.every((x) => /^[0-9a-f]{16}$/.test(x)) && new Set(ids).size === 20);
+  shown.init(store); assert.deepEqual(shown.list('sid').map((x) => x.id), ids);
+  assert.deepEqual(shown.list('constructor'), []);
+
+  fs.writeFileSync(path.join(dir, 'collect.json'), JSON.stringify({ endpoint: 'http://qm.test/', token: 'qmo_x' })); usage.setFile(path.join(dir, 'collect.json'));
+  const calls = []; let files;
+  remote.setFetcher(async (url, opt) => { calls.push({ url, type: opt.headers['content-type'], auth: opt.headers.authorization, body: opt.body }); return { ok: true, status: 200, json: async () => (url.endsWith('/ccm/sync') ? { commands: [], ...(files ? { files } : {}) } : {}) }; });
+  const none = { createFromBuffer: () => ({ isEmpty: () => true }) };
+  remote.setEnabled(true, { snapshot: async () => [{ id: 'aaaa1111', sessionId: 'sid', name: 'A' }, { id: 'bbbb2222', sessionId: 'other', name: 'B' }], shown: shown.list, picture: (f) => shown.picture(f, none) });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls.map((c) => c.url), ['http://qm.test/ccm/sync']); // files 없는 옛 서버 :: 그대로
+  calls.length = 0;
+  files = [['aaaa1111', ok], ['aaaa1111', gone], ['aaaa1111', fake], ['aaaa1111', page], ['aaaa1111', gif], ['aaaa1111', 'ffffffffffffffff'], ['bbbb2222', ok], ['zzzz', ok]].map(([session, id]) => ({ session, id }));
+  await remote.tick();
+  const up = calls.slice(1);
+  assert.equal(up[0].url, `http://qm.test/ccm/file?session=aaaa1111&id=${ok}`);
+  assert.deepEqual([up[0].type, up[0].auth, Buffer.compare(up[0].body, png)], ['image/png', 'Bearer qmo_x', 0]);
+  assert.ok(up.slice(1).every((c) => c.type === 'application/json'));
+  const no = /띄운 기록에 없는/;
+  [/파일이 지워졌습니다/, /그림 파일이 아닙니다/, no, /줄이지 못합니다/, no, no, no].forEach((re, i) => assert.match(JSON.parse(up[i + 1].body).error, re));
+  assert.equal(up.length, 8);
+});

@@ -10,6 +10,7 @@ const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const { webContents } = require('electron');
 const ccmshow = require('./ccmshow');
+const shown = require('./shown');
 const { hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE } = require('./ccmsend');
 const vault = require('./vault');
 const FILLING = new Set(); // webContents ids where login is typing a password: js is refused there
@@ -401,7 +402,7 @@ async function show(me, args) {
   if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능).' };
   const f = String(args.files?.[0] || '');
   if (!path.isAbsolute(f)) return { error: '잘못된 요청' };
-  try { return await deps.win('ccmBrowserShow', String(me), pathToFileURL(await viewable(f)).href, path.basename(f)); } catch (e) { return { error: e.message }; }
+  try { const r = await deps.win('ccmBrowserShow', String(me), pathToFileURL(await viewable(f)).href, path.basename(f)); if (r && !r.error) shown.add(String(me), f); return r; } catch (e) { return { error: e.message }; }
 }
 // Office 문서 (PPTX · DOCX · XLSX): macOS Quick Look 이 만드는 HTML (슬라이드 · 쪽 전부, 그림은 그 옆 파일) 로 바꿔 띄운다 · 보기 전용.
 // 보는 쪽 CCM 에서 바꾸므로 원격 PC 의 문서도 같다 (main.js showFromPc). shortcut: macOS 만, 다른 OS 면 LibreOffice 같은 변환기가 필요

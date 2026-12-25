@@ -550,6 +550,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   session's pending tool call (the last tool_use with no result) goes up as `menu`; the phone sends `kind: key`
   (`1@<tool id>` / `esc@<tool id>`), pressed only while that same menu is up; approving a call that hits the forbidden
   list, "always allow" and plan approval stay on the Mac. Text sent to a session with a menu up is refused.
+  Pictures a session put up with ccm-show (`src/shown.js` keeps the last 20 per session in `userData/shown.json`, only those that
+  opened) sit in the phone's conversation as `k: show` items (name and time, never the path; png · jpg · webp · gif). When the
+  phone taps one, the sync answer's `files` asks for it and it goes up as raw bytes (`POST /ccm/file`), at most 900 KB: a larger
+  PNG · JPEG is turned into a JPEG (quality first, then size); an unknown id, a deleted file or a large WebP · GIF gets a one-line `error`.
   Server side: quantum-mate `server/internal/api/ccm.go`.
 - **사내 앱 사용 기록** — the packaged app posts `{ app: "claude-code-manager", version, minutes }` to the QuantumMate
   server (`{endpoint}/apps/usage`, bearer token from `~/Library/Application Support/ai.quantumcns.quantummate/collect.json`,

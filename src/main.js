@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -426,6 +426,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   send: sendToSession,
   transcript: (id) => data.transcript(id, { limit: 400 }), // 폰 세션 상세 (remote.js viewItems 가 자르고 가림)
   tail: (id) => data.tailTurns(id), // 질문으로 끝난 답 → 폰 답 버튼 (remote.js lastAsk)
+  shown: shown.list, picture: (f) => shown.picture(f, nativeImage), // ccm-show 로 띄운 그림 (src/shown.js)
   wait: true, // 깨우기 :: 폰이 지시 · 세션 상세를 열면 서버가 바로 알려 줌 (remote.js waitLoop)
   sendKey: sendKeyToSession, // 메뉴 답하기 :: 백그라운드 세션에 키 (remote.js runKey)
   tabKey: (sessionId, raw) => win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`), // 터미널 탭에 키
@@ -816,6 +817,7 @@ async function newSamanda({ cwd, name, model }, prompt, own) {
 }
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');
+const shown = require('./shown');
 const ccmsend = require('./ccmsend');
 browserctl.init({
   userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
@@ -905,6 +907,7 @@ machines.init(app.getPath('userData'), {
 // ccm-show from a session on a remote PC (src/ccmshow.js → its host.js): the files are written under userData/shown (emptied at
 // each start: they are only to look at) and the first opens in the session's browser pane (an Office document as its preview)
 const SHOWN = path.join(app.getPath('userData'), 'shown');
+shown.init(path.join(app.getPath('userData'), 'shown.json'));
 fs.rmSync(SHOWN, { recursive: true, force: true });
 async function showFromPc({ sessionId, files }) {
   try {
@@ -918,7 +921,7 @@ async function showFromPc({ sessionId, files }) {
       return f;
     });
     const page = paths[0] && pathToFileURL(await browserctl.viewable(paths[0])).href;
-    if (page && win && !win.isDestroyed()) win.webContents.executeJavaScript(`ccmBrowserShow(${JSON.stringify(String(sessionId))}, ${JSON.stringify(page)}, ${JSON.stringify(path.basename(paths[0]))})`).catch(() => {});
+    if (page && win && !win.isDestroyed()) win.webContents.executeJavaScript(`ccmBrowserShow(${JSON.stringify(String(sessionId))}, ${JSON.stringify(page)}, ${JSON.stringify(path.basename(paths[0]))})`).then((r) => { if (r && !r.error) shown.add(String(sessionId), paths[0]); }).catch(() => {});
   } catch { /* a bad message from the other PC, or a document Quick Look could not read: nothing to show */ }
 }
 function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }

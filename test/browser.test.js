@@ -89,6 +89,10 @@ test('ccm-show: asks every CCM listening in ~/.ccm-host/show, drops dead sockets
   const calls = [];
   browserctl.init({ enabled: () => true, win: async (...a) => { calls.push(a); return { text: 'ok' }; } });
   assert.deepEqual(await browserctl.show('s', { files: [file] }), { text: 'ok' });
+  const shown = require('../src/shown');
+  assert.deepEqual(shown.list('s').map((x) => x.file), [file]); // 띄운 기록 (폰 원격)
+  browserctl.init({ enabled: () => true, win: async () => ({ error: '세션 없음' }) });
+  await browserctl.show('s', { files: [file] }); assert.equal(shown.list('s').length, 1); // 못 띄운 것은 남기지 않음
   assert.deepEqual(calls[0], ['ccmBrowserShow', 's', require('url').pathToFileURL(file).href, path.basename(file)]);
   assert.match((await browserctl.show('s', { files: ['rel.png'] })).error, /잘못된 요청/);
   browserctl.init({ enabled: () => false });
