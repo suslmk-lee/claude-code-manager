@@ -461,7 +461,6 @@ function sweepDue(o, all, { hours, sel, now = Date.now() }) {
 const posted = (sent, { waiting }) => `${sent} · 터미널 세션이라 우편함에 넣음 — ${waiting ? '쉬고 있으면 바로, 일하는 중이면 그 일을 마친 뒤 읽습니다'
   : '그 세션은 아직 받을 준비가 안 됐습니다 (ccm-send 가 설치되기 전에 시작한 세션이면 다시 시작해야 함 · CCM 에서 그 세션의 「여기서 이어서」). 준비되면 읽습니다'}`;
 
-// shortcut: the link is there only while 브라우저 조작 is on; with 협업 모드 alone a connected CCM still comes first, link it from install then
 const sockRank = (n) => (n.startsWith('pc-') ? 1 : n.endsWith('-dev.sock') ? 2 : 0);
 function main() {
   const [sock, to, ...rest] = process.argv.slice(2);

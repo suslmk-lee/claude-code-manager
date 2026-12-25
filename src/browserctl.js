@@ -485,9 +485,6 @@ function install(sock) {
     try {
       const showJs = path.join(deps.userData, 'ccm-show.js'), run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(showJs)}`;
       copyOut('ccmshow.js', showJs);
-      fs.mkdirSync(ccmshow.SOCKS, { recursive: true, mode: 0o700 });
-      try { fs.unlinkSync(showLink()); } catch { /* none yet */ }
-      fs.symlinkSync(sock, showLink());
       for (const p of deps.profiles()) try { ccmshow.install(path.join(p.dir, 'skills', SHOW()), SHOW(), run); } catch { /* the others still get it */ }
       for (const c of CLIS()) try { ccmshow.install(path.join(c.dir, SHOW()), SHOW(), run, c.note); } catch { /* that CLI only goes without */ }
     } catch { /* ccm-show stays off; ccm-browser still works */ }
@@ -506,7 +503,12 @@ function install(sock) {
 function uninstall() {
   // a remote PC's host (src/host.js) also writes ccm-show here when another PC's CCM connects: that one stays
   for (const p of [...deps.profiles(), { dir: path.dirname(CODEX_SKILLS()) }, { dir: AGY_CONFIG() }]) for (const n of [NAME(), SHOW()]) try { const d = path.join(p.dir, 'skills', n); if (!hostOwned(d, 'ccm-show')) { if (n === SHOW()) ccmshow.guard(d, false); fs.rmSync(d, { recursive: true, force: true }); } } catch { /* gone */ }
-  try { fs.unlinkSync(showLink()); } catch { /* gone */ }
+}
+// this PC's own CCM in the list ccm-show · ccm-send go through (~/.ccm-host/show), while its team socket is up: 협업 모드 or 브라우저 조작. null: out
+function link(sock) {
+  if (process.platform === 'win32') return;
+  try { fs.unlinkSync(showLink()); } catch { /* none */ }
+  if (sock) try { fs.mkdirSync(ccmshow.SOCKS, { recursive: true, mode: 0o700 }); fs.symlinkSync(sock, showLink()); } catch { /* sessions then reach a connected CCM only */ }
 }
 
-module.exports = { init, run, userLogin, forget, show, viewable, install, uninstall };
+module.exports = { init, run, userLogin, forget, show, viewable, install, uninstall, link };

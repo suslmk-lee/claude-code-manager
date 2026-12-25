@@ -870,6 +870,7 @@ function teamSock() {
   const on = lab.enabled('team') || lab.enabled('browser'), send = { profiles: data.profiles(), userData: app.getPath('userData'), name: DEV ? 'ccm-send-dev' : 'ccm-send' };
   if (on) team.listen(); else team.close();
   if (lab.enabled('browser')) browserctl.install(team.sockPath()); else browserctl.uninstall();
+  browserctl.link(on ? team.sockPath() : null);
   if (on) ccmsend.install({ ...send, sock: team.sockPath() }); else ccmsend.uninstall(send);
 }
 teamSock();

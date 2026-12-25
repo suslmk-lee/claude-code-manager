@@ -398,7 +398,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `src/ccmshow.js` asks every socket in `~/.ccm-host/show/`: `pc-<pid>.sock` from the host.js of each CCM connected over ssh
   (it sends the files up as `{ev:'show'}`; that CCM writes them under `<userData>/shown`, emptied at each start, keeping the
   paths relative to the first file so an HTML's images work), and `app-ccm-show.sock`, a link to this PC's team socket while
-  브라우저 조작 is on (the file opens where it is). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
+  협업 모드 or 브라우저 조작 is on (`browserctl.link`; the file opens where it is, 브라우저 조작 only). The skill `ccm-show` is written by both (DEV: `ccm-show-dev`); 20 MB per
   call; not on Windows. The same name shown again (the file made anew) reloads its tab instead of adding one.
   Shown only there: sessions kept also `open`-ing the mockup (a Preview or browser window more) despite the skill's text, so
   the skill comes with a PreToolUse hook (Bash) in the profile's `settings.json` (`ccmshow.guard`, script `open-guard` beside

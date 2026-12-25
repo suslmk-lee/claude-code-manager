@@ -53,20 +53,26 @@ test('browserctl: the skill goes into every profile while on, and away when off'
     if (process.platform !== 'win32') assert.ok(fs.statSync(bin).mode & 0o100);
   }
   assert.equal(fs.readFileSync(path.join(user, 'ccm-browser.js'), 'utf8'), fs.readFileSync(CLI, 'utf8'));
-  if (process.platform !== 'win32') { // ccm-show: its skill, and a link from its socket list to this app's socket
+  if (process.platform !== 'win32') { // ccm-show: its skill
     for (const p of profiles) {
       const d = path.join(p.dir, 'skills', 'ccm-show');
       assert.match(fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8'), /^---\nname: ccm-show\n/);
       assert.ok(fs.readFileSync(path.join(d, 'ccm-show'), 'utf8').includes(path.join(user, 'ccm-show.js')));
     }
-    assert.equal(fs.readlinkSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')), '/tmp/it is.sock');
   }
   // the work profile's ccm-show was written by a host (another PC's CCM connected here): it stays
   const hostShow = path.join(profiles[1].dir, 'skills', 'ccm-show');
   if (process.platform !== 'win32') fs.writeFileSync(path.join(hostShow, 'ccm-show'), `#!/bin/sh\nexec node '${path.join(os.homedir(), '.ccm-host', 'ccmshow.js')}' "$@"\n`);
   browserctl.uninstall();
   for (const p of profiles) for (const n of ['ccm-browser', 'ccm-show']) assert.equal(fs.existsSync(path.join(p.dir, 'skills', n)), process.platform !== 'win32' && path.join(p.dir, 'skills', n) === hostShow);
-  assert.ok(!fs.existsSync(path.join(ccmshow.SOCKS, 'app-ccm-show.sock')));
+});
+
+test('link: this app\'s team socket in the list sessions ask, whichever feature opened it', { skip: process.platform === 'win32' }, () => {
+  const l = path.join(ccmshow.SOCKS, 'app-ccm-show.sock');
+  browserctl.link('/tmp/old.sock'); browserctl.link('/tmp/it is.sock'); // replaced, also when the old one dangles
+  assert.equal(fs.readlinkSync(l), '/tmp/it is.sock');
+  browserctl.link(null);
+  assert.throws(() => fs.readlinkSync(l));
 });
 
 test('ccm-show: asks every CCM listening in ~/.ccm-host/show, drops dead sockets, opens the first file here', { skip: process.platform === 'win32' }, async () => {
