@@ -176,7 +176,7 @@ ipcMain.handle('chat:close', (_e, key) => chat.close(key));
 ipcMain.handle('chat:list', () => chat.list());
 
 ipcMain.on('wv:preload', (e) => { e.returnValue = 'file://' + path.join(__dirname, 'webview-preload.js'); });
-ipcMain.handle('usage:on', () => app.isPackaged && !!appusage.collect()); // does this PC send app usage? (설정 › 앱 › 버전, the one-time notice)
+ipcMain.handle('usage:on', () => app.isPackaged && !!appusage.collect()); // does this PC send app usage? (설정 › 앱 › 버전)
 ipcMain.on('app:version', (e) => { e.returnValue = app.getVersion(); });
 // ---- app update (GitHub Releases): the header shows a button when a newer tag is published; the check runs at start and every 6 h ----
 const update = require('./update');
