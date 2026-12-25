@@ -167,7 +167,7 @@ function ccmyDone(s) { // from trackDone: a session that worked for a while and 
 // the work goes on. Limits live here and in src/ccmy.js (auto_continue): a send count and a time limit per
 // session, only a running background session, never a wait without a question (may be a permission menu), never anything on
 // the forbidden list (merge, push, deploy, delete, …) — those go to the user. Kept across restarts (ccmySave below), with the count and the time limit.
-// defaults from 설정 › 이어서 진행 (LOOK.ccmyAutoMax / ccmyAutoHours / ccmyAutoModel); each start can change the first two
+// defaults from 설정 › CCMy › 이어서 진행 (LOOK.ccmyAutoMax / ccmyAutoHours / ccmyAutoModel); each start can change the first two
 const ccmyNum = (v, def, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo ? Math.min(n, hi) : def; };
 const ccmyAutoMax = () => Math.round(ccmyNum(typeof LOOK !== 'undefined' && LOOK.ccmyAutoMax, 5, 1, 30));
 const ccmyAutoHours = () => ccmyNum(typeof LOOK !== 'undefined' && LOOK.ccmyAutoHours, 2, 0.25, 24);
@@ -191,7 +191,7 @@ function ccmyAutoStart(s) {
     el('form', { method: 'dialog' }, el('h3', { text: `CCMy 이어서 진행 · ${s.name}` }),
       el('label', {}, '목표 (여기까지는 CCMy가 알아서 답합니다)', goal),
       el('div', { class: 'grid2' }, el('label', {}, '자동 전송 횟수', max), el('label', {}, '시간 (시간 단위)', hours)),
-      el('p', { class: 'hint', text: `세션이 멈추거나 물어보면 CCMy(${ccmyAutoModel()})가 대화를 읽고 목표 안에서 답을 보냅니다. 횟수나 시간을 넘으면 꺼집니다. 기본값과 결정 모델은 설정 › 이어서 진행에서 바꿉니다. 머지 · 푸시 · 배포 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴는 답하지 않고 알림으로 넘깁니다. 앱을 다시 켜도 이어집니다.` }),
+      el('p', { class: 'hint', text: `세션이 멈추거나 물어보면 CCMy(${ccmyAutoModel()})가 대화를 읽고 목표 안에서 답을 보냅니다. 횟수나 시간을 넘으면 꺼집니다. 기본값과 결정 모델은 설정 › CCMy › 이어서 진행에서 바꿉니다. 머지 · 푸시 · 배포 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴는 답하지 않고 알림으로 넘깁니다. 앱을 다시 켜도 이어집니다.` }),
       el('div', { class: 'row right' }, el('button', { value: 'cancel', text: '취소' }), el('button', { value: 'ok', class: 'primary', text: '시작' }))));
   document.body.append(dlg); dlg.showModal(); goal.focus();
 }
@@ -213,7 +213,7 @@ function ccmyAutoSent(sessionId, text) {
   const a = CCMY.auto.get(sessionId); if (!a) return;
   a.count++; ccmySave(); CCMY.msgs.push({ who: 'auto', name: a.name, sessionId, text, n: a.count, max: a.max }); ccmyRender(); ccmyThreadRender();
 }
-// An alert should be hard to miss: the bubble swells twice and a short two-note chime plays (설정 › CCMy › 알림 소리).
+// An alert should be hard to miss: the bubble swells twice and a short two-note chime plays (설정 › 알림).
 // With the chime on, the OS notifications in app.js go silent so one alert does not sound twice.
 const ccmySoundOn = () => !(typeof LOOK !== 'undefined' && LOOK.ccmySound === 'off');
 let ccmyAudio = null;
@@ -233,7 +233,7 @@ function ccmyRing() {
   } catch { /* no audio device: the animation alone */ }
 }
 ccmyFab.addEventListener('animationend', (e) => { if (e.animationName === 'ccmy-ring') ccmyFab.classList.remove('ring'); });
-// ---- 감시 (설정 › CCMy): no model call, only what the app already polls. A session that says it is working but has
+// ---- 감시 (설정 › 알림): no model call, only what the app already polls. A session that says it is working but has
 // written nothing for a while (a hung command, a loop that never ends) and account usage near its limit both ring like an alert.
 // Each fires once: a stall until the session writes again, a usage window until it resets.
 const ccmyWatchOn = () => !(typeof LOOK !== 'undefined' && LOOK.ccmyWatch === 'off');
@@ -582,7 +582,7 @@ function ccmySuggest(short, text) {
   ccmyThreadRender();
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done, a button that also goes to the session]
-const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 목록에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 목록에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 목록에서 끝낼 수 있습니다)'] };
+const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › CCMy › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 목록에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 목록에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 목록에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status);
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }

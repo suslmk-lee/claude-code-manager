@@ -67,7 +67,7 @@ function wmState(x, ss) {
 function renderWorkmap() {
   const pane = $('#workspace-detail'), d = WM.data;
   pane.classList.remove('ws-still');
-  if (!d || d.error) { pane.replaceChildren(wmHead(null), el('div', { class: 'empty', text: d?.error ? `WORKMAP.md 를 읽지 못했습니다: ${d.error}` : '업무 건이 꺼져 있습니다 (설정 › 실험 기능)' })); return; }
+  if (!d || d.error) { pane.replaceChildren(wmHead(null), el('div', { class: 'empty', text: d?.error ? `WORKMAP.md 를 읽지 못했습니다: ${d.error}` : '업무 건이 꺼져 있습니다 (설정 › 앱 › 실험 기능)' })); return; }
   if (!d.exists) { pane.replaceChildren(wmHead(null), wmCreateCard(d)); return; }
   const by = wmJoin(d.items), live = [...by.values()].reduce((n, ss) => n + ss.filter((s) => stateOf(s) === 'working' || stateOf(s) === 'blocked').length, 0);
   const body = WM.tab === 'check' ? wmChecks(d) : wmGrid(d, by);

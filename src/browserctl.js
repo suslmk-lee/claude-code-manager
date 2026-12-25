@@ -255,7 +255,7 @@ const CMDS = {
     const out = [];
     if (mine.some(ok)) out.push(`${origin} 계정 (비밀번호는 CCM 이 넣음 · 이 목록에 나오지 않음):`, ...mine.filter(ok).map(line), '로그인: login <라벨 또는 역할>');
     if (other.some(ok)) out.push(`이 사이트는 다른 주소에서 로그인합니다 (SSO) — 그 로그인 페이지로 간 뒤 login <라벨 또는 역할>:`, ...other.filter(ok).map((a) => `${line(a)} → ${a.origin}`));
-    if (hidden) out.push(`라벨 · 역할에 비밀번호가 들어 있어 감춘 계정 ${hidden}개 — 쓰지 않습니다. 사용자에게 CCM 설정 › 브라우저에서 고쳐 달라고 하세요.`);
+    if (hidden) out.push(`라벨 · 역할에 비밀번호가 들어 있어 감춘 계정 ${hidden}개 — 쓰지 않습니다. 사용자에게 CCM 설정 › 연결 › 브라우저 로그인에서 고쳐 달라고 하세요.`);
     return out.length ? out.join('\n') : `${origin} 에 저장된 계정이 없습니다. 사용자에게 패널에서 직접 로그인해 달라고 하세요 (로그인하면 CCM 이 저장할지 묻습니다).`;
   },
   // the app types the saved ID/PW itself: the password never comes back to the session. `js` is refused on this page until it is cleared
@@ -263,7 +263,7 @@ const CMDS = {
     let origin; try { origin = vault.originOf(wc.getURL()); } catch (e) { throw new Error(`이 주소에는 계정을 넣지 않습니다: ${e.message}`); }
     const every = vault.list(origin), all = every.filter((a) => !a.suspect), want = argv.join(' ').trim(), names = all.map((a) => a.label + (a.role ? ` (${a.role})` : '')).join(' · ');
     if (!all.length) {
-      if (every.length) throw new Error(`${origin} 의 계정은 라벨 · 역할에 비밀번호가 들어 있어 쓰지 않습니다. 사용자에게 CCM 설정 › 브라우저에서 고쳐 달라고 하세요.`);
+      if (every.length) throw new Error(`${origin} 의 계정은 라벨 · 역할에 비밀번호가 들어 있어 쓰지 않습니다. 사용자에게 CCM 설정 › 연결 › 브라우저 로그인에서 고쳐 달라고 하세요.`);
       await deps.win('ccmBrowserReveal', me, '로그인이 필요합니다').catch(() => {}); throw new Error(`${origin} 에 저장된 계정이 없습니다. 브라우저 칸을 열었으니 사용자에게 직접 로그인해 달라고 하고 기다리세요.`);
     }
     // by label, then by role (one account only): "login 조직 보안 관리자"
@@ -321,7 +321,7 @@ async function run(me, args) {
   let cmd = String(args.cmd || ''), argv = (Array.isArray(args.argv) ? args.argv : []).map(String), n = 0;
   const what = `${cmd} ${argv.join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80);
   if (cmd === 'tab' && /^\d+$/.test(argv[0] || '') && argv.length > 1) [n, cmd, ...argv] = [Number(argv[0]), ...argv.slice(1)];
-  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 실험 기능).' };
+  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능).' };
   if (!Object.hasOwn(CMDS, cmd)) return { error: `모르는 명령: ${cmd} · ccm-browser help 로 명령을 보세요.` };
   me = String(me);
   const r = await deps.win('ccmBrowserEnsure', me, what, labelOf(cmd, argv), n).catch((e) => ({ error: e.message }));
@@ -398,7 +398,7 @@ const copyOut = (from, to) => { // a script the wrappers run, kept where app upd
 const SHOW = () => (deps.dev ? 'ccm-show-dev' : 'ccm-show');
 const showLink = () => path.join(ccmshow.SOCKS, `app-${SHOW()}.sock`);
 async function show(me, args) {
-  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 실험 기능).' };
+  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능).' };
   const f = String(args.files?.[0] || '');
   if (!path.isAbsolute(f)) return { error: '잘못된 요청' };
   try { return await deps.win('ccmBrowserShow', String(me), pathToFileURL(await viewable(f)).href, path.basename(f)); } catch (e) { return { error: e.message }; }

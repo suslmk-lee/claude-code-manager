@@ -508,10 +508,10 @@ function main() {
       if (r && !r.error) done((r.text || '') + (solo ? '\n단독 세션입니다: 사용자가 직접 진행하니 회신을 기다리지 마세요.' : ''), 0);
       first ||= r;
     }
-    if (!first && process.env.ANTIGRAVITY_AGENT && !pc) done('CCM 에 닿지 않습니다. agy 의 샌드박스 안에서 실행했다면 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요. 아니면 CCM 앱이 켜져 있고 설정 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.', 1);
+    if (!first && process.env.ANTIGRAVITY_AGENT && !pc) done('CCM 에 닿지 않습니다. agy 의 샌드박스 안에서 실행했다면 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요. 아니면 CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.', 1);
     if (!first && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
     done(first?.error || (pc ? 'CCM 에 닿지 않습니다. 이 PC 에 연결된 CCM 이 없습니다 (다른 PC 의 CCM 에서 이 PC 가 「됨」이어야 합니다).'
-      : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.'), 1);
+      : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.'), 1);
   })();
 }
 // one listener: { text } · { error } · null when nobody is there (in ~/.ccm-host/show such a socket is left over: removed)

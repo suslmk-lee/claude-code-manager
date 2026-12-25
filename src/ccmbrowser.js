@@ -47,4 +47,4 @@ c.on('end', () => {
   if (r.error) done(r.error, 1);
   done(r.text || '', 0);
 });
-c.on('error', () => done(process.env.CODEX_SANDBOX ? 'Codex 샌드박스 안이라 CCM 에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인합니다).' : process.env.ANTIGRAVITY_AGENT ? 'agy 의 샌드박스 안이라 CCM 에 닿지 못했을 수 있습니다. 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요 (사용자가 승인합니다).' : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 실험 기능에서 「브라우저 조작」이 켜져 있는지 확인하세요.', 1));
+c.on('error', () => done(process.env.CODEX_SANDBOX ? 'Codex 샌드박스 안이라 CCM 에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인합니다).' : process.env.ANTIGRAVITY_AGENT ? 'agy 의 샌드박스 안이라 CCM 에 닿지 못했을 수 있습니다. 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요 (사용자가 승인합니다).' : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「브라우저 조작」이 켜져 있는지 확인하세요.', 1));

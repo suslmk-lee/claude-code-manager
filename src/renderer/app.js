@@ -909,7 +909,7 @@ function attachArgs(s) {
   return ['--resume', s.sessionId];
 }
 // xterm setup shared by the Claude terminal and the plain shell: font/theme, fit addon, key handling, auto-fit on resize
-// clicks on a Claude terminal stay local unless 설정 › 터미널 글꼴 · 투명도 → 「마우스 클릭을 Claude 터미널에 전달」 is on
+// clicks on a Claude terminal stay local unless 설정 › 화면 › 터미널 글꼴 · 동작 → 「마우스 클릭을 Claude 터미널에 전달」 is on
 const clicksLocal = () => !(typeof LOOK !== 'undefined' && LOOK.termClicks === 'on');
 // Draws a terminal with the GPU (half the CPU of xterm's own way) while it is on screen: each one holds a graphics context, Chromium keeps 16, and
 // about 16MB. Returns set(visible). A lost or missing context leaves xterm's own drawing until the terminal is shown again.
@@ -975,7 +975,7 @@ function createTerm(s) {
   // ← in an empty prompt backgrounds the session and opens Claude's agents view: kept out while the count says the prompt is empty
   const leftGuard = (e) => {
     if (e.key !== 'ArrowLeft' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || LOOK.leftGuard === 'off' || !t.ptyId || !promptEmpty(t.prompt)) return false;
-    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (설정 › 터미널에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
+    if (e.type === 'keydown') { clearTimeout(t.noteTimer); const was = t.noteWas ?? t.status.textContent; t.noteWas = was; t.status.textContent = '← 를 막았습니다 :: 빈 입력창의 ← 는 세션을 agents 화면으로 넘깁니다 (설정 › 화면 › 터미널 글꼴 · 동작에서 끌 수 있음)'; t.noteTimer = setTimeout(() => { t.status.textContent = t.noteWas; t.noteWas = null; }, 3500); }
     return true;
   };
   // 원격 PC 의 세션에 붙인 캡처 (12/5) :: 그 PC 의 Claude 는 Ctrl+V 로 그 PC 의 클립보드만 읽어 이 PC 의 캡처가 안 붙는다 → 이 PC 의
@@ -1943,7 +1943,7 @@ function runAction(action, arg) {
   else if (action === 'palette') openPalette();
   else if (action === 'zoom') zoomFocused(arg);
 }
-// 보기 › 확대 · 축소 (⌘+ · ⌘-) :: the terminal with focus changes the terminal font size (설정 › 터미널, 9–24),
+// 보기 › 확대 · 축소 (⌘+ · ⌘-) :: the terminal with focus changes the terminal font size (설정 › 화면, 9–24),
 // the browser pane its page, anything else the whole app. arg 0 = 실제 크기
 function zoomFocused(d) {
   const a = document.activeElement;
@@ -1987,8 +1987,8 @@ setInterval(refreshSessions, 60000); // 「5분 전」 · 걸린 시간 move on 
 api.onRest((on) => document.documentElement.classList.toggle('rest', on));
 api.onTeamChanged(() => loadSessions()); // 협업 모드: a member added or taken out (src/team.js)
 api.onMemoryChanged(() => { S.memory = null; if (S.view === 'memory') loadMemory(); });
-function refreshAll() { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); } // 설정 › 정보 · 업데이트, palette
-// ---------- 설정 › 단축키: the menu's own table (main.js SHORTCUTS) plus the few keys handled in the page ----------
+function refreshAll() { S.memory = null; loadSessions(); if (S.view === 'memory') loadMemory(); } // 설정 › 앱, palette
+// ---------- 설정 › 앱 › 단축키: the menu's own table (main.js SHORTCUTS) plus the few keys handled in the page ----------
 const accLabel = (a) => a.split('+').map((k) => (isMac ? { CmdOrCtrl: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Left: '←', Right: '→' } : { CmdOrCtrl: 'Ctrl', Left: '←', Right: '→' })[k] || k).join(isMac ? '' : '+');
 function keysPage() {
   const rows = [...api.shortcuts.filter((k) => !/^[2-9]번째 탭$/.test(k.label)).map((k) => (/^1번째 탭$/.test(k.label) ? { ...k, label: '1 ~ 9번째 탭', acc: k.acc.replace(/1$/, '1…9') } : k)),

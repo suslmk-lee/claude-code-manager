@@ -391,7 +391,7 @@ ipcMain.handle('ccmy:send', (_e, { text, model, conv }) => ccmy.send(['auto', 'e
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
-// CCMy's memory folder (src/ccmymem.js): 지침 for 설정 › 기억, and the 작업 일지 line when a session finishes
+// CCMy's memory folder (src/ccmymem.js): 지침 for 설정 › CCMy › 기억, and the 작업 일지 line when a session finishes
 ipcMain.handle('ccmy:notes', () => ({ home: ccmymem.home(), notes: ccmymem.load() }));
 ipcMain.handle('ccmy:noteAdd', (_e, { text, scope }) => ccmymem.add(text, scope));
 ipcMain.handle('ccmy:noteDel', (_e, { text, scope }) => ccmymem.del(text, scope).length);
@@ -411,7 +411,7 @@ ipcMain.handle('only:key', async (_e, { sessionId, short, cwd, profile, tab, key
   const last = remote.lastSaid(await data.tailTurns(sessionId));
   if (last) for (let i = Math.min(400, 2 * last.split('\n').length + Math.ceil(last.length / 15) + 2); i > 0; i--) { await put('\x15'); await sleep(10); }
 });
-// 폰 원격 (src/remote.js): on/off from 설정 › 알림; session list from the window, commands typed like a chat-tab send
+// 폰 원격 (src/remote.js): on/off from 설정 › 연결 › 폰; session list from the window, commands typed like a chat-tab send
 ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   snapshot: () => (win && !win.isDestroyed() ? win.webContents.executeJavaScript('ccmySnapshot()') : Promise.resolve([])),
   send: sendToSession,
@@ -477,13 +477,13 @@ team.init(app.getPath('userData'), {
 // ccm-send's records (ccmsend.js owners): who made which session with new, its safeguard events, a stop
 const OWNERS = path.join(app.getPath('userData'), 'ccmsend-owners.json');
 let OWN = null, autoStop = true, pickModels = true; // pickModels :: 하위 세션의 모델을 맡긴 세션이 고름 (ccmsend:pickModels)
-// autoStop :: 설정 › 실험 기능 (ccmsend:autoStop), 기본 켬
+// autoStop :: 설정 › 세션 (ccmsend:autoStop), 기본 켬
 const owns = () => (OWN ||= ccmsend.owners(OWNERS));
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
 async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
-  if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
+  if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
   if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
     const m = ccmsend.pickModel({ model, why }, pickModels); if (m.error) return m;
@@ -642,7 +642,7 @@ function withOwners(list) {
   for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
-// 자동 정리 :: every 10 minutes, 설정 › 실험 기능 (archiveHours, 0 = 끔, 기본 24)
+// 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 24)
 let archiveHours = 24, swept = 0;
 async function sweepArchive() {
   if (!archiveHours || Date.now() - swept < 600000 || (!lab.enabled('team') && !lab.enabled('browser'))) return;
@@ -981,7 +981,7 @@ const editMenu = isMac ? { role: 'editMenu' } : { label: '편집', submenu: ['un
 const NEEDS_GLOBAL = 'Ctrl+Alt+]'; // J clashed with other apps (⌘⌥J is the browser console, ⌃⌥J was taken too)
 // App menu: keeps Edit (clipboard shortcuts) and adds tab shortcuts as accelerators, so they work even
 // while the embedded terminal has focus. The default menu's ⌘W (close window) is replaced by "탭 닫기".
-// The 탭 menu and the in-app 단축키 안내 (설정 › 단축키) are drawn from this one table: [group, label, accelerator, action, arg]
+// The 탭 menu and the in-app 단축키 안내 (설정 › 앱 › 단축키) are drawn from this one table: [group, label, accelerator, action, arg]
 const SHORTCUTS = [
   ['세션 · 탭', '새 세션…', ACC.new, 'new'],
   ['세션 · 탭', '세션 목록 · 대화 검색', ACC.search, 'search'],

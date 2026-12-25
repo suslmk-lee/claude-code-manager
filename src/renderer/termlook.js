@@ -1,5 +1,5 @@
 'use strict';
-/* global el, $, S, UPD, renderCheckResult, checkUpdateInline, keysPage, refreshAll */
+/* global el, $, S, askConfirm, setHead, setRow, setPick */
 // Terminal look: colour theme + font for every xterm in the app (Claude terminal and 셸). Saved in localStorage
 // ("termLook"), applied live. Themes are the usual 16-colour palettes; the first one keeps xterm's defaults.
 
@@ -140,9 +140,7 @@ function applyLook() {
     t.syncSelection?.(); // the click-forwarding toggle decides who owns a drag
   }
   saveLook();
-  $('#term-look')?.querySelectorAll('.theme-row[data-id]').forEach((r) => r.classList.toggle('sel', r.dataset.id === LOOK.theme));
-  $('#term-look')?.querySelectorAll('.theme-row[data-app]').forEach((r) => r.classList.toggle('sel', r.dataset.app === LOOK.app));
-  $('#term-look')?.querySelectorAll('.theme-row[data-surface]').forEach((r) => r.classList.toggle('sel', r.dataset.surface === LOOK.surface));
+  $('#term-look')?.querySelectorAll('.st-card').forEach((r) => r.setAttribute('aria-pressed', String(r.dataset.id === (LOOK[r.dataset.look] || 'glass'))));
 }
 applyLook(); // the pane background follows the theme from the first paint
 
@@ -157,12 +155,9 @@ function uiSwatch(a) { // mini app window: header strip with the accent dot, bod
     el('span', { class: 'top', style: `background:${a.panel};border-bottom:1px solid ${a.line}` }, el('i', { style: `background:${a.acc}` }), el('i', { style: `background:${a.dim}` }), el('i', { style: `background:${a.dim}` })),
     el('span', { class: 'body' }, el('i', { style: `background:${a.fg};width:72%` }), el('i', { style: `background:${a.dim};width:50%` }), el('i', { style: `background:${a.acc};width:30%;height:5px` })));
 }
-let lookPage = 'app'; // the section last viewed; reopening lands there
-let LAB_ON = new Set(); // 켜 둔 실험 기능 (src/lab.js): 원격 PC 쪽 화면은 켜져 있을 때만
-api.labList().then((l) => { LAB_ON = new Set(l.map((x) => x.id)); }).catch(() => {});
-// 설정 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
+// 설정 › 연결 › 원격 PC (실험 기능 'remote', src/machines.js) :: A. 이 PC 를 원격 PC 로 쓸 준비  B. 다른 PC 등록
 const MACHINE_ST = { online: '연결됨', connecting: '연결 중', offline: '끊김', auth: '키 인증 실패', node: 'Node 없음', error: '오류', off: '꺼짐' };
-// 설정 › 브라우저 계정 (src/vault.js, 실험 기능 'browser') :: 사이트별 · 권한별 계정. 비밀번호는 가리고, 「보기」는 Touch ID 뒤에 10초만
+// 설정 › 연결 › 브라우저 로그인 계정 (src/vault.js, 실험 기능 'browser') :: 사이트별 · 권한별 계정. 비밀번호는 가리고, 「보기」는 Touch ID 뒤에 10초만
 function accountsPage() {
   const list = el('div', { class: 'ccmy-notes' }), logBox = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
   const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
@@ -227,25 +222,22 @@ function accountsPage() {
     policy: el('select', { style: 'width:auto' }, el('option', { value: '', text: '기본 (관리자는 매번 묻기)' }), ...Object.entries(POL).map(([k, v]) => el('option', { value: k, text: v }))) };
   const add = async () => { try { await api.vaultSave({ url: f.url.value.trim(), label: f.label.value, role: f.role.value, user: f.user.value, pw: f.pw.value, policy: f.policy.value || undefined }); f.label.value = f.role.value = f.user.value = f.pw.value = ''; msg.textContent = ''; fill(); } catch (e) { msg.textContent = errText(e); } };
   fill();
-  const openSel = el('select', { style: 'width:auto', onchange: (e) => { LOOK.browserOpen = e.target.value; applyLook(); } },
-    el('option', { value: '', text: '필요할 때만 열기 (기본)', selected: LOOK.browserOpen === 'always' ? null : '' }), el('option', { value: 'always', text: '항상 열기', selected: LOOK.browserOpen === 'always' ? '' : null }));
   return el('div', {},
-    el('label', { class: 'look-field' }, 'Claude 가 조작할 때', openSel),
-    el('p', { class: 'hint', text: '필요할 때만 :: 화면을 가리지 않고 뒤에서 조작하고, 주소 줄의 「브라우저」 버튼에 하는 일을 보여 줍니다. 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.' }),
-    el('div', { class: 'look-label', text: '계정' }),
-    el('p', { class: 'hint', text: '세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 이름 · 역할 · 마지막 결과만 보이고 (ID 는 허락한 계정만) ID/비밀번호는 CCM 이 직접 넣습니다. 이름 칸에 비밀번호를 넣지 마세요. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다.' }),
+    setRow('Claude 가 조작할 때 브라우저 칸', '필요할 때만 :: 화면을 가리지 않고 뒤에서 조작합니다.', setPick([['', '필요할 때만 열기'], ['always', '항상 열기']], LOOK.browserOpen === 'always' ? 'always' : '', (v) => { LOOK.browserOpen = v; applyLook(); }),
+      '필요할 때만(기본) :: 주소 줄의 「브라우저」 버튼에 하는 일을 보여 주고, 시안 보여 주기 · 로그인 도움 · Claude 가 보여 달라고 할 때만 칸이 열립니다. 항상 :: 조작할 때마다 칸을 엽니다.'),
+    setHead('계정', '세션의 Claude 가 브라우저 칸에서 로그인할 때 쓰는 계정입니다 (ccm-browser login). Claude 에게는 이름 · 역할 · 마지막 결과만 보이고 (ID 는 허락한 계정만) ID/비밀번호는 CCM 이 직접 넣습니다. 저장한 주소와 정확히 같은 사이트(https)에서만 넣습니다.'),
     warn, list,
-    el('div', { class: 'look-label', text: '계정 추가' }),
+    setHead('계정 추가', '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.'),
     el('div', { class: 'ccmy-note-add' }, f.url), el('div', { class: 'ccmy-note-add' }, f.label, f.role), el('div', { class: 'ccmy-note-add' }, f.user, f.pw, f.policy, el('button', { text: '추가', onclick: add })), msg,
-    el('p', { class: 'hint', text: '비밀번호는 이 PC 의 키체인 키로 암호화해 이 PC 에만 둡니다. 「매번 묻기」 계정은 넣기 전에 창으로 묻고, 세션은 그 창에 답할 수 없습니다. 2단계 인증 · 캡차는 저장하지 않고 직접 하도록 넘깁니다.' }),
-    el('div', { class: 'look-label', text: '최근 기록 (비밀번호는 기록하지 않음)' }), logBox);
+    el('p', { class: 'hint', text: '이름과 역할은 세션에 보입니다. 비밀번호를 넣지 마세요.' }),
+    setHead('최근 기록', '비밀번호는 기록하지 않습니다.'), logBox);
 }
 // 설정 › 플러그인 (src/plugins.js) :: 설치됨 (업데이트가 위) · 둘러보기 (찾기 + 분류) · 마켓플레이스. 줄을 누르면 그 자리에서 자세히, ••• 은 끄기 · 삭제
 let pluginProfile = 'default', pluginTab = 'installed';
 const PLUGIN_CATS = { development: '개발', productivity: '생산성', database: '데이터베이스', monitoring: '모니터링', security: '보안', design: '디자인', deployment: '배포', testing: '테스트' };
 function pluginsPage() {
   const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
-  const tabs = el('div', { class: 'plug-tabs', role: 'tablist' }), body = el('div', {}), list = el('div', {}), chips = el('div', { class: 'plug-chips' });
+  const tabs = el('div', { class: 'st-seg', role: 'tablist' }), body = el('div', {}), list = el('div', {}), chips = el('div', { class: 'plug-chips' });
   const state = el('span', { class: 'hint' }), msg = el('p', { class: 'plug-msg', role: 'status', hidden: '' }), open = new Set(); // open: ids of the rows showing their details
   let busy = null, last = null, cat = '', limit = 100, asked = 0; // busy: { id, text } while a claude plugin command runs
   const all = () => (last?.markets || []).flatMap((m) => m.plugins.map((p) => ({ ...p, market: m.name })));
@@ -276,7 +268,7 @@ function pluginsPage() {
       on ? el('div', { class: 'plug-info' }, el('dl', {}, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
         p.homepage ? el('button', { text: '홈페이지 열기', 'data-tip': p.homepage, onclick: () => window.open(p.homepage) }) : null) : null);
   };
-  const group = (title, ps) => (ps.length ? [title ? el('div', { class: 'look-label', text: title }) : null, el('div', { class: 'plug-list' }, ...ps.map((p) => row(p)))] : []).filter(Boolean);
+  const group = (title, ps) => (ps.length ? [title ? setHead(title) : null, el('div', { class: 'plug-list' }, ...ps.map((p) => row(p)))] : []).filter(Boolean);
   const find = el('input', { type: 'search', placeholder: '이름이나 설명으로 찾기', 'aria-label': '플러그인 찾기', autocomplete: 'off', spellcheck: 'false', oninput: () => { limit = 100; draw(); } });
   const browse = () => {
     const q = find.value.trim().toLowerCase(), hit = all().filter((p) => !p.gone && (!q || `${p.name} ${p.description} ${p.market}`.toLowerCase().includes(q)));
@@ -301,8 +293,7 @@ function pluginsPage() {
     browse: () => { browse(); return [find, chips, list]; },
     markets: () => { const ms = last.markets.filter((m) => !m.gone); return [
       ms.length ? el('div', { class: 'plug-list' }, ...ms.map((m) => el('div', { class: 'plug-row' }, el('div', { class: 'plug-line' }, el('div', { class: 'plug-main' }, el('span', {}, el('b', { text: m.name }), el('span', { class: 'v', text: `플러그인 ${m.plugins.filter((p) => !p.gone).length}개` })), el('span', { class: 'd', text: m.source })))))) : el('p', { class: 'hint', text: '등록된 마켓플레이스가 없습니다.' }),
-      el('div', { class: 'look-label', text: '마켓플레이스 추가' }), el('div', { class: 'ccmy-note-add' }, add, el('button', { text: '추가', disabled: busy ? '' : null, onclick: addMarket })),
-      el('p', { class: 'hint', text: '비공개 저장소는 이 PC 의 git 자격 증명 · ssh 키로 받습니다. 인증을 묻는 창은 띄우지 않으니, 실패하면 터미널에서 git clone 이 되는지 먼저 확인하세요.' })]; },
+      setHead('마켓플레이스 추가', '비공개 저장소는 이 PC 의 git 자격 증명 · ssh 키로 받습니다. 인증을 묻는 창은 띄우지 않으니, 실패하면 터미널에서 git clone 이 되는지 먼저 확인하세요.'), el('div', { class: 'ccmy-note-add' }, add, el('button', { text: '추가', disabled: busy ? '' : null, onclick: addMarket }))]; },
   };
   const draw = (focusId) => {
     const ps = all(), count = { installed: ps.filter((p) => p.installed !== null).length, browse: ps.filter((p) => !p.gone).length, markets: (last?.markets || []).filter((m) => !m.gone).length };
@@ -337,28 +328,32 @@ function pluginsPage() {
   const pick = profs.length > 1 ? el('select', { 'aria-label': '프로필', onchange: (e) => { pluginProfile = e.target.value; last = null; open.clear(); say(''); body.replaceChildren(); draw(); load(false).then(() => load(true)); } },
     ...profs.map((p) => el('option', { value: p.id, text: p.id === 'default' ? 'Claude (기본)' : p.name, selected: p.id === pluginProfile ? '' : null }))) : null;
   draw(); load(false).then(() => { if (!busy) load(true); }); // 먼저 이 PC 에 받아 둔 목록으로 그리고, 마켓을 받아 온 뒤 다시
-  return el('div', { class: 'plug' }, el('div', { class: 'plug-top' }, tabs, state, el('button', { class: 'plug-check', text: '다시 확인', onclick: () => { if (!busy) load(true); } }), pick), msg, body,
-    el('p', { class: 'hint', text: '바뀐 내용은 새로 시작하는 Claude Code 세션부터 적용됩니다. 프로필마다 따로 설치됩니다.' }));
+  return el('div', { class: 'plug' }, el('div', { class: 'plug-top' }, tabs, state, el('button', { class: 'plug-check', text: '다시 확인', onclick: () => { if (!busy) load(true); } }), pick), msg, body);
 }
 function machinesPage() {
   const copyBtn = (t) => el('button', { text: '복사', onclick: () => navigator.clipboard.writeText(t).catch(() => {}) });
   const row = (state, label, ...rest) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag' + (state === true ? '' : state === false ? ' off' : ' wait'), text: state === true ? '됨' : state === false ? '안 됨' : state }), typeof label === 'string' ? el('span', { text: label }) : label, ...rest);
   const errText = (e) => String(e?.message || e).replace(/^.*?Error: /, '');
   // A. this PC as a remote PC
-  const self = el('div', { class: 'ccmy-notes' }), keyMsg = el('span', { class: 'hint' });
-  const keyIn = el('input', { placeholder: '등록할 PC 의 공개키 (ssh-ed25519 AAAA… 이름) 를 붙여 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => {
+  const self = el('div', { class: 'ccmy-notes', hidden: '' }), addr = el('div', { class: 'ccmy-notes' }), ready = el('div', {}, setRow('확인하는 중…', '', null)), keyMsg = el('span', { class: 'hint' });
+  const keyIn = el('input', { class: 'wide', placeholder: 'ssh-ed25519 AAAA… 를 붙여 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => {
     if (e.key !== 'Enter' || e.isComposing || !keyIn.value.trim()) return;
     try { const r = await api.machineAuthorize(keyIn.value); keyMsg.textContent = r.added ? '추가했습니다. 그 PC 에서 이 PC 를 등록하세요.' : '이미 들어 있는 키입니다.'; keyIn.value = ''; } catch (err) { keyMsg.textContent = errText(err); }
   } });
   const selfP = api.machineSelf();
-  selfP.then((r) => self.replaceChildren(...[ // replaceChildren would print a null as text
+  selfP.then((r) => {
+    const miss = [!r.ssh && '원격 로그인', !r.node && 'Node', !r.claude && 'Claude Code'].filter(Boolean); // all there: one line, the list behind 자세히
+    self.hidden = !miss.length;
+    ready.replaceChildren(setRow(miss.length ? '아직 준비되지 않음' : '준비됨', miss.length ? `${miss.join(' · ')} 이(가) 없습니다.` : '원격 로그인 · Node · Claude Code 모두 됨', el('button', { text: '자세히', onclick: () => { self.hidden = !self.hidden; } })));
+    self.replaceChildren(...[ // replaceChildren would print a null as text
     row(r.ssh, '원격 로그인 (SSH)', r.ssh ? null : el('button', { text: r.platform === 'darwin' ? '설정 열기' : '안내', onclick: () => (r.platform === 'darwin' ? api.machineOpenSharing() : alert('sshd (OpenSSH 서버) 를 켜 주세요')) })),
     row(!!r.node, r.node ? `Node · ${r.node}` : 'Node (brew install node 등으로 설치)'),
     row(!!r.claude, r.claude ? `Claude Code · ${r.claude}` : 'Claude Code'),
-    r.daemon.needed ? row(r.daemon.installed && r.daemon.loaded ? true : '처음에', '데몬 서비스 (로그인 세션에서 Claude 데몬 · 키체인)', r.daemon.installed ? null : el('span', { class: 'hint', text: '원격에서 처음 세션을 켤 때 설치' })) : null,
+    r.daemon.needed ? row(r.daemon.installed && r.daemon.loaded ? true : '처음에', '데몬 서비스 (로그인 세션에서 Claude 데몬 · 키체인)', r.daemon.installed ? null : el('span', { class: 'hint', text: '원격에서 처음 세션을 켤 때 설치' })) : null].filter(Boolean));
+    addr.replaceChildren(...[
     el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: '주소' }), el('span', { text: `${r.user}@${r.host}` }), copyBtn(`${r.user}@${r.host}`)),
-    r.tailscale ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: 'Tailscale' }), el('span', { text: `${r.user}@${r.tailscale}` }), copyBtn(`${r.user}@${r.tailscale}`)) : null,
-  ].filter(Boolean))).catch((e) => self.replaceChildren(el('p', { class: 'hint', text: errText(e) })));
+    r.tailscale ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: 'Tailscale' }), el('span', { text: `${r.user}@${r.tailscale}` }), copyBtn(`${r.user}@${r.tailscale}`)) : null].filter(Boolean));
+  }).catch((e) => ready.replaceChildren(el('p', { class: 'hint', text: errText(e) })));
   // B. other PCs
   const mine = el('div', { class: 'ccmy-notes' }), list = el('div', { class: 'ccmy-notes' }), addMsg = el('span', { class: 'hint' });
   const showKey = (k) => mine.replaceChildren(k ? el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag wait', text: '내 공개키' }), el('span', { text: k.length > 70 ? k.slice(0, 40) + '…' + k.slice(-24) : k, title: k }), copyBtn(k))
@@ -409,165 +404,9 @@ function machinesPage() {
   const add = async () => { try { fill(await api.machineAdd(nameIn.value, targetIn.value)); nameIn.value = targetIn.value = ''; addMsg.textContent = ''; } catch (e) { addMsg.textContent = errText(e); } };
   targetIn.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) add(); };
   return el('div', {},
-    el('div', { class: 'look-label', text: '이 PC 를 원격 PC 로' }),
-    el('p', { class: 'hint', text: '다른 PC 의 CCM 이 이 PC 에 ssh 로 들어와 이 PC 의 세션을 보고 켭니다. 아래가 모두 「됨」이고, 등록하는 PC 의 공개키를 추가하면 됩니다. 이 PC 에 로그인되어 있어야 합니다 (화면 잠금은 괜찮음).' }),
-    self, el('div', { class: 'ccmy-note-add' }, keyIn), keyMsg,
-    el('div', { class: 'look-label', text: '다른 PC 등록' }),
-    el('p', { class: 'hint', text: '1) 내 공개키를 복사해 그 PC 의 「이 PC 를 원격 PC 로」에 추가  2) 이름과 그 PC 에 보이는 주소로 등록. 같은 Wi-Fi 면 .local 주소, 다른 네트워크면 Tailscale 주소를 씁니다 (한 번 연결되면 그 PC 의 Tailscale 주소를 알아 두고, .local 이 안 될 때 그쪽으로 연결합니다). 그 PC 의 세션은 이름 앞에 @이름 이 붙어 목록에 함께 나옵니다.' }),
-    mine, list, el('div', { class: 'ccmy-note-add' }, nameIn, targetIn, find, el('button', { text: '등록', onclick: add })), found, addMsg,
-    el('p', { class: 'hint', text: '세션은 그 PC 에서 돌고, 이 앱을 닫아도 계속됩니다. 터미널 · 대화 · 폰 원격은 그대로 쓸 수 있고, 폴더 트리 · 통계 · 메모리는 이 PC 의 것만 보입니다.' }));
+    setHead('등록한 PC', '세션은 그 PC 에서 돌고, 이 앱을 닫아도 계속됩니다. 그 PC 의 세션은 이름 앞에 @이름 이 붙어 목록에 함께 나옵니다. 터미널 · 대화 · 폰 원격은 그대로 쓸 수 있고, 폴더 트리 · 통계 · 메모리는 이 PC 의 것만 보입니다.'), list,
+    setHead('다른 PC 추가', '1) 아래 「내 공개키」를 복사해 그 PC 의 설정 › 연결 › 원격 PC 「들어올 PC 의 공개키」에 추가합니다.  2) 이름과 그 PC 에 보이는 주소로 등록합니다. 같은 Wi-Fi 면 .local 주소, 다른 네트워크면 Tailscale 주소를 씁니다 (한 번 연결되면 그 PC 의 Tailscale 주소를 알아 두고, .local 이 안 될 때 그쪽으로 연결합니다).'),
+    mine, el('div', { class: 'ccmy-note-add' }, nameIn, targetIn, find, el('button', { class: 'primary', text: '등록', onclick: add })), found, addMsg,
+    setHead('이 PC 를 다른 PC 에서 쓰기', '다른 PC 의 CCM 이 이 PC 에 ssh 로 들어와 이 PC 의 세션을 보고 켭니다. 준비가 되어 있고 들어올 PC 의 공개키를 추가하면 됩니다. 이 PC 에 로그인되어 있어야 합니다 (화면 잠금은 괜찮음).'),
+    ready, self, addr, setRow('들어올 PC 의 공개키', '그 PC 의 설정 › 연결 › 원격 PC 에서 「내 공개키」를 복사해 붙여 넣으세요.', keyIn), keyMsg);
 }
-function closeLook() { const d = $('#term-look'); if (d) { if (d.open) d.close(); d.remove(); } }
-// 설정: a large centred modal — pages down the left in four groups (화면 | 알림 · CCMy | 연결 | 앱), the chosen one on the right
-// a number field bound to LOOK[key], clamped to lo…hi
-const lookNum = (key, def, lo, hi, step) => el('input', { type: 'number', min: String(lo), max: String(hi), step: String(step), value: String(LOOK[key] || def), onchange: (e) => { const n = Number(e.target.value); LOOK[key] = Number.isFinite(n) && n >= lo ? Math.min(n, hi) : def; e.target.value = String(LOOK[key]); applyLook(); } });
-function openLook(page) {
-  if ($('#term-look')) return closeLook();
-  const fonts = FONT_CANDIDATES.filter(hasFont);
-  const known = !LOOK.font || LOOK.font === 'ui-monospace' || fonts.includes(LOOK.font);
-  const sel = el('select', { onchange: () => { if (sel.value === '__custom') { custom.hidden = false; custom.focus(); return; } custom.hidden = true; LOOK.font = sel.value; applyLook(); } },
-    el('option', { value: '', text: '기본 (D2Coding → Menlo)' }),
-    el('option', { value: 'ui-monospace', text: '시스템 고정폭 (macOS: SF Mono)', style: 'font-family:ui-monospace' }),
-    ...fonts.map((f) => el('option', { value: f, text: f, style: `font-family:"${f}"` })),
-    el('option', { value: '__custom', text: '직접 입력…' }));
-  sel.value = known ? LOOK.font : '__custom';
-  const custom = el('input', { class: 'look-custom', placeholder: '폰트 이름 (설치된 글꼴)', value: known ? '' : LOOK.font, hidden: known ? '' : null,
-    onchange: () => { LOOK.font = custom.value.trim(); applyLook(); } });
-  const size = el('input', { type: 'number', min: '9', max: '24', step: '1', value: String(LOOK.size), class: 'look-size', oninput: () => { const n = Number(size.value); if (n >= 9 && n <= 24) { LOOK.size = n; applyLook(); } } });
-  const pct = el('span', { class: 'look-unit', text: `${Math.round(LOOK.alpha * 100)}%` });
-  const alpha = el('input', { type: 'range', min: '30', max: '100', step: '5', value: String(Math.round(LOOK.alpha * 100)), class: 'look-alpha', oninput: () => { LOOK.alpha = Number(alpha.value) / 100; pct.textContent = `${alpha.value}%`; applyLook(); } });
-  const PAGES = [
-    ['app', '앱 테마', () => el('div', { class: 'theme-list' }, ...APP_THEMES.map((a) => el('div', { class: 'theme-row glass' + (a.id === LOOK.app ? ' sel' : ''), 'data-app': a.id, onclick: () => { LOOK.app = a.id; applyLook(); } },
-      uiSwatch(a), el('span', { class: 'theme-name', text: a.name }))))],
-    ['surface', '카드 스타일', () => el('div', { class: 'theme-list' }, ...SURFACES.map((x) => el('div', { class: 'theme-row glass' + (x.id === LOOK.surface ? ' sel' : ''), 'data-surface': x.id, onclick: () => { LOOK.surface = x.id; applyLook(); } },
-      el('span', { class: `surf-swatch ${x.id}` }, el('i'), el('i')), el('span', {}, el('span', { class: 'theme-name', text: x.name }), el('span', { class: 'theme-hint', text: x.hint })))))],
-    ['termTheme', '터미널 테마', () => el('div', { class: 'theme-list' }, ...TERM_THEMES.map((t) => el('div', { class: 'theme-row glass' + (t.id === LOOK.theme ? ' sel' : ''), 'data-id': t.id, onclick: () => { LOOK.theme = t.id; applyLook(); } },
-      swatch(t), el('span', { class: 'theme-name', text: t.name }))))],
-    ['term', '터미널 글꼴 · 투명도', () => el('div', {},
-      el('div', { class: 'look-row' }, el('span', { class: 'look-label', text: '글꼴' }), sel, size, el('span', { class: 'look-unit', text: 'px' })),
-      custom,
-      isMac ? el('div', { class: 'look-row', 'data-tip': '터미널 배경만 투명해지고 글자는 그대로입니다 · 뒤 창이 비쳐 보임' }, el('span', { class: 'look-label', text: '투명도' }), alpha, pct) : null,
-      el('p', { class: 'hint', text: '글꼴과 크기는 모든 터미널(Claude · 셸)에 바로 적용됩니다.' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.leftGuard === 'off' ? null : '', onchange: (e) => { LOOK.leftGuard = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 빈 입력창에서 ← 막기'),
-      el('p', { class: 'hint', text: 'Claude Code는 입력창이 비어 있을 때 ← 를 누르면 세션을 백그라운드로 넘기고 agents 화면을 엽니다. 켜 두면(기본) 아무것도 치지 않은 상태의 ← 를 보내지 않습니다. 글자를 친 뒤, ↑ 로 이전 입력을 불러온 뒤, / 명령 뒤의 ← 는 그대로 갑니다. agents 화면이 필요하면 /background 를 쓰세요.' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', id: 'look-clicks', checked: LOOK.termClicks === 'on' ? '' : null, onchange: (e) => { LOOK.termClicks = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 마우스 클릭을 Claude 터미널에 전달'),
-      el('p', { class: 'hint', text: '꺼 두면(기본) 클릭이 Claude 화면의 메뉴를 열지 않습니다. 예전엔 상태줄을 클릭하면 백그라운드 에이전트 목록이 열려 거기서 입력한 프롬프트가 새 세션 "(2)"로 가곤 했습니다. 휠 스크롤은 그대로 전달됩니다.' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', id: 'look-gpu', checked: LOOK.gpu === 'off' ? null : '', onchange: (e) => { LOOK.gpu = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 터미널을 GPU로 그리기'),
-      el('p', { class: 'hint', text: '켜 두면(기본) 화면에 보이는 터미널을 GPU로 그려 CPU를 덜 씁니다. 글자가 깨지거나 이상하게 보이면 끄세요.' }))],
-    ['notify', '알림', () => el('div', {},
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.doneNotify === 'off' ? null : '', onchange: (e) => { LOOK.doneNotify = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업이 끝나면 알림'),
-      el('p', { class: 'hint', text: '10초 넘게 작업하던 세션이 멈추면 소리와 함께 알립니다. 지금 보고 있는 세션은 알리지 않습니다. 입력 대기 알림은 항상 켜져 있습니다.' }),
-      el('div', { class: 'look-label', text: 'CCMy 알림' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmySound === 'off' ? null : '', onchange: (e) => { LOOK.ccmySound = e.target.checked ? 'on' : 'off'; applyLook(); if (e.target.checked) ccmyRing(); } }), ' 알림 소리'),
-      el('p', { class: 'hint', text: '입력 대기 · 작업 완료 알림이 오면 버블이 커졌다 돌아오면서 소리를 냅니다. 켜 두면 시스템 알림의 소리는 끄고 이 소리만 냅니다. 끄면 버블만 움직입니다.' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyWatch === 'off' ? null : '', onchange: (e) => { LOOK.ccmyWatch = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 막힌 세션 · 사용량 감시'),
-      el('label', { class: 'look-field' }, '진전 없음 알림', lookNum('ccmyStall', 15, 3, 120, 1), '분'),
-      el('label', { class: 'look-field' }, '사용량 경고', lookNum('ccmyUsagePct', 90, 50, 99, 1), '%'),
-      el('p', { class: 'hint', text: '작업 중인 세션이 이 시간 동안 아무것도 쓰지 않으면(멈춘 명령, 끝나지 않는 반복) 알립니다. 5시간 · 7일 사용량이 이 비율을 넘으면 창마다 한 번 알립니다. 5시간 사용량이 95%를 넘으면 이어서 진행은 스스로 답하지 않습니다.' }),
-      el('div', { class: 'look-label', text: '자리 비움 알림' }),
-      (() => { const msg = el('span', { class: 'hint' }); const url = el('input', { type: 'password', placeholder: 'https:' + '/' + '/hooks.slack.com/services/…', value: LOOK.ccmyHook || '', autocomplete: 'off', onchange: (e) => { LOOK.ccmyHook = e.target.value.trim(); applyLook(); } });
-        return el('div', {}, el('div', { class: 'ccmy-note-add' }, url, el('button', { text: '시험 전송', onclick: async () => { msg.textContent = '보내는 중…'; try { const r = await api.ccmyAway({ url: url.value.trim(), text: 'CCMy :: 시험 알림입니다', force: true }); msg.textContent = r.sent ? '보냈습니다' : `실패 (응답 ${r.status})`; } catch (e) { msg.textContent = '실패: ' + String(e.message).replace(/^.*?Error: /, ''); } } })), msg); })(),
-      el('label', { class: 'look-field' }, '자리 비움 기준', lookNum('ccmyHookIdle', 3, 1, 120, 1), '분'),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyHookBody === 'on' ? '' : null, onchange: (e) => { LOOK.ccmyHookBody = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 세션의 질문 · 작업 내용도 함께 보내기'),
-      el('p', { class: 'hint', text: '웹훅 주소(Slack 수신 웹훅 형식, { "text": … })를 넣으면 CCMy 알림을 그 주소로도 보냅니다. 키보드 · 마우스를 이 시간 동안 건드리지 않았을 때만 보냅니다. 기본은 "입력 대기 :: 세션 이름" 한 줄만 나가고, 위 항목을 켜면 질문이나 작업 내용 300자까지 함께 나갑니다. 주소는 이 PC에만 저장됩니다. 비워 두면 아무것도 보내지 않습니다.' }),
-      el('div', { class: 'look-label', text: '폰 원격 (QuantumMate 모바일)' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.remote === 'on' ? '' : null, onchange: async (e) => { LOOK.remote = e.target.checked ? 'on' : 'off'; applyLook(); await api.remoteSet(LOOK.remote === 'on').catch(() => {}); } }), ' 폰에서 세션 보기 · 지시 받기'),
-      el('p', { class: 'hint', text: '켜 두면 15초마다 세션 목록(이름 · 폴더 이름 · 상태 · 질문)을 QuantumMate 서버에 올리고, 입력 대기 · 작업 완료를 QuantumMate 알림으로 보냅니다. 폰 앱에서 보낸 지시는 실행 중인 백그라운드 세션에만 입력되고, 입력될 때 이 Mac 에 알림이 뜹니다. 10분 넘게 지난 지시는 버립니다. QuantumMate 팀앱에 로그인되어 있어야 합니다.' }))],
-    ['ccmy', 'CCMy', () => el('div', {},
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmy === 'off' ? null : '', onchange: (e) => { LOOK.ccmy = e.target.checked ? 'on' : 'off'; applyLook(); ccmyApplyLook(); } }), ' CCMy 버블 표시'),
-      el('p', { class: 'hint', text: '화면 구석에 떠 있는 에이전트입니다. 세션 상태를 묻거나 세션에 시킬 일을 말하면 대신 확인하고 전달합니다. 끌어서 옮길 수 있습니다.' }),
-      el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyBrief === 'off' ? null : '', onchange: (e) => { LOOK.ccmyBrief = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 알림이 오면 세션을 읽고 요약'),
-      el('p', { class: 'hint', text: '입력 대기 · 작업 완료가 생기면 CCMy가 그 세션의 최근 대화를 읽고 무슨 일인지 알려 줍니다. 알림마다 토큰을 조금 씁니다. 꺼도 대화는 할 수 있습니다.' }),
-      el('label', { class: 'look-field' }, '모델', el('select', { onchange: (e) => { LOOK.ccmyModel = e.target.value; applyLook(); ccmyApplyLook(true); } }, // a <select>, not a datalist: select.js themes its list
-        ...[...new Set(['haiku', 'sonnet', 'opus', 'fable', ccmyModel()])].map((m) => el('option', { value: m, text: m === 'haiku' ? 'haiku (기본)' : m, selected: m === ccmyModel() ? '' : null })))),
-      el('p', { class: 'hint', text: '기본은 haiku 입니다. sonnet · opus · fable 은 판단이 낫지만 알림 요약마다 드는 토큰이 늘어납니다. 바꾸면 CCMy와의 대화가 새로 시작됩니다.' }),
-      el('div', { class: 'look-label', text: '캐릭터' }),
-      el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) x.classList.toggle('sel', x === b); } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; })))],
-    ['ccmyAuto', '이어서 진행', () => { const num = lookNum;
-      return el('div', {},
-        el('p', { class: 'hint', text: '세션 탭을 우클릭해 「CCMy 이어서 진행…」을 켜면, 그 세션이 멈출 때마다 CCMy가 대화를 읽고 목표 안에서 답을 보내 작업을 이어 가게 합니다. 여기서는 그 기본값을 정합니다. 횟수와 시간은 켤 때마다 세션별로 바꿀 수 있습니다.' }),
-        el('label', { class: 'look-field' }, '결정 모델', el('select', { onchange: (e) => { LOOK.ccmyAutoModel = e.target.value; applyLook(); api.ccmyClose('auto'); } },
-          ...[...new Set(['haiku', 'sonnet', 'opus', 'fable', ccmyAutoModel()])].map((m) => el('option', { value: m, text: m === 'sonnet' ? 'sonnet (기본)' : m, selected: m === ccmyAutoModel() ? '' : null })))),
-        el('p', { class: 'hint', text: '보낼지 · 사용자에게 넘길지를 판단하는 모델입니다. 대화용 모델(설정 › CCMy)과 따로 둡니다. 판단이 틀리면 세션이 엉뚱한 방향으로 가므로 sonnet 이상을 권합니다.' }),
-        el('label', { class: 'look-field' }, '자동 전송 횟수', num('ccmyAutoMax', 5, 1, 30, 1), '회'),
-        el('p', { class: 'hint', text: '한 세션에 CCMy가 스스로 보낼 수 있는 답의 수입니다 (1 ~ 30). 다 쓰면 이어서 진행이 꺼지고 알림으로 돌아갑니다.' }),
-        el('label', { class: 'look-field' }, '시간', num('ccmyAutoHours', 2, 0.25, 24, 0.25), '시간'),
-        el('p', { class: 'hint', text: '켠 뒤 이 시간이 지나면 꺼집니다 (0.25 ~ 24).' }),
-        el('p', { class: 'hint', text: '바꿀 수 없는 것 :: 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴에는 답하지 않고 항상 알림으로 넘깁니다. 앱을 다시 켜도 켜 둔 이어서 진행은 남은 횟수 · 시간과 함께 이어집니다.' })); }],
-    ['ccmyMem', '기억', () => { // CCMy's memory folder (src/ccmymem.js): the notes it follows, and the work journal switch
-      const list = el('div', { class: 'ccmy-notes' }), where = el('code', {});
-      const scope = el('select', {}, el('option', { value: '', text: '전체' }), ...[...new Set(S.sessions.filter((x) => S.tabs.includes(x.sessionId) && x.cwd).map((x) => x.cwd))].map((c) => el('option', { value: c, text: c.split('/').pop() })));
-      const fill = async () => { const r = await api.ccmyNotes(); where.textContent = r.home;
-        list.replaceChildren(...(r.notes.length ? r.notes.map((n) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: n.scope.split('/').pop(), 'data-tip': n.scope }), el('span', { text: n.text }), el('button', { class: 'x', text: '×', 'aria-label': '지우기', onclick: async () => { await api.ccmyNoteDel(n.text, n.scope); fill(); } })))
-          : [el('p', { class: 'hint', text: '저장된 지침이 없습니다. CCMy에게 "앞으로 답은 세 줄 이내로 해, 기억해"처럼 말하거나 아래에 직접 적어 주세요.' })])); };
-      const text = el('input', { placeholder: '지침을 쓰고 Enter', maxlength: '300', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !text.value.trim()) return; try { await api.ccmyNoteAdd(text.value, scope.value); text.value = ''; } catch (err) { alert(String(err.message).replace(/^.*?Error: /, '')); } fill(); } });
-      fill();
-      return el('div', {},
-        el('p', { class: 'hint' }, 'CCMy가 앱을 다시 켜도 기억하는 것들입니다. 폴더 ', where, ' 에 일반 글 파일로 있어 직접 열어 고칠 수 있습니다. ', el('button', { text: '폴더 열기', onclick: () => api.ccmyOpenHome() })),
-        el('div', { class: 'look-label', text: '지침' }), list,
-        el('div', { class: 'ccmy-note-add' }, scope, text),
-        el('p', { class: 'hint', text: '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때(이어서 진행 포함) 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 이어서 진행의 금지 항목은 풀리지 않습니다.' }),
-        el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.ccmyJournal === 'off' ? null : '', onchange: (e) => { LOOK.ccmyJournal = e.target.checked ? 'on' : 'off'; applyLook(); } }), ' 작업 일지 쓰기'),
-        el('p', { class: 'hint', text: '10초 넘게 작업한 세션이 멈출 때마다 한 일을 한 줄로 요약해 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다. 한 줄마다 haiku 를 한 번 부릅니다.' })); }],
-    ...(LAB_ON.has('browser') ? [['accounts', '브라우저', accountsPage]] : []),
-    ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage]] : []),
-    ['lab', '실험 기능', () => { // features still being verified: off until their code is entered (src/lab.js)
-      const list = el('div', { class: 'ccmy-notes' }), msg = el('span', { class: 'hint' });
-      const fill = (items) => (LAB_ON = new Set(items.map((x) => x.id)), list).replaceChildren(...items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { class: 'x', text: '×', 'aria-label': '끄기', 'data-tip': '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))));
-      const code = el('input', { placeholder: '실험 기능 코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
-      api.labList().then(fill);
-      const send = LAB_ON.has('team') || LAB_ON.has('browser') ? [el('div', { class: 'look-label', text: 'ccm-send' }),
-        el('label', { class: 'look-check' }, el('input', { type: 'checkbox', checked: LOOK.sendAutoStop === 'off' ? null : '', onchange: (e) => { LOOK.sendAutoStop = e.target.checked ? 'on' : 'off'; applyLook(); api.ccmsendAutoStop(e.target.checked).catch(() => {}); } }), ' 막혀서 다른 모델로 넘어간 세션은 자동으로 멈춤'),
-        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션의 답이 안전장치에 막혀 Claude Code 가 다른 모델로 바꿔 계속하면, CCM 이 그 자리에서 멈추고 만든 세션과 이 Mac 에 알립니다. 이어 갈지는 만든 세션이나 사용자가 정합니다. 끄면 알림만 합니다.' }),
-        el('label', { class: 'look-check', 'data-tip': '끄면 항상 기본 모델로 시작합니다. 사용자가 말한 모델은 켜고 끄는 것과 상관없이 그대로 씁니다. Fable 은 편성표에서 추천만 합니다' }, el('input', { type: 'checkbox', checked: LOOK.sendPickModels === 'off' ? null : '', onchange: (e) => { LOOK.sendPickModels = e.target.checked ? 'on' : 'off'; applyLook(); api.ccmsendPickModels(e.target.checked).catch(() => {}); } }), ' 하위 세션의 모델을 맡기는 세션이 일에 맞춰 고름 (끄면 항상 기본 모델)'),
-        el('label', { class: 'look-field' }, '회신 뒤 지시가 없으면 정리', el('select', { style: 'width:auto', onchange: (e) => { LOOK.sendArchiveHours = +e.target.value; applyLook(); api.ccmsendArchiveHours(+e.target.value).catch(() => {}); } },
-          ...[[0, '끔'], [6, '6시간'], [12, '12시간'], [24, '24시간 (기본)'], [72, '72시간']].map(([v, t]) => el('option', { value: v, text: t, selected: (LOOK.sendArchiveHours ?? 24) === v ? '' : null })))),
-        el('p', { class: 'hint', text: 'ccm-send new 로 만든 세션이 만든 세션에 (회신) 을 보낸 뒤 이 시간 동안 지시도 활동도 없으면 끝내고 보관합니다 (세션 목록 › 보관함). 일하는 중 · 답 기다림 · 지금 화면에 띄운 세션은 건너뜁니다. 대화 기록은 남고, 다시 보내면 꺼내서 켭니다.' })] : [];
-      return el('div', {}, list, el('div', { class: 'ccmy-note-add' }, code), msg,
-        el('p', { class: 'hint', text: '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다. 이 PC에만 적용됩니다.' }), ...send); }],
-    ['plugins', '플러그인', pluginsPage],
-    ['keys', '단축키', keysPage],
-    ['info', '정보 · 업데이트', () => { const st = el('span', { class: 'hint' });
-      if (UPD?.newer) renderCheckResult(st, UPD);
-      return el('div', {},
-        el('div', { class: 'look-row' }, el('span', { class: 'look-label', text: `Claude Code Manager v${api.appVersion}` }), el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(st) }), st),
-        el('p', { class: 'hint', text: '새 버전이 있으면 위쪽에 「업데이트」 버튼도 나타납니다. macOS 는 누르면 내려받아 설치하고 다시 엽니다.' }),
-        el('div', { class: 'look-label', text: '세션 목록' }),
-        el('div', { class: 'look-row' }, el('button', { text: '새로고침', onclick: refreshAll }), api.dev ? el('button', { text: '↻ 화면 다시 불러오기 (DEV)', 'data-tip': '고친 화면 코드를 다시 읽습니다 (⌘R) · 메인 쪽 수정은 npm start 를 다시', onclick: () => location.reload() }) : null),
-        el('p', { class: 'hint', text: '세션 목록과 메모리를 다시 읽습니다. 보통은 저절로 바뀌므로 목록이 어긋나 보일 때만 누르면 됩니다.' })); }],
-  ];
-  const NAV_ICON = { // 24×24 stroke icons for the side menu, by page id
-    app: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.7 1.8-1.5 0-.9-.8-1.3-.8-2.2 0-.9.8-1.6 1.8-1.6h1.6a4 4 0 0 0 4.1-4C20.5 7 16.7 3.5 12 3.5z"/><path d="M8 11h.01M11.5 7.5h.01M15.5 9h.01"/>',
-    surface: '<rect x="4" y="8.5" width="12" height="11" rx="2.5"/><path d="M8 8.500V7a2.5 2.5 0 0 1 2.5-2.500h7A2.5 2.5 0 0 1 20 7v6a2.5 2.5 0 0 1-2.5 2.500H16"/>',
-    term: '<path d="M4.5 18L9 6l4.5 12M6 14h6M15.5 18v-5.500M15.5 14.500a2.5 2.5 0 0 1 5 0V18"/>',
-    notify: '<path d="M6.5 16.5v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z"/><path d="M10 20.5h4"/>',
-    ccmyAuto: '<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 4.500V9h-4.500M19 12a7 7 0 0 1-12 4.900L5 15M5 19.500V15h4.5"/>',
-    ccmyMem: '<path d="M6 4.500h9.500L19 8v11.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3.5"/>',
-    ccmy: '<rect x="5" y="8" width="14" height="11" rx="4"/><path d="M12 8V4.500M9.5 13.500h.01M14.5 13.500h.01"/>',
-    accounts: '<circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20.5M17.5 12v3M20.5 12v2.5"/>',
-    machines: '<rect x="3.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M7 16h4M9 12.500V16"/><rect x="15" y="9.5" width="5.5" height="10" rx="1.5"/><path d="M17.5 17h.01"/>',
-    lab: '<path d="M9.5 3.5h5M10.5 3.5v6L5 18.5a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L13.5 9.5v-6"/><path d="M7.5 14.5h9"/>',
-    plugins: '<path d="M9 4.5h6v3a1.5 1.5 0 0 0 3 0h1.5v5h-2a1.5 1.5 0 0 0 0 3h2v4h-14v-4h2a1.5 1.5 0 0 0 0-3h-2v-5H9z"/>',
-    keys: '<rect x="3" y="6.5" width="18" height="11" rx="2.5"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',
-    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
-    termTheme: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.500M13 15h3.5"/>',
-  };
-  const main = el('div', { class: 'look-main' }), footSt = el('span', { class: 'hint' });
-  const GROUP = { app: '화면', notify: '알림 · CCMy', machines: '연결', lab: '연결', plugins: '앱', keys: '앱' }; // side-menu headings, keyed by the first page under each
-  let group = '';
-  const side = el('div', { class: 'look-side' }, ...PAGES.flatMap(([id, name]) => {
-    const head = GROUP[id] && GROUP[id] !== group ? el('div', { class: 'look-group', text: (group = GROUP[id]) }) : null;
-    const badge = id === 'machines' ? el('span', { class: 'look-badge lab', text: '실험' }) : id === 'info' && UPD?.newer ? el('span', { class: 'look-badge upd', text: '새 버전' }) : null;
-    const b = el('button', { class: 'look-nav', 'data-page': id, onclick: () => show(id) }, el('span', { text: name }), badge);
-    b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24">${NAV_ICON[id] || NAV_ICON.ccmy}</svg>`); return [head, b]; }));
-  const show = (id) => { lookPage = id; const [, name, build] = PAGES.find((p) => p[0] === id) || PAGES[0]; side.querySelectorAll('.look-nav').forEach((b) => b.classList.toggle('active', b.dataset.page === id)); main.replaceChildren(el('h4', { text: name }), build()); main.scrollTop = 0; };
-  const dlg = el('dialog', { id: 'term-look', class: 'look-dlg glass', onclose: () => dlg.remove(), onclick: (e) => { if (e.target === dlg) dlg.close(); } }, // a click on the backdrop closes
-    el('div', { class: 'look-head' }, el('b', { text: '설정' }), el('button', { class: 'x', text: '×', onclick: () => dlg.close() })),
-    el('div', { class: 'look-body' }, side, main),
-    el('div', { class: 'look-foot' }, `Claude Code Manager v${api.appVersion} · 바뀐 설정은 바로 적용되고 저장됩니다`, footSt, el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(footSt) })));
-  document.body.append(dlg);
-  dlg.showModal();
-  show(page || (PAGES.some((p) => p[0] === lookPage) ? lookPage : 'app'));
-}
-$('#btn-gear').onclick = () => openLook(); // also ⌘, (main.js SHORTCUTS 'settings') and the palette
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#term-look') && !$('#dlg-confirm').open && !e.target.closest?.('[data-own-esc]')) closeLook(); }, true); // a field marked data-own-esc cancels itself instead

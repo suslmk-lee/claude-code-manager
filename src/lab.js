@@ -1,5 +1,5 @@
 'use strict';
-// 실험 기능: features that ship in the app but stay off until their code is entered (설정 › 실험 기능). Only the SHA-256
+// 실험 기능: features that ship in the app but stay off until their code is entered (설정 › 앱 › 실험 기능). Only the SHA-256
 // of a code is kept here, so reading the app does not give it away; what is switched on is remembered per computer in
 // <userData>/lab.json. This keeps an unfinished feature out of everyone's way — it is not a security boundary.
 const fs = require('fs');
@@ -14,7 +14,7 @@ let CODES = { // sha256(code, trimmed and upper-cased) → feature
   '4efb3c05e0c3811d96421538399c85c352ae86480b27a09d1b4dd93ac8f2ab56': 'workmap', // 업무 건 (src/workmap.js · renderer/workmap.js)
   '76e1fe382140a615ea1fabc570df33c9fe0e40de7b545af4594e6c6c92a247f2': 'skills', // 스킬 보관함 (src/skills.js · src/skillstore.js · CCMy 의 스킬 도구)
 };
-const NAMES = { skills: '스킬 보관함 :: CCMy 가 PC · 프로필마다 깔린 스킬을 보여 주고, 저장소 없는 스킬을 git 보관함에 올려 두고 설치 · 제거', workmap: '업무 건 :: 워크스페이스에서 WORKMAP.md 의 업무 건 (문서 폴더 · 소스) 과 그 세션', lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)', browser: '브라우저 조작 :: 세션의 Claude가 옆 브라우저 패널을 직접 열고 읽고 누름 (ccm-browser 명령 · 스킬)' };
+const NAMES = { skills: '스킬 보관함 :: CCMy 가 PC · 프로필마다 깔린 스킬을 보여 주고, 저장소 없는 스킬을 git 보관함에 올려 두고 설치 · 제거', workmap: '업무 건 :: 워크스페이스에서 WORKMAP.md 의 업무 건 (문서 폴더 · 소스) 과 그 세션', lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 연결 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)', browser: '브라우저 조작 :: 세션의 Claude가 옆 브라우저 패널을 직접 열고 읽고 누름 (ccm-browser 명령 · 스킬)' };
 let file = null, on = new Set();
 const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
 const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };

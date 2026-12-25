@@ -119,7 +119,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   stays and the session reappears under 트랜스크립트만, resumable) and 완전 삭제 (job + transcript, gone for good); a
   transcript-only session offers 트랜스크립트 삭제. Running sessions are stopped first; interactive sessions open in
   another terminal cannot be deleted from here.
-- **Terminal look (설정 › 터미널 테마 · 터미널 글꼴 · 투명도)** — a theme gallery with preview swatches (Dracula, One Dark,
+- **Terminal look (설정 › 화면)** — a theme gallery with preview swatches (Dracula, One Dark,
   Tokyo Night, Catppuccin, Nord, Gruvbox, Solarized, Flexoki, Kanagawa, Everforest, Night Owl, Rosé Pine, Cobalt2,
   Octocat, Hacker …) and a font picker: installed monospace families are detected (canvas width probe), any other
   family can be typed, plus size, and on macOS a 투명도 slider (30–100%) that makes the terminal and shell backgrounds
@@ -186,7 +186,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **설정** — 「⚙ 설정」 at the right of the toolbar (or ⌘,) opens one large window, pages grouped as 화면 (앱 테마 · 카드 스타일 ·
   터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 이어서 진행 · 기억) · 연결 (원격 PC · 실험 기능) · 앱 (단축키 · 정보 · 업데이트).
   Changes apply and save at once. 통계 and 메모리 are the icons beside 폴더 트리.
-- **단축키 안내** — 설정 › 단축키 (also 탭 menu) lists every shortcut; the list and the menu come from one table (`SHORTCUTS` in main.js).
+- **설정** (⌘,) — `src/renderer/settings.js`: seven pages (화면 · 알림 · CCMy · 세션 · 연결 · 플러그인 · 앱), their tabs as pills, one
+  setting a row, the long explanation behind 「?」. 세션, 원격 PC and 브라우저 로그인 show only with their 실험 기능 on. 「설정 찾기」 reads the
+  rows off the tabs themselves, so a new `setRow` is found without a list to keep. `openLook(<tab id>)` opens a tab directly.
+- **단축키 안내** — 설정 › 앱 › 단축키 (also 탭 menu) lists every shortcut; the list and the menu come from one table (`SHORTCUTS` in main.js).
 - **작업 완료 알림** — a session that worked 10 s or longer and then stops fires a notification (not for the session on screen);
   설정 › 알림 turns it off. Needs-input notifications are separate and always on.
 - **App update** — the header's version chip (click: check now; tooltip: 최신 · when it last asked · ⚠ why a check failed;
@@ -218,7 +221,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   offer 시작만 (a tab only) and 시작하고 열기 (goes to it, unless the user typed or moved to another tab or screen meanwhile);
   once done they keep 세션 열기 · 엿보기. ⤢ in the head makes the panel large (kept). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
   5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu.
-  The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › 알림 hides it or turns the briefing off.
+  The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › CCMy hides it or turns the briefing off.
 - **CCMy만 보기** (`src/renderer/only.js`) — the window icon in CCMy's head, or the command palette: the same window with CCM's
   own screens covered (kept alive underneath, so terminals and polling go on); kept over a restart, 「CCM 열기」 goes back. Left:
   the sessions as a work list. Right: 새 일 (pick a folder and it starts a session with that text; otherwise CCMy picks and asks),
@@ -246,7 +249,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   folder that got a file after the card is left, and then the row stays too. The 업무 건 view's detail panel has 「삭제…」
   for an item with no session: the same check (`workmap.unplan` · `unregister`; any file in its 문서 or `sandbox/` folder
   refuses it), a dialog listing what goes, and the plan is made again on the click.
-- **CCMy 감시** — no model call (설정 › CCMy): a session that reads as working but wrote nothing for 15 min rings once
+- **CCMy 감시** — no model call (설정 › 알림): a session that reads as working but wrote nothing for 15 min rings once
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window 이어서 진행
   stops answering by itself. `usage` tool for "사용량 얼마나 남았어".
 - **CCMy 연결 · 유지 · 자리 비움** — `when_done` (card) + `relay`: "when A finishes, give B this"; the agent reads A and
@@ -277,7 +280,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   「배포는 안 했습니다. 배포할까요?」 still stops. Every automatic send carries `SAFE_NOTE` (don't merge · push · deploy · delete,
   ask instead), so a bare 「진행할까요?」 that meant such work comes back as a plain question. A `lead_ask` question also goes to the chat's 최근 알림, so the
   user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
-- **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 실험 기능;
+- **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 앱 › 실험 기능;
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
   협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`), 스킬 보관함 (`skills`).
@@ -359,7 +362,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Off screen there is no cursor and no wait. All of it fades 15 s after the last command.
   A pane off screen keeps a 1100×800 viewport (closed panes have no width rather than `display:none`), and one Claude has
   driven is still drawn, transparent, so screenshots work there too. The DEV app installs `ccm-browser-dev` instead.
-  **브라우저 계정** (`src/vault.js`, 설정 › 브라우저) — test accounts per site (origin, https or localhost) for `ccm-browser
+  **브라우저 계정** (`src/vault.js`, 설정 › 연결 › 브라우저 로그인) — test accounts per site (origin, https or localhost) for `ccm-browser
   accounts [--json]` · `login [label or role]`: the app types the ID/password itself, the session sees the name, the role and
   the last login's outcome (and the ID only where the user ticked it). Passwords are encrypted with safeStorage. A name or role
   holding the account's password is refused on save; one saved before is marked in settings and hidden from sessions. `login`
@@ -405,7 +408,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   ends its process (`claude stop`, or the terminal's Claude by pid); no confirm, a Mac notification and a line in
   `ccmsend-stops.log`, and the next message to it says who stopped it and why. 안전장치 감시: every 10 s CCM reads on in the
   transcripts of this PC's sessions made by `new` — an assistant `stop_reason: "refusal"` (it stopped) tells the maker; a system
-  `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 실험 기능, 기본 켬), the
+  `subtype: "model_refusal_fallback"` (it goes on, on a fallback model) is stopped on the spot (설정 › 세션, 기본 켬), the
   maker gets a `(알림)` and the Mac a notification; list shows 안전장치로 끊김 N번 · 모델 바뀜 · who stopped it.
   A session made by `new` is told apart from the user's own: its tab has a violet → teal line on top and a `↳`; in the session
   list it sits under its maker on a tree line (the maker shows `sub N`), or keeps its place with `↳` when the maker is not listed.
@@ -431,7 +434,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   family for a tab of its own right after it, is out of 자동 정리 and the safeguard reports, and its maker can no longer stop · close ·
   remove it (messages still pass). 「다시 묶기」 in the same menu puts it back. A running maker hears of both by (알림).
   보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —
-  every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 실험 기능: 끔 ·
+  every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 세션: 끔 ·
   6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. It ends (Codex · agy with their tab), its
   tab closes (remove: even the one on screen), and it leaves the list, ccm-send list, 폰 원격 and CCMy (`archived` in
   ccmsend-owners.json, kept past the 14 days); the transcript stays. 세션 목록 › 보관함 lists them with 꺼내기 and 완전 삭제 (the
@@ -484,7 +487,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   모델 고르기 (12/22): when the user names no model, the skill has the asking session pick one by the work (haiku · sonnet · opus;
   Codex · agy · SAMANDA stay on their default) and say why — `new --model X --why "…"`, `modelWhy` in a plan (shown as 추천 under
   the model until it is changed). No reason = the user's own choice, never touched. `ccmsend.pickModel` refuses fable from `new`
-  (its weekly limit is separate: only through the 편성표) and, with 설정 › 실험 기능 off, starts on the default instead.
+  (its weekly limit is separate: only through the 편성표) and, with 설정 › 세션 off, starts on the default instead.
   폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
   default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
   folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
@@ -499,7 +502,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   That PC's own CCM, starting with both features off, leaves a `ccm-send` / `ccm-show` the host wrote (`ccmsend.hostOwned`: the
   wrapper runs a file in `~/.ccm-host`); and while connected the host watches each profile's `skills` folder (`fs.watch`, no
   polling) and writes back whichever of the two goes missing (e.g. that CCM's own copy, removed when its features go off).
-- **원격 PC** (실험 기능 `remote`, 설정 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
+- **원격 PC** (실험 기능 `remote`, 설정 › 연결 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/ccmshow.js` + `src/host.js` to
   `~/.ccm-host/` there when they change (needs Node and Claude Code on that PC). `host.js` answers JSON lines on stdio with an
@@ -520,12 +523,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   The page also checks this PC for being registered (Remote Login, node, claude, daemon service), shows its address and
   public key, and adds another PC's public key to `~/.ssh/authorized_keys`. Global stats, memory and the folder tree stay
   local; a folder the remote has not trusted must be opened there once.
-- **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 설정 › 기억. `notes.md`:
+- **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 설정 › CCMy › 기억. `notes.md`:
   지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder (이어서 진행
   included); saved from the conversation only after a 저장 click, never from an 이어서 진행 decision, and they cannot lift
   the forbidden list. `journal/YYYY-MM-DD.md`: one line per finished piece of work (10 s or more; a one-shot haiku call
   summarises the last turns), which answers "어제 뭐 했지" / "이번 주 한 일".
-- **폰 원격 (QuantumMate 모바일)** — 설정 › 알림 › 폰 원격 (off by default, `src/remote.js`). Every 15 s the session list
+- **폰 원격 (QuantumMate 모바일)** — 설정 › 연결 › 폰 (off by default, `src/remote.js`). Every 15 s the session list
   (name, folder name, state, question; no full paths) goes to the QuantumMate server (`POST {endpoint}/ccm/sync`, the same
   collect.json token as below) and instructions sent from the phone come back; they are typed only into running background
   sessions (like a chat-tab send), a macOS notification says so, and the result goes back on the next sync. Instructions
