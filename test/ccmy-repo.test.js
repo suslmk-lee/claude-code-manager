@@ -39,7 +39,7 @@ test('start_session folder: an existing one as is; a bare name is made under the
 test('discard_session: only a session whose folder has no file yet; the empty folder, its 업무 건 row and empty sandbox go too', async () => {
   const { discardPlan, discardRun } = require('../src/ccmy'), { firstFile } = require('../src/workmap'), lab = require('../src/lab'), workmap = require('../src/workmap');
   const home = os.homedir(), ws = fs.mkdtempSync(path.join(home, '.ccm-discard-test-')); // inside home: the folder guard is about home
-  lab.setCodes({ [lab.sha('T-WM')]: 'workmap' }); lab.init(ws); lab.unlock('T-WM');
+  lab.init(ws); lab.toggle('workmap', true);
   const doc = path.join(ws, 'biz', 'internal', 'side'), sand = path.join(ws, 'sandbox', 'side'), other = path.join(ws, 'biz', 'internal', 'kept');
   for (const d of [path.join(doc, '회의'), other]) fs.mkdirSync(d, { recursive: true });
   fs.mkdirSync(sand, { recursive: true }); execFileSync('git', ['init', '-q', sand]);

@@ -16,3 +16,14 @@ test('실험 기능: off until its code is entered, remembered in lab.json, can 
     fs.writeFileSync(path.join(dir, 'lab.json'), '["lead","nope"]'); lab.init(dir); assert.deepEqual(lab.list().map((x) => x.id), ['lead']); // unknown names are dropped
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+test('기능: 스킬 보관함 · 조율 협업 · 업무 건 are switched without a code, the rest are not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-'));
+  try {
+    lab.init(dir);
+    assert.deepEqual(lab.options().map((o) => [o.id, o.on]), [['skills', false], ['lead', false], ['workmap', false]]);
+    assert.equal(lab.toggle('skills', true), true); assert.equal(lab.enabled('skills'), true);
+    assert.equal(lab.toggle('remote', true), false); assert.equal(lab.enabled('remote'), false); // a code feature stays locked
+    lab.init(dir); assert.equal(lab.enabled('skills'), true); assert.equal(lab.list()[0].open, true);
+    lab.toggle('skills', false); assert.equal(lab.enabled('skills'), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

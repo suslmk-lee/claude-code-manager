@@ -126,6 +126,8 @@ contextBridge.exposeInMainWorld('api', {
   ccmyLinkScan: (sessionId) => ipcRenderer.invoke('ccmy:linkScan', sessionId),
   ccmyLinkWrite: (id, entries) => ipcRenderer.invoke('ccmy:linkWrite', { id, entries }),
   labList: () => ipcRenderer.invoke('lab:list'),
+  labOptions: () => ipcRenderer.invoke('lab:options'),
+  labToggle: (feature, on) => ipcRenderer.invoke('lab:toggle', feature, on),
   pluginsList: (o) => ipcRenderer.invoke('plugins:list', o), // 설정 › 플러그인 (src/plugins.js)
   pluginInstall: (o) => ipcRenderer.invoke('plugins:install', o),
   pluginUpdate: (o) => ipcRenderer.invoke('plugins:update', o),

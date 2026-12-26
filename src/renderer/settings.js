@@ -138,13 +138,20 @@ function infoTab() {
     setRow('세션 목록 새로고침', '보통은 저절로 바뀝니다. 목록이 어긋나 보일 때만 누르세요.', el('button', { text: '새로고침', onclick: refreshAll })),
     api.dev ? setRow('화면 다시 불러오기 (DEV)', '고친 화면 코드를 다시 읽습니다 (⌘R). 메인 쪽 수정은 npm start 를 다시.', el('button', { text: '다시 불러오기', onclick: () => location.reload() })) : null);
 }
-function labTab() { // features still being verified: off until their code is entered (src/lab.js)
+function labTab() { // 기능 :: 설정에서 켜고 끔 (lab.js OPEN) · 실험 기능 :: 코드를 넣어야 켜짐 (src/lab.js)
   const list = el('div', { class: 'ccmy-notes' }), msg = el('p', { class: 'hint', role: 'status' });
   const fill = (items) => { LAB_ON = new Set(items.map((x) => x.id)); $('#term-look')?.dispatchEvent(new Event('labs')); // the menu gains or loses 세션 · 원격 PC
+    items = items.filter((x) => !x.open);
     list.replaceChildren(...(items.length ? items.map((x) => el('div', { class: 'ccmy-note' }, el('span', { class: 'ccmy-tag', text: '켜짐' }), el('span', { text: x.name }), el('button', { text: '끄기', onclick: async () => { fill(await api.labLock(x.id)); if (x.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '실험 기능을 껐습니다'); ccmyReset(); } }))) : [el('p', { class: 'hint', text: '켠 실험 기능이 없습니다.' })])); };
   const code = el('input', { class: 'wide', placeholder: '코드를 넣고 Enter', autocomplete: 'off', onkeydown: async (e) => { if (e.key !== 'Enter' || e.isComposing || !code.value.trim()) return; const r = await api.labUnlock(code.value); msg.textContent = r.ok ? '켰습니다. CCMy와의 대화가 새로 시작됩니다.' : '맞는 코드가 아닙니다.'; if (r.ok) { code.value = ''; ccmyReset(); } fill(r.list); } });
+  const opts = el('div');
+  api.labOptions().then((os) => opts.replaceChildren(...os.map((o) => { const [title, desc] = o.name.split(' :: ');
+    return setRow(title, desc, setSwitch(o.on, async (yes) => { // 켜고 끄면 CCMy 대화가 새로 시작됨 (도구 목록이 따라 바뀜)
+      if (!yes && o.id === 'lead') for (const [id, l] of [...CCMY.links]) if (l.lead) ccmyLinkOff(id, '조율 협업을 껐습니다');
+      fill(await api.labToggle(o.id, yes)); ccmyReset(); }));
+  })));
   api.labList().then(fill);
-  return el('div', {}, setHead('켠 기능'), list, setHead('새로 켜기'), setRow('실험 기능 코드', '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 이 PC에만 적용됩니다.', code, '켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다.'), msg);
+  return el('div', {}, setHead('기능'), opts, setHead('켠 실험 기능'), list, setHead('새로 켜기'), setRow('실험 기능 코드', '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 이 PC에만 적용됩니다.', code, '켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다.'), msg);
 }
 
 // ---------- pages ----------
@@ -171,7 +178,7 @@ function setPages() {
       ...(LAB_ON.has('browser') ? [['accounts', '브라우저 로그인', accountsPage, '계정 비밀번호 사이트 조작 항상 열기 sso']] : [])],
     async () => { const ms = LAB_ON.has('remote') ? await api.machines().catch(() => []) : null; return [...(ms ? ['원격 PC ', el('b', { text: ms.length ? `${ms.length}대 중 ${ms.filter((m) => m.status === 'online').length}대 연결됨` : '없음' }), ' · '] : []), '폰 ', LOOK.remote === 'on' && !phoneNo.hidden ? el('b', { text: '이 PC 는 메인 PC 아님' }) : onOff(LOOK.remote === 'on')]; }],
     ['플러그인', 'plugins', [['plugins', '플러그인', pluginsPage, '설치 업데이트 둘러보기 마켓플레이스 plugin']], () => ['프로필마다 따로 설치되고, 새로 시작하는 Claude Code 세션부터 적용됩니다']],
-    ['앱', 'info', [['info', '버전', infoTab], ['keys', '단축키', keysPage], ['lab', '실험 기능', labTab, '코드 협업 모드 브라우저 조작 원격 pc 업무 건 스킬 보관함']],
+    ['앱', 'info', [['info', '버전', infoTab], ['keys', '단축키', keysPage], ['lab', '기능', labTab, '실험 기능 코드 협업 모드 브라우저 조작 원격 pc 업무 건 스킬 보관함 조율 협업 켜기 끄기']],
       () => [el('b', { text: `v${api.appVersion}` }), UPD?.newer ? ` · 새 버전 v${UPD.version} 있음` : '', ' · 바뀐 설정은 바로 적용되고 저장됩니다']],
   ];
 }

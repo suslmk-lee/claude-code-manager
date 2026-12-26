@@ -476,6 +476,8 @@ ipcMain.handle('ccmy:linkScan', async (_e, sessionId) => ((await data.transcript
 ipcMain.handle('ccmy:linkWrite', (_e, { id, entries }) => { ccmylink.append(id, entries); return true; });
 // 실험 기능 (src/lab.js): a code switches a feature on; CCMy's conversations start over so their tool lists follow
 ipcMain.handle('lab:list', () => lab.list());
+ipcMain.handle('lab:options', () => lab.options());
+ipcMain.handle('lab:toggle', (_e, feature, yes) => { if (lab.toggle(String(feature), !!yes)) ccmy.close(); return lab.list(); });
 // 설정 › 플러그인 (src/plugins.js) :: 이 PC 의 마켓플레이스 · 프로필별 설치 상태, 설치 · 업데이트는 claude plugin 으로
 ipcMain.handle('plugins:list', (_e, o) => require('./plugins').list(o || {}));
 ipcMain.handle('plugins:install', (_e, o) => require('./plugins').install(o || {}));

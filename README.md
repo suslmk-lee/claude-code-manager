@@ -310,7 +310,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
   the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
   협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`), 스킬 보관함 (`skills`).
-- **업무 건** (실험 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
+- **업무 건** (설정 › 앱 › 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
   its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;
   a clone that was in the workspace before the rule — outside `repos`, `biz` and dot folders, three levels deep — is found by its
   origin and joined too, left out of the `repos/` checks),
@@ -336,7 +336,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   trust the folder yet, opens the new-session dialog there with the name and prompt filled in.
   The view's 「새 업무」 (and 「하위 건」 on a card, parent filled in) opens the same card empty in a dialog and runs the same code
   (`ccmy.registerWork`) without the model; an empty 첫 지시 makes no session.
-- **스킬 보관함** (실험 기능 `skills`, CCMy) — skills a session wrote straight into a skills folder have no other copy; CCMy
+- **스킬 보관함** (설정 › 앱 › 기능 `skills`, CCMy) — skills a session wrote straight into a skills folder have no other copy; CCMy
   shows where every skill sits and keeps those in the user's own git repo (private, e.g. `github.com/<me>/ccm-skills`).
   `src/skills.js` reads and writes the places of one PC — each Claude profile's `skills`, `~/.codex/skills`, agy's
   `skills` (when that CLI's folder exists) — and the 원격 PC's host.js runs the same file there (`skillScan` · `skillRead` ·

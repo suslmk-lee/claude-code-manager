@@ -317,7 +317,7 @@ function start(key, deps, emitAll, model) {
           return out(`연결했습니다 (협업 ${id}). 두 세션이 쉬고 있을 때 규칙을 알립니다. 주고받은 글은 ${f} 에 기록됩니다.`);
         } catch (e) { return out('연결하지 못했습니다: ' + (e?.message || e)); }
       }),
-    ...(lab.enabled('lead') ? [ // 실험 기능 (src/lab.js): absent until its code is entered
+    ...(lab.enabled('lead') ? [ // 조율 협업 (src/lab.js, 설정 › 앱 › 기능): absent while off
     // 조율 협업: the same link record, but nothing is passed between the sessions directly — a coordinator conversation ('lead',
     // the 이어서 진행 decision model) reads both and gives each its next piece of work. Limits and refusals are in the window (ccmyLeadCheck) and below.
     tool('coordinate_sessions', '두 세션을 조율 협업으로 묶는다: 조율 에이전트가 두 세션이 멈출 때마다 둘을 읽고 목표까지 다음 일을 지시한다 (확인 없이 보냄, 횟수 · 시간 한도와 금지 목록 안에서). 사용자가 확인해야 시작된다.',

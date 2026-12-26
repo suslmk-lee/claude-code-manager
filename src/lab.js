@@ -7,20 +7,21 @@ const path = require('path');
 const crypto = require('crypto');
 
 let CODES = { // sha256(code, trimmed and upper-cased) → feature
-  'c2c0fe2173150c2beee645816d7e105408e255c16df83e69c263a8f1600aaadc': 'lead', // CCMy 조율 협업 (coordinate_sessions)
   'd5e721e6886bfb893421ed103061bc603a6e2b5748b1bdd8c84247104c5a568e': 'remote', // 원격 PC (src/machines.js · src/host.js)
   '63780921b4e3a8264976e6289c4c77c96f54bc593d0b0ff7b62574ef8988869f': 'team', // 협업 모드 (src/team.js · src/teammcp.js)
   'c830841e7e303432a827303d19f30ccc1955cf6f317f325e09229a252fa226f4': 'browser', // 브라우저 조작 (src/browserctl.js · src/ccmbrowser.js)
-  '4efb3c05e0c3811d96421538399c85c352ae86480b27a09d1b4dd93ac8f2ab56': 'workmap', // 업무 건 (src/workmap.js · renderer/workmap.js)
-  '76e1fe382140a615ea1fabc570df33c9fe0e40de7b545af4594e6c6c92a247f2': 'skills', // 스킬 보관함 (src/skills.js · src/skillstore.js · CCMy 의 스킬 도구)
 };
 const NAMES = { skills: '스킬 보관함 :: CCMy 가 PC · 프로필마다 깔린 스킬을 보여 주고, 저장소 없는 스킬을 git 보관함에 올려 두고 설치 · 제거', workmap: '업무 건 :: 워크스페이스에서 WORKMAP.md 의 업무 건 (문서 폴더 · 소스) 과 그 세션', lead: 'CCMy 조율 협업 :: 조율 에이전트가 두 세션에 차례로 지시', remote: '원격 PC :: 다른 PC 의 세션을 이 앱에서 (설정 › 연결 › 원격 PC)', team: '협업 모드 :: 팀장 세션이 팀원 세션을 옆 창에 만들고 지시 (새 세션 › 실행 방식)', browser: '브라우저 조작 :: 세션의 Claude가 옆 브라우저 패널을 직접 열고 읽고 누름 (ccm-browser 명령 · 스킬)' };
+// 코드 없이 설정에서 켜고 끄는 기능 :: 스킬 보관함 (src/skills.js) · CCMy 조율 협업 (coordinate_sessions) · 업무 건 (src/workmap.js)
+const OPEN = ['skills', 'lead', 'workmap'];
 let file = null, on = new Set();
 const sha = (code) => crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
 const save = () => { if (file) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify([...on])); } catch { /* on for this run only */ } };
 function init(dir) { file = path.join(dir, 'lab.json'); try { on = new Set(JSON.parse(fs.readFileSync(file, 'utf8')).filter((f) => NAMES[f])); } catch { on = new Set(); } }
 function unlock(code) { const f = CODES[sha(code)]; if (!f) return null; on.add(f); save(); return f; } // → the feature it switched on
+function toggle(feature, yes) { if (!OPEN.includes(feature)) return false; if (yes) on.add(feature); else on.delete(feature); save(); return true; }
+const options = () => OPEN.map((id) => ({ id, name: NAMES[id], on: on.has(id) }));
 function lock(feature) { const had = on.delete(feature); save(); return had; }
 const enabled = (feature) => on.has(feature);
-const list = () => [...on].map((id) => ({ id, name: NAMES[id] || id }));
-module.exports = { init, unlock, lock, enabled, list, sha, setCodes: (c) => { CODES = c; } };
+const list = () => [...on].map((id) => ({ id, name: NAMES[id] || id, open: OPEN.includes(id) }));
+module.exports = { init, unlock, lock, toggle, options, enabled, list, sha, setCodes: (c) => { CODES = c; } };
