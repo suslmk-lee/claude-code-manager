@@ -104,7 +104,7 @@ async function main() {
   const ok = rs.filter((r) => !r.error);
   if (ok.length) done(ok.map((r) => r.text).join('\n'), 0);
   if (!rs.length && (process.env.CODEX_SANDBOX || process.env.ANTIGRAVITY_AGENT)) done(process.env.CODEX_SANDBOX ? 'Codex 샌드박스 안이라 CCM 에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인합니다).' : 'agy 의 샌드박스 안이라 CCM 에 닿지 못했을 수 있습니다. 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요 (사용자가 승인합니다).', 1);
-  done(rs[0]?.error || 'CCM 에 닿지 않습니다. 이 세션을 보는 CCM 이 켜져 있지 않습니다 (다른 PC 의 CCM 이면 이 PC 에 연결되어 있어야 하고, 이 PC 의 CCM 이면 설정 › 앱 › 실험 기능에서 「브라우저 조작」이 켜져 있어야 합니다).', 1);
+  done(rs[0]?.error || 'CCM 에 닿지 않습니다. 이 세션을 보는 CCM 이 켜져 있지 않습니다 (다른 PC 의 CCM 이면 이 PC 에 연결되어 있어야 하고, 이 PC 의 CCM 이면 설정 › 앱 › 기능에서 「브라우저 조작」이 켜져 있어야 합니다).', 1);
 }
 
 if (require.main === module) main();

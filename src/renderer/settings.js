@@ -151,7 +151,7 @@ function labTab() { // 기능 :: 설정에서 켜고 끔 (lab.js OPEN) · 실험
       fill(await api.labToggle(o.id, yes)); ccmyReset(); }));
   })));
   api.labList().then(fill);
-  return el('div', {}, setHead('기능'), opts, setHead('켠 실험 기능'), list, setHead('새로 켜기'), setRow('실험 기능 코드', '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 이 PC에만 적용됩니다.', code, '켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다.'), msg);
+  return el('div', {}, setHead('기능'), el('p', { class: 'hint', text: '켜거나 끄면 CCMy와의 대화가 새로 시작됩니다. 이 PC에만 적용됩니다.' }), opts, setHead('켠 실험 기능'), list, setHead('새로 켜기'), setRow('실험 기능 코드', '아직 검증 중인 기능은 코드를 넣어야 켜집니다. 이 PC에만 적용됩니다.', code, '켜지 않은 기능은 CCMy가 쓰지도, 언급하지도 않습니다.'), msg);
 }
 
 // ---------- pages ----------

@@ -1,5 +1,5 @@
 'use strict';
-// 실험 기능: features that ship in the app but stay off until their code is entered (설정 › 앱 › 실험 기능). Only the SHA-256
+// 실험 기능: features that ship in the app but stay off until their code is entered (설정 › 앱 › 기능). Only the SHA-256
 // of a code is kept here, so reading the app does not give it away; what is switched on is remembered per computer in
 // <userData>/lab.json. This keeps an unfinished feature out of everyone's way — it is not a security boundary.
 const fs = require('fs');

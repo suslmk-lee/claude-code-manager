@@ -195,7 +195,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   the full-width bottom shell panel is for a single session.
   Shortcuts: ⌘\\ toggle, ⌘⌥← / ⌘⌥→ previous / next pane, ⌘⇧\\ active pane to first, ⌘⌥\\ layout. Remembered with the tabs.
 - **설정** — 「⚙ 설정」 at the right of the toolbar (or ⌘,) opens one large window, pages grouped as 화면 (앱 테마 · 카드 스타일 ·
-  터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 이어서 진행 · 기억) · 연결 (원격 PC · 실험 기능) · 앱 (단축키 · 정보 · 업데이트).
+  터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 이어서 진행 · 기억) · 연결 (원격 PC) · 앱 (단축키 · 정보 · 업데이트 · 기능).
   Changes apply and save at once. 통계 and 메모리 are the icons beside 폴더 트리.
 - **첫 화면** — with no tab open: the sessions waiting for an answer, the working ones and the eight last touched (`homeView` in app.js).
 - **설정** (⌘,) — `src/renderer/settings.js`: seven pages (화면 · 알림 · CCMy · 세션 · 연결 · 플러그인 · 앱), their tabs as pills, one
@@ -306,10 +306,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   「배포는 안 했습니다. 배포할까요?」 still stops. Every automatic send carries `SAFE_NOTE` (don't merge · push · deploy · delete,
   ask instead), so a bare 「진행할까요?」 that meant such work comes back as a plain question. A `lead_ask` question also goes to the chat's 최근 알림, so the
   user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
-- **실험 기능** — `src/lab.js`: a feature that ships but stays off until its code is entered (설정 › 앱 › 실험 기능;
-  only the code's SHA-256 is in the source, the switch is kept per computer in `<userData>/lab.json`). Off means absent:
-  the tools are not registered and the prompt does not mention them. Now behind it: CCMy 조율 협업 (`lead`), 원격 PC (`remote`),
-  협업 모드 (`team`), 브라우저 조작 (`browser`), 업무 건 (`workmap`), 스킬 보관함 (`skills`).
+- **기능 · 실험 기능** (설정 › 앱 › 기능) — `src/lab.js`: features that ship but stay off, kept per computer in `<userData>/lab.json`.
+  Off means absent: the tools are not registered and the prompt does not mention them. Switched there without a code (`OPEN`):
+  스킬 보관함 (`skills`), CCMy 조율 협업 (`lead`), 업무 건 (`workmap`) — their old codes no longer work. Still behind a code
+  (실험 기능; only the code's SHA-256 is in the source): 원격 PC (`remote`), 협업 모드 (`team`), 브라우저 조작 (`browser`).
+  Switching one either way starts CCMy's conversations over (their tool lists follow).
 - **업무 건** (설정 › 앱 › 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
   its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;
   a clone that was in the workspace before the rule — outside `repos`, `biz` and dot folders, three levels deep — is found by its

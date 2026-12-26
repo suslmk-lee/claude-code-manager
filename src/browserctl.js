@@ -346,7 +346,7 @@ async function run(me, args) {
   let cmd = String(args.cmd || ''), argv = (Array.isArray(args.argv) ? args.argv : []).map(String), n = 0;
   const what = `${cmd} ${argv.join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80);
   if (cmd === 'tab' && /^\d+$/.test(argv[0] || '') && argv.length > 1) [n, cmd, ...argv] = [Number(argv[0]), ...argv.slice(1)];
-  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능).' };
+  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 기능).' };
   if (!Object.hasOwn(CMDS, cmd)) return { error: `모르는 명령: ${cmd} · ccm-browser help 로 명령을 보세요.` };
   me = String(me);
   const r = await deps.win('ccmBrowserEnsure', me, what, labelOf(cmd, argv), n).catch((e) => ({ error: e.message }));
@@ -423,7 +423,7 @@ const copyOut = (from, to) => { // a script the wrappers run, kept where app upd
 const SHOW = () => (deps.dev ? 'ccm-show-dev' : 'ccm-show');
 const showLink = () => path.join(ccmshow.SOCKS, `app-${SHOW()}.sock`);
 async function show(me, args) {
-  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능).' };
+  if (!deps.enabled()) return { error: '브라우저 조작이 꺼져 있습니다 (CCM 설정 › 앱 › 기능).' };
   const f = String(args.files?.[0] || '');
   if (!path.isAbsolute(f)) return { error: '잘못된 요청' };
   try { const r = await deps.win('ccmBrowserShow', String(me), pathToFileURL(await viewable(f)).href, path.basename(f)); if (r && !r.error) shown.add(String(me), f); return r; } catch (e) { return { error: e.message }; }

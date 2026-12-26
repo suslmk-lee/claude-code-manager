@@ -511,7 +511,7 @@ const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* 
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'samcode' && ((s.provider !== 'codex' && s.provider !== 'agy') || !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · samanda-code 는 ccm-send 를 아직 못 씀
 async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
-  if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
+  if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
   if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
     const m = ccmsend.pickModel({ model, why }, pickModels); if (m.error) return m;
@@ -1083,7 +1083,7 @@ const SHORTCUTS = [
   ['세션 화면', '셸 패널 보이기/숨기기', 'Ctrl+`', 'shell'],
   ['세션 화면', '폴더 트리 보이기/숨기기', ACC.tree, 'tree'],
   ['기타', '명령 팔레트 (모든 명령 찾기)', ACC.palette, 'palette'],
-  ['기타', '설정 (테마 · 글꼴 · 알림 · CCMy · 실험 기능)', 'CmdOrCtrl+,', 'settings'],
+  ['기타', '설정 (테마 · 글꼴 · 알림 · CCMy · 기능)', 'CmdOrCtrl+,', 'settings'],
 ];
 ipcMain.on('app:shortcuts', (e) => { e.returnValue = SHORTCUTS.map(([group, label, acc, action, arg]) => ({ group, label, acc, action, arg })); });
 function buildMenu() {
