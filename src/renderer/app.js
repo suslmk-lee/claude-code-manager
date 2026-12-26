@@ -1206,6 +1206,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5h-14z"/><path d="M10 20.5h4"/>', moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
   enter: '<path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M9.5 16.5L14 12 9.5 7.5M14 12H3.5"/>', list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
   spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
+  mini: '<path d="M21 11V7.500A2.500 2.500 0 0 0 18.500 5h-13A2.500 2.500 0 0 0 3 7.500v9A2.500 2.500 0 0 0 5.500 19H10"/><rect x="13" y="14" width="8" height="6" rx="1.500"/>',
   rows: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 12h18"/>', halves: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14"/>',
 };
 const svgIcon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24">${d}</svg>`; return w.firstChild; };

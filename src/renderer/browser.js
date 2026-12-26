@@ -34,13 +34,24 @@ const brCur = () => (ONLY.on ? onlySess() : cur()); // the session on screen (CC
 const brSeen = (sid) => (ONLY.on || S.view === 'sessions') && (brCur()?.sessionId === sid || brOn(brCur())?.s.sessionId === sid);
 const pickFor = (b) => (brOn(brCur()) === b ? brCur() : b.s); // what is picked goes to the session being looked at
 // its own when it is being driven behind the maker's: the button then says so
-function toggleBrowser(s) { const own = brState(s), b = driving(own) ? own : brOn(s) || own; slide(() => { b.open = !b.open; renderDetail(); }); } // renderDetail syncs the pane
+function toggleBrowser(s) { const own = brState(s), b = driving(own) ? own : brOn(s) || own; slide(() => { if (b.open && b.mini) b.mini = null; else { b.open = !b.open; b.mini = null; } renderDetail(); }); } // renderDetail syncs the pane; a small one grows back first
 // the pane comes and goes (and 나란히 보기 folds or unfolds round it) by sliding between a picture of before and after (a view
 // transition, style.css): the real layout changes at once, so terminals and the page resize once instead of on every frame
 function slide(fn) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return fn();
   document.startViewTransition(fn);
 }
+// 최소화: the pane as a small card over the session (b.mini = the page's size when it was made small). Only scaled, so the page is not
+// laid out or loaded again, and a click Claude makes lands where it did. The card itself takes no clicks into the page: one grows it back
+const MINI = (() => { try { return { r: 20, b: 150, ...JSON.parse(localStorage.getItem('browserMini') || '{}') }; } catch { return { r: 20, b: 150 }; } })();
+function placeMini(b) {
+  const { w, h } = b.mini, k = Math.min(380 / w, 300 / h, 1), st = pane.style;
+  MINI.r = Math.max(8, Math.min(MINI.r, innerWidth - w * k - 8)); MINI.b = Math.max(8, Math.min(MINI.b, innerHeight - h * k - 44)); // clear of the title bar
+  for (const [n, v] of [['--mw', `${w}px`], ['--mh', `${h}px`], ['--ms', k], ['--mk', 1 / k], ['--mr', `${MINI.r}px`], ['--mb', `${MINI.b}px`]]) st.setProperty(n, v);
+}
+function setMini(b, on) { const v = $('#br-views'); slide(() => { b.mini = on ? { w: v.clientWidth, h: v.clientHeight } : null; renderDetail(); }); }
+function closePane(b) { slide(() => { b.open = false; b.mini = null; renderDetail(); }); }
+addEventListener('resize', () => { const b = brOn(brCur()); if (b?.mini) placeMini(b); });
 const ensureTab = (b) => b.cur || brNewTab(b, b.url);
 const ready = (t) => (t.domReady ? null : new Promise((r) => { t.view.addEventListener('dom-ready', r, { once: true }); setTimeout(r, 15000); }));
 // redraw the pane if this session's is the one on screen
@@ -205,10 +216,12 @@ function syncBrowserPane(s) {
   if (ONLY.on) s = onlySess();
   const b = brOn(s);
   const open = !!b && (ONLY.on || S.view === 'sessions');
-  if (ONLY.on) onlyPane(open);
-  pane.classList.toggle('hidden', !open);
+  const mini = open && !!b.mini;
+  if (ONLY.on) onlyPane(open && !mini);
+  pane.classList.toggle('hidden', !open); pane.classList.toggle('mini', mini);
+  if (mini) placeMini(b);
   // 나란히 보기: the pane using the browser takes the left, the others fold to their heads below it (app.js renderDetail)
-  $('#session-detail .pane.split')?.classList.toggle('focus', open && !S.picker && !!gOf(s.sessionId));
+  $('#session-detail .pane.split')?.classList.toggle('focus', open && !mini && !S.picker && !!gOf(s.sessionId));
   if (!open) return;
   ensureTab(b);
   const sp = b.split, views = $('#br-views');
@@ -265,7 +278,8 @@ function renderToolbar(b) {
     el('button', { class: 'icon sq', 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') + '\n\n누르면 선택 목록에 추가' : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) },
       svgIcon(ICON.shell), n || w ? el('b', { class: 'n' + (n ? ' bad' : ''), text: String(n || w) }) : null),
     ib('code', '개발자 도구', () => v.openDevTools()),
-    ib('x', '칸 닫기 · 백그라운드로 (Claude 의 조작은 뒤에서 계속, 주소 줄 「브라우저」로 다시 열기)', () => slide(() => { b.open = false; renderDetail(); })));
+    ib('mini', '작게 띄우기 (작은 창을 누르면 다시 크게)', () => setMini(b, true)),
+    ib('x', '칸 닫기 · 백그라운드로 (Claude 의 조작은 뒤에서 계속, 주소 줄 「브라우저」로 다시 열기)', () => closePane(b)));
   if (typing) { url.focus(); url.setSelectionRange(typing[1], typing[2]); }
 }
 
@@ -292,6 +306,7 @@ function renderAgent(b) {
     c.classList.toggle('left', x > w - 240); c.classList.toggle('up', y > h - 150); // the bubble stays inside the page
     c.querySelector('.tip').textContent = b.agent.label;
   }
+  $('#br-mini .act').textContent = on ? `${agentName(b.s)} 가 조작 중 · ${b.agent.what}` : b.mode === 'user' ? '내가 조작 중' : b.mode === 'stopped' ? '조작을 멈춤' : '';
   let bar = $('#br-ctl');
   if (!bar) { bar = el('div', { id: 'br-ctl' }); views.append(bar); }
   const set = (mode) => () => { b.mode = mode; if (!mode) b.agent = null; renderAgent(b); renderTabs(); };
@@ -428,8 +443,8 @@ function ccmBrowserDone(sid) {
 async function ccmBrowserReveal(sid, why) {
   const s = S.sessions.find((x) => x.sessionId === sid), b = s && BR.get(sid);
   if (!b) return { error: '이 세션의 브라우저가 없습니다.' };
-  const opening = !b.open;
-  b.open = true;
+  const opening = !b.open || !!b.mini;
+  b.open = true; b.mini = null;
   if (b.tab && b.tab !== b.cur) brFocusTab(b.tab);
   if (brSeen(sid)) { const show = () => { syncBrowserPane(brCur()); renderAddr(); }; if (opening) slide(show); else show(); }
   else try { new Notification(`${s.name}: 브라우저를 봐 주세요`, { body: why || 'Claude 가 브라우저 칸을 열었습니다', silent: true }).onclick = () => { api.focusWindow(); openSession(sid); }; } catch { /* it is open there */ }
@@ -536,6 +551,19 @@ function renderChips(b) {
       el('span', { class: 'x', text: '×', onclick: () => { b.picks.splice(i, 1); renderChips(b); } }))));
 }
 
+// ---- the small card: drag to move, a plain click grows it back ----
+(() => {
+  const grow = $('#br-mini .grow');
+  grow.onpointerdown = (e) => {
+    if (e.button) return;
+    const x0 = e.clientX, y0 = e.clientY, { r, b: b0 } = MINI; let moved = false;
+    grow.setPointerCapture(e.pointerId);
+    grow.onpointermove = (m) => { if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return; const b = brOn(brCur()); if (!b?.mini) return; moved = true; MINI.r = r - (m.clientX - x0); MINI.b = b0 - (m.clientY - y0); placeMini(b); };
+    grow.onpointerup = grow.onpointercancel = () => { grow.onpointermove = grow.onpointerup = grow.onpointercancel = null; grow.dragged = moved; if (moved) try { localStorage.setItem('browserMini', JSON.stringify({ r: MINI.r, b: MINI.b })); } catch { /* not kept */ } };
+  };
+  grow.onclick = () => { if (grow.dragged) { grow.dragged = false; return; } const b = brOn(brCur()); if (b) setMini(b, false); };
+  $('#br-mini .x').onclick = () => { const b = brOn(brCur()); if (b) closePane(b); };
+})();
 // ---- divider drag ----
 (() => {
   const div = $('#br-divider'); let dragging = false;

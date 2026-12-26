@@ -184,7 +184,7 @@ function onlyBlocks(turns) {
 const onlyActs = (acts) => { const n = new Map(); for (const t of acts) { const k = ONLY_TOOL[t.name] || '도구'; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, v]) => `${k} ${v}번`).join(', '); };
 function onlyWork() {
   const s = onlySess(), id = ONLY.view;
-  onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), s ? pickPc(s) : null, el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
+  onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), s ? pickPc(s) : null, el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) && !brOn(onlySess()).mini ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
     el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread' }, el('div', { class: 'o-dim', text: '대화 불러오는 중…' })), el('div', { class: 'o-col o-result' })),
     el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)))));
   onlyLoad();
@@ -252,7 +252,7 @@ async function onlyResult(s, turns, total, menu) {
 function onlyPaneShow(what) { // 'diff' · 'test'
   const { diff, test } = ONLY.res || {};
   if (!(what === 'diff' ? diff?.count : test)) { onlySide.hidden = true; return; }
-  if (brOn(onlySess())) onlyBrowserOff();
+  if (brOn(onlySess()) && !brOn(onlySess()).mini) onlyBrowserOff();
   const same = !onlySide.hidden && onlySide.dataset.what === what, old = onlySide.querySelector('.o-files'), top = same && old ? old.scrollTop : 0;
   const sc = onlyMain.querySelector('.o-scroll'), stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
   onlySide.dataset.what = what; onlySide.hidden = false; if (stick) sc.scrollTop = sc.scrollHeight; // narrower: the card stays in sight
@@ -266,8 +266,8 @@ function onlyPaneShow(what) { // 'diff' · 'test'
   onlySide.querySelector('.o-files').scrollTop = top;
 }
 // the session's browser pane, beside the conversation (browser.js syncBrowserPane → onlyPane)
-function onlyBrowser(url) { const s = onlySess(); if (!s) return; const b = brState(s); b.open = true; syncBrowserPane(); if (url) go(b, url); }
-function onlyBrowserOff() { const b = brOn(onlySess()); if (b) b.open = false; syncBrowserPane(); }
+function onlyBrowser(url) { const s = onlySess(); if (!s) return; const b = brState(s); b.open = true; b.mini = null; syncBrowserPane(); if (url) go(b, url); }
+function onlyBrowserOff() { const b = brOn(onlySess()); if (b) { b.open = false; b.mini = null; } syncBrowserPane(); }
 function onlyPane(open) {
   const sc = onlyMain.querySelector('.o-scroll'), stick = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
   document.documentElement.classList.toggle('only-br', open); if (open) onlySide.hidden = true; if (stick) sc.scrollTop = sc.scrollHeight;

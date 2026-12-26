@@ -624,6 +624,8 @@ In a session tab, "브라우저" (right of the sub-tabs) opens a browser panel b
 persistent `<webview>` (its own cookie store, URL remembered per project, draggable divider, devtools).
 A sub-session (편대) whose own browser is closed keeps its maker's on screen (`brOn`, not in a 나란히 보기 group), marked 「↩ maker」 in
 the toolbar; what is picked there goes to the session being looked at, and closing it closes the maker's.
+작게 띄우기 (toolbar, per session, `b.mini`) turns the pane into a small card over the session: only scaled, so the page is not loaded or
+laid out again and Claude's clicks and screenshots stay right. Click it to grow it back, drag it to move it; `ccm-browser reveal` grows it.
 Tabs: up to 8 per session above the toolbar (＋, ×, middle-click); a link or `window.open` that opens a window opens a
 tab instead (`main.js` turns the popup into `ccmBrowserPopup`), except a sized `window.open` (a sign-in popup: Google · Apple
 on claude.ai): that one is a real popup window on the same cookie store, so it keeps `window.opener` and can hand the sign-in
