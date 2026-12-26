@@ -1,5 +1,5 @@
 'use strict';
-// CCMy만 보기 :: the buttons that answer for the user (renderer/only.js). A plain 「…할까요?」 is answered by rule, at once; any other question
+// CCMy 모드 :: the buttons that answer for the user (renderer/only.js). A plain 「…할까요?」 is answered by rule, at once; any other question
 // goes to a one-shot haiku. No question, or one about losing something (that yes is typed): no buttons
 const os = require('os');
 const data = require('./data');

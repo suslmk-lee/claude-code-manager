@@ -334,7 +334,7 @@ async function gitInfo(cwd) {
   return info;
 }
 
-// CCMy만 보기 결과 카드 :: since ~ until (마지막으로 시킨 때 ~ 마지막 답) 사이에 이 폴더의 git 저장소에서 바뀐 것: 그 사이의 커밋 + 아직 커밋 안 한 것.
+// CCMy 모드 결과 카드 :: since ~ until (마지막으로 시킨 때 ~ 마지막 답) 사이에 이 폴더의 git 저장소에서 바뀐 것: 그 사이의 커밋 + 아직 커밋 안 한 것.
 // 도구 기록이 아니라 git 으로 본다 (세션은 명령으로도 파일을 고친다). 그 뒤에 다른 커밋이 있으면 until 까지의 커밋만. 읽기만 하고, 저장소 설정의 외부 diff 는 돌리지 않는다
 const DIFF_FILES = 200, DIFF_ONE = 20000, DIFF_ALL = 400000;
 function diffFiles(text) {
@@ -636,7 +636,7 @@ async function globalStats({ profile: only } = {}) {
 const clip = (t, n) => t.length > n ? t.slice(0, n) + `\n… (${t.length - n}자 생략)` : t;
 const toolSummary = (i = {}) => String(i.questions?.map((q) => q.question).join(' / ') || i.command || i.file_path || i.pattern || i.description || i.prompt || i.query || JSON.stringify(i));
 const blockText = (c) => typeof c === 'string' ? c : Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : '';
-// 테스트 실행 명령과 그 출력의 요약 (CCMy만 보기 결과 카드). 아는 모양일 때만 센다: 모르면 null (통과라고 말하지 않는다)
+// 테스트 실행 명령과 그 출력의 요약 (CCMy 모드 결과 카드). 아는 모양일 때만 센다: 모르면 null (통과라고 말하지 않는다)
 const TEST_CMD = /(?:^|[;&|(\n]\s*)(?:[A-Z_]+=\S+ +)*(?:(?:npx|bunx|uv run|poetry run|python3? -m|caffeinate -i) +)?(?:(?:npm|yarn|pnpm|bun) (?:run )?test|node --test|pytest|jest|vitest|go test|cargo test|playwright test|swift test|\.\/gradlew \S*test)/;
 function testSum(text) {
   const t = text.replace(/\x1b\[[0-9;]*m/g, ''), sum = (re) => [...t.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0), has = (re) => re.test(t);

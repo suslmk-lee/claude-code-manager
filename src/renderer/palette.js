@@ -9,7 +9,7 @@ function palItems() {
   const look = (key, x) => () => { LOOK[key] = x.id; saveLook(); applyLook(); };
   return [
     ...api.shortcuts.filter((k) => k.action !== 'palette' && k.action !== 'tab').map((k) => ({ kind: k.group, label: k.label.replace(/ \(다른 앱에서는.*\)$/, ''), acc: k.acc, run: () => runAction(k.action, k.arg) })),
-    ...[['통계', () => setView('stats')], ['메모리', () => setView('memory')], ['워크스페이스', () => setView('workspace')], ['세션 화면으로', () => setView('sessions')], ['CCMy만 보기', () => (ONLY.on ? onlyOff() : onlyOn())],
+    ...[['통계', () => setView('stats')], ['메모리', () => setView('memory')], ['워크스페이스', () => setView('workspace')], ['세션 화면으로', () => setView('sessions')], [ONLY.on ? 'Command 모드' : 'CCMy 모드', () => (ONLY.on ? onlyOff() : onlyOn())],
       ['단축키 안내', () => openLook('keys')], ['세션 목록 새로고침', refreshAll], ['CCMy 열기', () => ccmyToggle(true)]].map(([label, run]) => ({ kind: '화면', label, run: () => { if (ONLY.on && ['통계', '메모리', '워크스페이스', '세션 화면으로'].includes(label)) onlyOff(); run(); } })),
     ...S.sessions.map((s) => ({ kind: '세션', label: s.name, hint: `${shortPath(s.cwd)} · ${s.live ? activity(s) : '꺼짐'}`, run: () => openSession(s.sessionId), alt: () => peekSession(s.sessionId) })),
     ...APP_THEMES.map((x) => ({ kind: '앱 테마', label: x.name, hint: x.id === LOOK.app ? '사용 중' : '', run: look('app', x) })),
