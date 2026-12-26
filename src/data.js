@@ -1105,8 +1105,13 @@ async function endSession(sessionId, profileId) {
 async function agentAction(action, id, profileId) {
   const h = awayP(profileId); if (h) return h.call('agentAction', [action, id, h.profile]);
   if (!['stop', 'rm', 'respawn'].includes(action)) throw new Error('bad action');
-  const r = await claude([action, id], { profile: profileId, launch: action === 'respawn' });
-  return { ok: r.code === 0, output: (r.stdout + r.stderr).trim() };
+  // the daemon restarts now and then (after many rm in a row, an update): "the background service may be restarting. Try again in a moment"
+  for (let i = 0; ; i++) {
+    const r = await claude([action, id], { profile: profileId, launch: action === 'respawn' }), output = (r.stdout + r.stderr).trim();
+    if (r.code === 0 || !/may be restarting/i.test(output)) return { ok: r.code === 0, output };
+    if (i >= 3) return { ok: false, output: `백그라운드 서비스가 다시 시작되는 중이라 하지 못했습니다. 잠시 뒤 다시 해 주세요.\n(${output})` };
+    await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
+  }
 }
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
