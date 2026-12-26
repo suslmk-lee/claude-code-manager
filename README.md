@@ -46,10 +46,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   from the header) → 입력 대기 (`needs`/blocked) → 작업 중 → 완료 → 트랜스크립트만. Each row: name,
   last detail or pending question, PR/artifact links (`children` in `jobs/<id>/state.json`), age.
   **정리** (next to the search box, with a count) opens a cleanup dialog: candidates grouped by reason
-  (`src/renderer/cleanup.js`) — stopped background sessions without a transcript, sessions opened in a temp folder,
-  sessions that ended after one or two prompts, and (unchecked) sessions idle for 30/60/90 days. Running, pinned,
-  open-tab, remote, Codex and agy sessions are never offered. Deleting = `claude rm` for background ones plus the
-  transcript (like 완전 삭제); the list then reloads, so they leave every view at once.
+  (`src/renderer/cleanup.js`) — archived sub-sessions (보관함), stopped background sessions without a transcript, sessions opened in a temp folder,
+  sessions that ended after one or two prompts, and (unchecked) sessions idle for 30/60/90 days. Codex, agy and
+  samanda-code sessions are offered unchecked (an archived one is checked). Running, pinned, open-tab and remote sessions are
+  never offered. Deleting = `claude rm` for background ones plus the transcript (like 완전 삭제), or that CLI's own way; the list then reloads, so they leave every view at once.
 - **Account chip** (header, right): initials avatar + "이름 · 조직" from the profile Claude Code stores after
   login (`~/.claude.json` oauthAccount) and `claude auth status`; the popover shows email, org/role, plan,
   auth method, CLI version and the 5h/7d usage bars. Shows "로그인 필요" when logged out. Below them, one block per
@@ -99,6 +99,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (lsof, like Codex's locks; on Windows `src/winproc.js`, one hidden PowerShell that also gives the parent pids); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
   events while agy runs, so the list reloads on `jetbox_summaries_proto.pb`, which agy swaps in at each start and finish.
   `AGY_HOME` points it elsewhere (tests).
+- **samanda-code conversations** (`src/samcode.js`) — the in-house CLI agent on the SAMANDA gateway (not `claude-samanda`, which is Claude
+  Code with a profile): listed with a `samanda-code` badge, 터미널 · 대화 · 통계 tabs. 새 세션 › **samanda-code** (shown when installed:
+  `~/.local/bin`, Homebrew, `CCM_SAMCODE_BIN`) runs `samanda-code [-auto] [-m <model>] [-i -- <first prompt>]` in a terminal tab (권한 as
+  for Codex: YOLO, `-auto`, by default); 이어가기 = `samanda-code -r <id>`. A conversation is one JSON file rewritten whole,
+  `~/.samanda-code/sessions/<id>.json`; what runs is in `run/<id>.json` (busy · idle · ask) and needs v0.1.7, as does `-i`: with an older
+  one the first-prompt field is hidden and a running conversation looks ended. No ccm-send, CCMy, 포크 or usage limits.
+  `SAMCODE_HOME` points it elsewhere (tests).
 - **대화 tab: tool rows hidden by default** — ⚙ tool calls (Bash, Write, …) and their 도구 결과 rows are hidden
   unless the 도구 호출 checkbox in the bar is on (remembered). A full-text search hit inside a tool row reveals them.
 - **워크스페이스 view (folder icon in the toolbar)** — the folders under one or more root dirs (default `~/workspace`, change/add with
@@ -454,7 +461,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   nothing runs while it is closed, and the endless part holds still while CCM is not in front.
   A card that is not working or asking has a bin (보관 · 삭제 = session and transcript, asked first); with two or more ended ones the
   strip has one for all of them. Codex · agy sessions are deleted by their own command
-  (`codex delete`, `agy conversations clean`; `codex.js remove`), never while running.
+  (`codex delete`, `agy conversations clean`; `codex.js remove`; samanda-code has none, so its file is removed), never while running.
   `ccm-send new --solo` makes one outside the family from the start (no `(회신)` asked for).
   단독 세션으로 분리 (right-click on its tab, list row or card; `solo` in ccmsend-owners.json, IPC `ccmsend:solo`): the session leaves the
   family for a tab of its own right after it, is out of 자동 정리 and the safeguard reports, and its maker can no longer stop · close ·
@@ -614,7 +621,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   index line in sync (rewritten only when name/description change, removed on delete). ＋ next to the project
   filter creates a new memory (project, slug, type, one-line description) with the same frontmatter Claude Code
   writes, adds the index line, and opens it in the editor.
-- **새 세션** — 누구로 (cards: Claude · SAMANDA · Codex · agy, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
+- **새 세션** — 누구로 (cards: Claude · SAMANDA · Codex · agy · samanda-code, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
   챗 · 협업; the others always run in a terminal tab, shown as a fixed 「터미널 탭」 with why) → folder · 프로필 · name →
   세부 설정 (folded each time, its one-line summary beside it) → first prompt; the header line and the start button say
   what will start. 백그라운드 is `claude --bg --name <name>` in a folder you pick, then attaches. Optional model (alias or full id,

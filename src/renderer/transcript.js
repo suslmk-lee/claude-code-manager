@@ -54,7 +54,7 @@ function turnEl(t, s) { // s: the session, for 포크 under an answer
   if (t.role === 'tool') return el('div', { class: 'turn tool', id: 'turn-' + t.i }, el('span', { class: 'who', text: '⚙ ' + t.name }), el('span', { class: 'tsum', text: t.text }), el('span', { class: 'time', text: time }));
   if (t.role === 'result') return el('details', { class: 'turn result' + (t.isError ? ' err' : ''), id: 'turn-' + t.i }, el('summary', { text: `${t.isError ? '오류 결과' : '도구 결과'} · ${fmtN(t.text.length)}자` }), el('pre', { text: t.text }));
   return el('div', { class: 'turn ' + t.role, id: 'turn-' + t.i },
-    el('div', { class: 'head' }, el('span', { class: 'who', text: t.role === 'user' ? '나' : /^(gpt|o\d|codex)/.test(t.model || '') ? 'Codex' : /^gemini/.test(t.model || '') ? 'Antigravity' : 'Claude' }), t.model ? el('span', { class: 'model', text: t.model }) : null, t.images ? el('span', { class: 'img-badge', text: `🖼 이미지 ${t.images}장` }) : null, el('span', { class: 'time', text: time })),
+    el('div', { class: 'head' }, el('span', { class: 'who', text: t.role === 'user' ? '나' : /^smc-/.test(t.uuid || '') ? 'samanda-code' : /^(gpt|o\d|codex)/.test(t.model || '') ? 'Codex' : /^gemini/.test(t.model || '') ? 'Antigravity' : 'Claude' }), t.model ? el('span', { class: 'model', text: t.model }) : null, t.images ? el('span', { class: 'img-badge', text: `🖼 이미지 ${t.images}장` }) : null, el('span', { class: 'time', text: time })),
     mdBody(t.text),
     t.thumbs?.length ? el('div', { class: 'thumbs' }, ...t.thumbs.map((u) => el('img', { src: u }))) : null,
     t.role === 'assistant' ? forkBtn(s, t.uuid) : null);

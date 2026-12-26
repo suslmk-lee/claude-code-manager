@@ -664,9 +664,9 @@ function linksLabel(job) {
 const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의 세션 (src/machines.js): 폴더 · git 은 그 PC 에 있다
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
-const isAgy = (s) => s?.provider === 'agy';
-const isSamcode = (s) => s?.provider === 'samcode';
-let SAMCODE_PROMPT = false; // 이 PC 의 samanda-code 가 -i 첫 프롬프트를 받는지 (새 세션 창을 열 때 확인) // samanda-code 대화 (src/samcode.js) :: 터미널 탭 · 이어하기 (-r) · 대화 · 통계 // Antigravity CLI 대화 (src/agy.js) :: 대화 · 통계 보기만 (1단계)
+const isAgy = (s) => s?.provider === 'agy'; // Antigravity CLI 대화 (src/agy.js)
+const isSamcode = (s) => s?.provider === 'samcode'; // samanda-code 대화 (src/samcode.js) :: 터미널 탭 · 이어하기 (-r) · 대화 · 통계
+let SAMCODE_PROMPT = false; // 이 PC 의 samanda-code 가 -i 첫 프롬프트를 받는지 (새 세션 창을 열 때 확인)
 const agentName = (s) => (isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : isSamcode(s) ? 'samanda-code' : 'Claude'); // who works in that session (browser pane: who drives it)
 const foreign = (s) => isCodex(s) || isAgy(s) || isSamcode(s); // Claude 가 아닌 세션 :: CCMy · 메모리 · Claude 한도 · 채팅 없음
 const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : isSamcode(s) ? 'samanda-code' : 'Claude';
@@ -948,7 +948,7 @@ async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's
 // ---------- embedded terminal ----------
 function attachArgs(s) {
   if (isAgy(s)) return s.local ? s.args : s.live ? null : ['--conversation', s.sessionId];
-  if (isSamcode(s)) return s.local ? s.args : s.live ? null : ['-r', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 // 다른 곳에서 실행 중이면 보기만 (agy 도 붙기가 없음)
+  if (isSamcode(s)) return s.local ? s.args : s.live ? null : ['-r', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (agy 도 붙기가 없음)
   if (isCodex(s)) return s.local ? s.args : s.live ? null : ['--no-daemon', 'resume', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (Codex 는 붙기가 없음)
   if (s.local) return s.args;
   if (typeof CH !== 'undefined' && CH.has(s.sessionId)) return null; // an SDK chat owns this session; no TUI exists
@@ -1833,7 +1833,7 @@ function renderCleanupBtn() {
   $('#btn-cleanup').replaceChildren(svgIcon(ICON.trash), '정리', n ? el('span', { class: 'pill', text: String(n), 'data-tip': `지워도 될 만한 세션 ${n}개` }) : '');
 }
 function openCleanup() {
-  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.map((s) => s.sessionId)));
+  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.filter((s) => s.archived || !foreign(s)).map((s) => s.sessionId))); // Codex · agy · samanda-code: one or two prompts is a whole job there, so the user checks them
   CL.open = new Set(); renderCleanup(); $('#dlg-cleanup').showModal();
 }
 function renderCleanup() {
