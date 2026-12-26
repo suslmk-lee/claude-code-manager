@@ -470,7 +470,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   hook (`"shell": "bash"` or `"powershell"`) runs the node watcher instead (`ccm-send.js --inbox <profile>`, `inboxWait`): it
   finds the session's pid by its id in `<profile>/sessions/*.json` and checks it with `process.kill(pid, 0)`, as `$PPID` · `kill`
   do not reach Windows pids. Our entry is known by a `# ccm-inbox:<name>:` comment, since the exe path moves with updates. Codex
-  and agy are not set up on Windows (as ccm-browser).
+  and agy get the skill there too (`writeCliSkillsWin`, `.cmd`), but no hook: they receive in a CCM tab only.
+  A Codex · agy outside this CCM's tabs gets its message in the inbox of the PC it runs on (`postCli`, over ssh `inboxCli`), only where
+  that CLI has our hook; where nobody would read it the sender is told it was not sent.
   Every message but a `(회신)` also carries that line itself (`REPLY`), and the skill's description names receiving one: sessions
   that never loaded the skill wrote "(회신) …" as a plain answer, which reaches nobody.
   `ccm-send new <folder> <name> <first message>` starts a session for a job instead (the folder resolved on the sender's PC, which must

@@ -1031,6 +1031,7 @@ html .ccmy-panel.closing { animation:ccmy-away .2s ease-in forwards; pointer-eve
 #ccmy.toR .ccmy-peek { right:auto; left:62px; border-radius:14px 14px 14px 3px; }
 .ccmy-panel { position:absolute; right:0; bottom:62px; width:416px; max-width:calc(100vw - 24px); height:min(680px, calc(100vh - 140px)); display:flex; flex-direction:column; overflow:hidden; background:var(--bg); border:1px solid var(--line); border-radius:20px; box-shadow:0 20px 56px rgba(0,0,0,.42); font-size:13.5px; line-height:1.6; word-break:keep-all; transform-origin:100% 100%; animation:ccmy-pop .26s var(--ease-spring); }
 #ccmy.open.cover .ccmy-fab:not(:active) { visibility:hidden; }
+html.mac :is(#ccmy, .ccmy-panel, .ccmy-peek) { -webkit-app-region:no-drag; } /* over the header's drag area (크게, or the face put at the top) its buttons lost the click to a window drag */
 #ccmy.down .ccmy-panel { bottom:auto; top:62px; transform-origin:100% 0; } #ccmy.toR .ccmy-panel { right:auto; left:0; transform-origin:0 100%; } #ccmy.down.toR .ccmy-panel { transform-origin:0 0; }
 .ccmy-head { flex:none; padding:11px 12px 8px; }
 .ccmy-head-row { display:flex; align-items:center; gap:2px; height:32px; }

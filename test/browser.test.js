@@ -293,9 +293,11 @@ test('ccm-send: Codex gets the same command (sandbox note, no hook) where ~/.cod
     await new Promise((r) => spawn(process.execPath, [path.join(__dirname, '../src/ccmsend.js'), app.sock, 'CCM', '안녕'], { env }).on('close', r));
     assert.equal(app.got[0].me, '01a25039-39db-7a51-ab1d-7f043257d1fa');
   } finally { app.close(); }
+  ccmsend.postCli('codex', sid, '셋째'); assert.match(hook('Stop'), /셋째/); // our hook reads there
   ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
   assert.ok(!fs.existsSync(d));
   assert.deepEqual(hooks(), { SessionStart: [rex] }); // ours gone, Rex's stays
+  assert.throws(() => ccmsend.postCli('codex', sid, '넷째'), /CCM 탭에서/); assert.equal(hook('Stop'), ''); // nobody would read it: said so, nothing left behind
 });
 
 test('ccm-send: agy gets the skill (sandbox note) and its own hook group where ~/.gemini exists; the hook hands waiting mail over, an agy conversation sends as itself', { skip: process.platform === 'win32' }, async () => {
@@ -331,9 +333,11 @@ test('ccm-send: agy gets the skill (sandbox note) and its own hook group where ~
   const all = [{ sessionId: sid, short: '604342d4', name: 'calc', provider: 'agy', profile: 'agy', kind: 'agy', live: true, cwd: '/w' }, { sessionId: 'c-1', short: 'cccc1111', name: 'CCM', kind: 'background', live: true, cwd: '/w' }];
   assert.match(ccmsend.resolve(all, 'c-1', { list: true }).text, /604342d4 {2}calc \(agy\)/);
   assert.equal(ccmsend.resolve(all, sid, { to: 'api', text: 'x', cwd: '/w' }).create.profile, undefined); // an agy sender's new session: the default profile
+  ccmsend.postCli('agy', sid, '셋째'); assert.match(run('Stop').reason, /셋째/);
   ccmsend.uninstall({ profiles: [], name: 'ccm-send' });
   assert.ok(!fs.existsSync(d));
   assert.deepEqual(hooks(), { 'orca-status': orca }); // ours gone, Orca's stays
+  assert.throws(() => ccmsend.postCli('agy', sid, '넷째'), /agy .*CCM 탭에서/);
   fs.writeFileSync(file, JSON.stringify({ 'ccm-send': orca })); // a group of that name that is not ours: left alone
   ccmsend.install({ profiles: [], userData: root, sock: '/tmp/t.sock', name: 'ccm-send' });
   ccmsend.uninstall({ profiles: [], name: 'ccm-send' });

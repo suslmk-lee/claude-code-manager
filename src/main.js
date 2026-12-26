@@ -435,7 +435,7 @@ ipcMain.handle('remote:set', (_e, on) => remote.setEnabled(!!on, {
   tabKey: (sessionId, raw) => win.webContents.executeJavaScript(`ccmyTabKey(${JSON.stringify(sessionId)}, ${JSON.stringify(raw)})`), // 터미널 탭에 키
   notice: (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } },
   mac: async () => { const u = await data.usage().catch(() => null); return { host: require('os').hostname().replace(/\.local$/, ''), usage: u && { fiveHour: u.fiveHour, sevenDay: u.sevenDay } }; },
-  codexInbox: (sessionId, text) => ccmsend.post(sessionId, text), // CCM 밖 Codex (ccmsend.js codexHook 이 읽음)
+  codexInbox: (sessionId, text) => ccmsend.postCli('codex', sessionId, text), // CCM 밖 Codex (ccmsend.js codexHook 이 읽음)
   tabSend: (sessionId, text) => win.webContents.executeJavaScript(`ccmyTabSend(${JSON.stringify(sessionId)}, ${JSON.stringify(text)})`), // CCM 탭 세션 (renderer/ccmy.js)
   // 켜기 · 끄기 · 새 세션 :: CCMy 의 stop · resume · start_session 과 같은 호출 (src/ccmy.js)
   stop: async (s) => { const r = await data.agentAction('stop', s.id, s.profile); await ccmyDeps.changed(); return { ok: r.ok, note: r.ok ? '' : r.output }; },
@@ -581,8 +581,12 @@ ipcMain.handle('plan:ask', async (_e, { id, goal }) => {
 // a Codex · agy one into its CCM tab or inbox
 async function deliver(t, text, sent) {
   if (t.provider === 'codex' || t.provider === 'agy') { // Codex · agy :: attach 가 없다. CCM 탭에서 띄운 것이면 그 터미널에 입력, 아니면 우편함 (ccmsend.js codexHook · agyHook)
-    const id = await cliPty(t.pid, t.provider);
-    if (!id) { ccmsend.post(t.sessionId, text); return { text: `${sent} · CCM 밖의 ${t.provider === 'agy' ? 'agy 라 우편함에 넣음 — 일하는 중이면 다음 단계에서' : 'Codex 라 우편함에 넣음 — 일하는 중이면 그 일을 마친 뒤'} 읽습니다` }; }
+    const id = !t.machine && await cliPty(t.pid, t.provider); // a 원격 PC's: its inbox over there, in a tab of that PC's CCM or not
+    if (!id) {
+      const a = [t.provider, t.sessionId, text];
+      try { if (t.machine) await machines.call(t.machine, 'inboxCli', a); else ccmsend.postCli(...a); } catch (x) { return { error: `${t.name} 에 메시지를 넣지 못했습니다 (보내지 않음): ${x.message}` }; }
+      return { text: `${sent} · ${t.machine ? '다른 PC' : 'CCM 밖'}의 ${t.provider === 'agy' ? 'agy 라 우편함에 넣음 — 일하는 중이면 다음 단계에서' : 'Codex 라 우편함에 넣음 — 일하는 중이면 그 일을 마친 뒤'}, 쉬는 중이면 다음 입력 때 읽습니다` };
+    }
     const p = ptys.get(id); p.write('\x1b[200~' + text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: sent };
   }
@@ -623,8 +627,8 @@ async function halt(t, act) {
   try {
     if (t.provider === 'codex' || t.provider === 'agy') {
       if (act === 'close') return { ok: false, note: 'Codex · agy 세션에는 close 가 없습니다. stop 으로 멈추거나 사용자에게 그 탭을 닫아 달라고 하세요.' };
-      const id = await cliPty(t.pid, t.provider);
-      if (!id) return { ok: false, note: `CCM 밖에서 도는 ${t.provider === 'agy' ? 'agy' : 'Codex'} 라 끊을 길이 없습니다.` };
+      const id = !t.machine && await cliPty(t.pid, t.provider);
+      if (!id) return { ok: false, note: `이 CCM 의 탭 밖에서 도는 ${t.provider === 'agy' ? 'agy' : 'Codex'} 라 끊을 길이 없습니다.` };
       ptys.get(id).write('\x1b'); return { ok: true };
     }
     if (act === 'close') { const r = t.kind === 'background' ? await data.agentAction('stop', t.short, t.profile) : await data.endSession(t.sessionId, t.profile); return { ok: r.ok, note: r.output }; }

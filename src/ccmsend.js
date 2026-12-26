@@ -190,6 +190,13 @@ function post(sessionId, text) {
   try { const pid = Number(fs.readFileSync(path.join(d, '.waiter'), 'utf8')); if (pid > 1) { process.kill(pid, 0); waiting = true; } } catch { /* nobody waits */ }
   return { waiting };
 }
+// into a Codex · agy session outside a CCM tab, on the PC it runs on (host.js inboxCli): only where that CLI has our hook, else nobody
+// ever reads the inbox (Windows, a PC without its own CCM, both features off). Throws what the sender is told
+function postCli(kind, sessionId, text) {
+  let h = ''; try { h = fs.readFileSync(kind === 'agy' ? path.join(AGY_CONFIG(), 'hooks.json') : CODEX_HOOKS(), 'utf8'); } catch { /* none */ }
+  if (!h.includes(kind === 'agy' ? 'ccm-agy-hook' : '--codex-hook ')) throw new Error(`CCM 탭 밖에서 도는 ${kind === 'agy' ? 'agy' : 'Codex'} 인데 그 PC 에 메시지를 읽을 훅이 없습니다. 그 PC 의 CCM 탭에서 열어 거기서 보내야 합니다`);
+  return post(sessionId, text);
+}
 function install({ profiles, userData, sock, name }) {
   const js = path.join(userData, 'ccm-send.js'), src = fs.readFileSync(__filename, 'utf8');
   let old = null; try { old = fs.readFileSync(js, 'utf8'); } catch { /* first run */ }
@@ -561,4 +568,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, postCli, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
