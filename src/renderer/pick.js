@@ -1,6 +1,6 @@
 'use strict';
 /* global S, $, el, api, LOOK, applyLook, svgIcon, ICON, modelLabel, isAnthropicModel, isAway, ccmyModel, ccmyApplyLook, ccmyNewOpts, cliKey */
-// What the boxes to type in share (CCMy만 보기 and CCMy's own panel): the menu that opens over them, the choice of model · 생각 깊이 ·
+// What the boxes to type in share (CCMy 모드 and CCMy's own panel): the menu that opens over them, the choice of model · 생각 깊이 ·
 // 권한, and the list of skills after a leading /.
 let pickPop = null;
 function pickClose() { if (!pickPop) return; const p = pickPop; pickPop = null; p.box.remove(); p.at.setAttribute?.('aria-expanded', 'false'); document.removeEventListener('mousedown', p.out, true); removeEventListener('resize', pickClose); removeEventListener('blur', pickClose); }

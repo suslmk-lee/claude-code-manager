@@ -102,7 +102,7 @@ const ccmyPanel = el('div', { class: 'ccmy-panel', hidden: '', onkeydown: (e) =>
     el('div', { class: 'ccmy-head-row' }, el('span', { class: 'ccmy-av' }, ccmyIcon()), el('div', { class: 'ccmy-ttl' }, el('b', { text: 'CCMy' })),
       ccmyListBtn,
       el('button', { class: 'x', 'aria-label': '새 대화', 'data-tip': '새 대화 (지금까지의 대화를 잊습니다)', onclick: () => ccmyReset() }, ccmySvg('reset')),
-      el('button', { class: 'x', 'aria-label': 'CCMy만 보기', 'data-tip': 'CCMy만 보기 (CCM 화면을 가리고 대화로만 일합니다)', onclick: () => onlyOn() }, ccmySvg('only')),
+      el('button', { class: 'x', 'aria-label': 'CCMy 모드', 'data-tip': 'CCMy 모드 (CCM 화면을 가리고 대화로만 일합니다)', onclick: () => onlyOn() }, ccmySvg('only')),
       ccmyBigBtn,
       el('button', { class: 'x', 'aria-label': '닫기', onclick: () => ccmyToggle(false) }, ccmySvg('x'))),
     ccmyStrip),
@@ -140,7 +140,7 @@ ccmyFab.onpointerdown = (e) => { // drag to move, plain click to open
   };
 };
 function ccmyToggle(open = !CCMY.open) {
-  if (ONLY.on) { if (open && ONLY.view !== 'ccmy') onlyGo('ccmy'); return; } // CCMy만 보기: a page of its own (only.js)
+  if (ONLY.on) { if (open && ONLY.view !== 'ccmy') onlyGo('ccmy'); return; } // CCMy 모드: a page of its own (only.js)
   if (open === CCMY.open) return;
   CCMY.open = open;
   clearTimeout(CCMY.hideTimer);

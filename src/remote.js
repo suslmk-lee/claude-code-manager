@@ -128,7 +128,7 @@ function lastSaid(turns) {
   const t = (turns || []).findLast((x) => x.role !== 'user' || human(x.text));
   return t?.role === 'user' && !/^\[Request interrupted/.test(human(t.text)) ? t.text : null;
 }
-// CCMy만 보기 (renderer/only.js) :: 같은 메뉴에 이 PC 화면에서 볼 전체 내용 (가리지 않음) 과 보기 설명을 더함
+// CCMy 모드 (renderer/only.js) :: 같은 메뉴에 이 PC 화면에서 볼 전체 내용 (가리지 않음) 과 보기 설명을 더함
 function menuFull(turns) {
   const m = menuOf(turns); if (!m) return null;
   const t = turns.find((x) => x.role === 'tool' && x.id === m.id);

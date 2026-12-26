@@ -607,7 +607,7 @@ test('the terminal GPU addon is the pinned version whose internals app.js gpuDra
   for (const name of ['_renderer', '_rectangleRenderer', '_updateRectangle(', '_gl']) assert.ok(code.includes(name), name);
 });
 
-test('repoDiff: what changed in the folder between the request and the answer (CCMy만 보기 결과 카드)', async () => {
+test('repoDiff: what changed in the folder between the request and the answer (CCMy 모드 결과 카드)', async () => {
   const { execFileSync } = require('node:child_process');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-diff-')), now = Date.now(), at = (h) => new Date(now - h * 3600e3);
   const git = (h, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { env: { ...process.env, GIT_AUTHOR_DATE: at(h).toISOString(), GIT_COMMITTER_DATE: at(h).toISOString() } });

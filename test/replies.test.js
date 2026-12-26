@@ -1,5 +1,5 @@
 'use strict';
-// the buttons that answer for the user (CCMy만 보기): which answers get which, and what a model's list may turn into
+// the buttons that answer for the user (CCMy 모드): which answers get which, and what a model's list may turn into
 const test = require('node:test'), assert = require('node:assert');
 const { rule, clean } = require('../src/replies');
 

@@ -227,10 +227,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   once done they keep 세션 열기 · 엿보기. ⤢ in the head makes the panel large (kept). Its face (설정 › CCMy › 캐릭터, 씨미 by default) follows the sessions: resting, working, an answer needed, done (`ccmyMood`; `ccmy-faces/seemi-*.png`). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
   5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu.
   The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › CCMy hides it or turns the briefing off.
-- **처음 설정** (`src/renderer/onboard.js`) — on a new install (no saved look yet), once: Command 모드 or CCMy 모드 (= CCMy만 보기), a theme, and
+- **처음 설정** (`src/renderer/onboard.js`) — on a new install (no saved look yet), once: Command 모드 or CCMy 모드 (below), a theme, and
   whether Claude Code is installed and signed in. Closing it halfway by quitting shows it again; 설정 › 앱 › 버전 opens it any time.
-- **CCMy만 보기** (`src/renderer/only.js`) — the window icon in CCMy's head, or the command palette: the same window with CCM's
-  own screens covered (kept alive underneath, so terminals and polling go on); kept over a restart, 「CCM 열기」 goes back. Left:
+- **CCMy 모드** (`src/renderer/only.js`) — the window icon in CCMy's head, or the command palette: the same window with CCM's
+  own screens covered (kept alive underneath, so terminals and polling go on); kept over a restart, 「Command 모드」 goes back. Left:
   the sessions as a work list. Right: 새 일 (pick a folder and it starts a session with that text; otherwise CCMy picks and asks),
   the conversation with CCMy, or one session's conversation, where typed text goes to that session as it is (a stopped one is
   switched on first). Every row shows which AI it is (its logo) and, for a 원격 PC, the PC's name; with 원격 PCs the list can be

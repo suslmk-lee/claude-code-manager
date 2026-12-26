@@ -30,7 +30,7 @@ function brOn(s) {
   const up = BR.get(s.madeById);
   return up?.open ? up : null;
 }
-const brCur = () => (ONLY.on ? onlySess() : cur()); // the session on screen (CCMy만 보기 has its own, only.js)
+const brCur = () => (ONLY.on ? onlySess() : cur()); // the session on screen (CCMy 모드 has its own, only.js)
 const brSeen = (sid) => (ONLY.on || S.view === 'sessions') && (brCur()?.sessionId === sid || brOn(brCur())?.s.sessionId === sid);
 const pickFor = (b) => (brOn(brCur()) === b ? brCur() : b.s); // what is picked goes to the session being looked at
 // its own when it is being driven behind the maker's: the button then says so

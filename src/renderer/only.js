@@ -1,6 +1,6 @@
 'use strict';
 /* global cur, S, ONLY, $, el, api, LOOK, CCMY, isMac, needsInput, activity, foreign, freshDone, workingSince, renderSessBtn, shortPath, baseName, openSession, openNewSession, openLook, openPalette, loadSessions, mdBody, ccmyIcon, ccmyRoot, ccmyInput, ccmySvg, ccmyAsk, ccmyRender, ccmyThreadRender, ccmyPlace, ccmyChanged, ccmyNewOpts, ccmyTabVia, ccmyTabSend, ccmyWait, ccmyAgo, getUsage, attachImages, svgIcon, ICON, BR, brState, brOn, syncBrowserPane, go, pickedBlock, takePickedBlock */
-// CCMy만 보기: the same window with CCM's own screens covered (they stay alive underneath: terminals, polling and what CCMy asks of
+// CCMy 모드: the same window with CCM's own screens covered (they stay alive underneath: terminals, polling and what CCMy asks of
 // the page keep working). Left: the work list. Right: 새 일, the conversation with CCMy (its own panel, stretched by CSS), or one
 // session's conversation, where what is typed goes to that session as it is. Permission and choice menus are answered from a card.
 const ONLY_TURNS = 120;
@@ -11,7 +11,7 @@ const onlyNewIt = el('button', { class: 'o-it', onclick: () => onlyGo('new') }, 
 const onlyMain = el('main', { class: 'o-main' }), onlySide = el('aside', { class: 'o-res-pane', hidden: '', 'aria-label': '결과' }); // onlySide: 바뀐 코드 · 테스트; a preview is the browser pane itself, in the same place
 const onlyRoot = el('div', { id: 'only', hidden: '' },
   el('aside', { class: 'o-side' }, el('div', { class: 'o-top' }), onlyNewIt, onlyCcmyIt, el('button', { class: 'o-it', onclick: () => openPalette() }, svgIcon(ICON.search), el('span', { text: '찾기' }), el('kbd', { text: isMac ? '⌘K' : 'Ctrl K' })),
-    onlyList, el('div', { class: 'o-foot' }, onlyUpd, onlyUse, el('div', { class: 'o-foot-row' }, el('button', { class: 'o-link', 'data-tip': '탭 · 터미널이 있는 원래 화면으로', onclick: () => onlyOff() }, svgIcon(ICON.tab), 'CCM 열기'),
+    onlyList, el('div', { class: 'o-foot' }, onlyUpd, onlyUse, el('div', { class: 'o-foot-row' }, el('button', { class: 'o-link', 'data-tip': '탭 · 터미널이 있는 원래 화면으로', onclick: () => onlyOff() }, svgIcon(ICON.tab), 'Command 모드'),
       el('span', { class: 'o-gap' }), el('button', { class: 'o-link', 'aria-label': '설정', 'data-tip': '설정', onclick: () => openLook() }, $('#btn-gear svg').cloneNode(true))))),
   onlyMain, onlySide);
 document.body.append(onlyRoot);

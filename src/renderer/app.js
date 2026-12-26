@@ -41,9 +41,9 @@ const S = {
   view: 'sessions', sessions: [], archived: [], local: [], sel: null, groups: [], gLast: null, layout: 'tile', sizes: { x: 0.5, y: 0.5, c: [1 / 3, 1 / 3], d: [0.25, 0.25, 0.25] }, paneShells: new Set(), tab: 'terminal', tabs: [], held: [], teams: [], booted: false, unseen: new Set(),
   profiles: [], terms: new Map(), shells: new Map(), shellOpen: (() => { try { return localStorage.getItem('shellOpen') === '1'; } catch { return false; } })(), memory: null, projects: [], memSel: null, memFilter: '', memProject: '',
 };
-// CCMy만 보기 (only.js); here so that everything loaded before it can ask ONLY.on
+// CCMy 모드 (only.js); here so that everything loaded before it can ask ONLY.on
 const ONLY = { on: false, view: 'new', timer: 0, n: -1, menu: null, sig: '', drafts: new Map(), pend: null, cwd: '', at: '', pc: '', opt: new Map() }; // cwd + at (profile): where 새 일 starts; pc: the list's filter; opt: model · 생각 깊이 · 권한 picked for a session, applied with its next message
-// the user is looking at this session: its tab, or its conversation in CCMy만 보기 (only.js)
+// the user is looking at this session: its tab, or its conversation in CCMy 모드 (only.js)
 const onScreen = (id) => document.hasFocus() && (ONLY.on ? ONLY.view === id : S.view === 'sessions' && id === S.sel);
 const cur = () => S.sessions.find((s) => s.sessionId === S.sel) || S.local.find((s) => s.sessionId === S.sel);
 
@@ -410,7 +410,7 @@ function updateTabArrows() {
   $('#tabs-next').onclick = () => strip.scrollBy({ left: strip.clientWidth * 0.7, behavior: 'smooth' });
 }
 function openSession(id) {
-  if (ONLY.on) return onlyOpen(id); // CCMy만 보기 (only.js)
+  if (ONLY.on) return onlyOpen(id); // CCMy 모드 (only.js)
   if (!S.tabs.includes(id)) S.tabs.push(id);
   S.picker = false;
   S.sel = id;

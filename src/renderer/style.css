@@ -1664,7 +1664,7 @@ body:has(> #sqmap) > :not(#sqmap) { --rest:paused; } /* what the stage covers ho
 .tabs .plan-btn { margin-left:auto; padding:4px 10px; font-size:12px; display:inline-flex; align-items:center; gap:5px; }
 .tabs .plan-btn ~ .split-layout, .tabs .plan-btn + .shell-toggle { margin-left:0; }
 .tabs .plan-btn.wait { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 55%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
-/* ---------- CCMy만 보기 (only.js) :: covers CCM's own screens; they keep their size underneath, so terminals are not resized ---------- */
+/* ---------- CCMy 모드 (only.js) :: covers CCM's own screens; they keep their size underneath, so terminals are not resized ---------- */
 #only { position:fixed; inset:0; z-index:38; display:flex; background:var(--bg); color:var(--fg); font-size:14px; line-height:1.6; word-break:keep-all; --soft:color-mix(in srgb, var(--fg) 7%, var(--bg)); --lift:0 1px 2px rgba(0,0,0,.05), 0 5px 18px rgba(0,0,0,.09); --o-side:268px; } #only[hidden] { display:none; }
 html.only :is(header, #toolbar, body > main) { visibility:hidden !important; -webkit-app-region:no-drag !important; } html.only :is(header, #toolbar, body > main) *:not(#browser-pane, #browser-pane *) { visibility:hidden !important; -webkit-app-region:no-drag !important; }
 .o-side { width:var(--o-side); flex:none; min-height:0; display:flex; flex-direction:column; padding:0 8px; background:color-mix(in srgb, var(--fg) 4%, var(--bg)); border-right:1px solid var(--line); }
@@ -1716,7 +1716,7 @@ html.only-br #only { right:46%; } html.only.only-br #browser-pane { visibility:v
 /* the CCMy page is its own panel, stretched over the right side */
 html.only :is(.ccmy-fab, .ccmy-peek) { display:none; } html.only:not(.only-ccmy) #ccmy { visibility:hidden; }
 html.only-ccmy .ccmy-panel { position:fixed; inset:0 0 0 268px; width:auto; max-width:none; height:auto; border:0; border-radius:0; box-shadow:none; animation:none; font-size:14px; } html.only-ccmy .ccmy-head { padding:9px 18px 6px 22px; } html.mac.only-ccmy .ccmy-head-row { -webkit-app-region:drag; } html.mac.only-ccmy .ccmy-head-row button { -webkit-app-region:no-drag; }
-html.only-ccmy .ccmy-head .x:is([aria-label='닫기'], [aria-label='크게'], [aria-label='원래 크기로'], [aria-label='CCMy만 보기'], [aria-label='세션 목록']), html.only-ccmy .ccmy-strip { display:none; }
+html.only-ccmy .ccmy-head .x:is([aria-label='닫기'], [aria-label='크게'], [aria-label='원래 크기로'], [aria-label='CCMy 모드'], [aria-label='세션 목록']), html.only-ccmy .ccmy-strip { display:none; }
 html.only-ccmy .ccmy-thread { padding-inline:max(28px, calc((100% - 720px) / 2)); } html.only-ccmy .ccmy-ask { width:720px; max-width:calc(100% - 56px); margin:0 auto 18px; }
 @media (max-width:1000px) { #only { --o-side:224px; } html.only-ccmy .ccmy-panel { left:224px; } }
 @media (max-width:1100px) { .o-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); } .o-lc:nth-child(3) { display:none !important; } }
