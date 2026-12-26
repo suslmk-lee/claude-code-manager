@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('api', {
   ccmsendArchive: (sessionId) => ipcRenderer.invoke('ccmsend:archive', sessionId), // 보관 · 꺼내기 (ccm-send new 로 만든 세션)
   ccmsendSolo: (sessionId, on) => ipcRenderer.invoke('ccmsend:solo', sessionId, on), // 단독 세션으로 분리 · 다시 묶기
   ccmsendUnarchive: (sessionId) => ipcRenderer.invoke('ccmsend:unarchive', sessionId),
+  ccmsendForget: (machine, short) => ipcRenderer.invoke('ccmsend:forget', machine, short),
   vaultList: () => ipcRenderer.invoke('vault:list'), // 브라우저 계정 (src/vault.js)
   vaultLog: () => ipcRenderer.invoke('vault:log'),
   vaultCheck: (c) => ipcRenderer.invoke('vault:check', c),

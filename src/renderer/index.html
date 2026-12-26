@@ -152,7 +152,7 @@
       <h3>세션 정리</h3>
       <p class="hint">지운 세션은 대화 기록까지 영구 삭제되어 이어갈 수 없습니다. 묶음을 누르면 펼쳐서 한 줄씩 고를 수 있습니다.</p>
       <div id="cleanup-body"></div>
-      <p class="hint"><b>빼고 찾음</b> · 실행 중 · 핀 · 지금 열린 탭 · 원격 PC · Codex · agy 세션</p>
+      <p class="hint"><b>빼고 찾음</b> · 실행 중 · 핀 · 지금 열린 탭 · 원격 PC 의 세션</p>
       <div class="row right"><span id="cleanup-sum"></span><button value="cancel">취소</button><button type="button" id="cleanup-ok" class="danger"></button></div>
     </form>
   </dialog>
@@ -161,7 +161,7 @@
       <h3>보관함</h3>
       <p class="hint">ccm-send new 로 만든 세션 중 끝나서 보관한 것입니다 (만든 세션의 remove · 회신 뒤 지시가 없어 CCM 이 자동 정리 · 사용자의 보관). 대화 기록은 남아 있고, 그 세션에 다시 보내면 꺼내서 켭니다.</p>
       <div id="archive-body"></div>
-      <div class="row right"><button value="cancel">닫기</button></div>
+      <div class="row right"><button type="button" id="archive-purge" class="danger">모두 삭제</button><button value="cancel">닫기</button></div>
     </form>
   </dialog>
   <dialog id="dlg-rename" class="glass">

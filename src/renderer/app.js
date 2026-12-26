@@ -1820,13 +1820,14 @@ async function deleteFlow(s, { purge = false } = {}) {
     if (!(await askConfirm(`"${s.name}" 의 트랜스크립트(${fmtBytes(s.size)})를 영구 삭제할까요?\n이 세션은 더 이상 이어갈 수 없습니다.`, { title: '트랜스크립트 삭제', ok: '삭제' }))) return;
     await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile }).catch((e) => alert(e.message));
   }
+  api.ccmsendForget(s.machine, s.short);
   closeTab(s.sessionId);
   loadSessions();
 }
 
 // ---------- 세션 정리 (세션 목록 › 정리): 후보는 cleanup.js 가 이유별로 찾고, 지우는 길은 deleteFlow 의 완전 삭제와 같음 ----------
 const CL = { days: 30, pick: new Set(), open: new Set() }; // open: the groups unfolded in the dialog
-const cleanupFind = () => cleanupGroups(S.sessions, { open: S.tabs, days: CL.days });
+const cleanupFind = () => cleanupGroups(S.sessions, { open: S.tabs, days: CL.days, archived: S.archived });
 function renderCleanupBtn() {
   const n = cleanupFind().filter((g) => g.on).reduce((a, g) => a + g.items.length, 0);
   $('#btn-cleanup').replaceChildren(svgIcon(ICON.trash), '정리', n ? el('span', { class: 'pill', text: String(n), 'data-tip': `지워도 될 만한 세션 ${n}개` }) : '');
@@ -1873,12 +1874,21 @@ function renderArchive() {
     : [el('p', { class: 'msg', text: '보관한 세션이 없습니다' })]));
 }
 $('#btn-archive').onclick = () => { renderArchive(); $('#dlg-archive').showModal(); };
+$('#archive-purge').onclick = async () => { // 모두 삭제 :: 정리 창과 같은 길 (purgeSession)
+  const list = S.archived.filter((s) => !s.live);
+  if (!list.length || !(await askConfirm(`보관한 세션 ${list.length}개와 대화 기록을 영구 삭제할까요?\n더 이상 이어갈 수 없습니다.`, { title: '보관함 모두 삭제', ok: '삭제' }))) return;
+  const fail = [];
+  for (const s of list) try { await purgeSession(s); } catch (e) { fail.push(`${s.name}: ${e.message}`); }
+  await loadSessions();
+  if (fail.length) alert(`${fail.length}개는 지우지 못했습니다\n${fail.join('\n')}`);
+};
 // main.js archive :: a session just archived leaves the tabs (even the one on screen) and the list
 function ccmArchived(id) { if (S.tabs.includes(id)) closeTab(id); return loadSessions(); }
 async function purgeSession(s) { // not live
   if (foreign(s)) return api.cliDelete(s.provider, s.sessionId);
   if (s.kind === 'background') { const r = await api.agentAction('rm', s.short, s.profile); if (!r.ok) throw new Error(r.output || 'rm 실패'); }
   if (s.file) await api.deleteTranscript({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile });
+  api.ccmsendForget(s.machine, s.short); // 누가 만들었는지 적은 기록도 (ccmsend-owners.json)
 }
 // background: claude rm (out of the daemon's list) and its transcript; others: the transcript. Then the list reloads, so the
 // deleted sessions leave every view at once (list · tabs · workspace · stats)
@@ -2175,6 +2185,7 @@ loadSessions().then(() => {
   if (q.get('tip')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 })), 500);
   if (q.get('ctx')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 140 })), 500);
   if (q.get('new')) setTimeout(() => $('#btn-new').click(), 300);
+  if (q.get('cleanup')) setTimeout(() => { openCleanup(); for (const g of cleanupFind()) CL.open.add(g.key); renderCleanup(); }, 2500); // #cleanup=1 :: 정리 창 (묶음 펼침)
   if (q.get('profile')) setTimeout(() => $('#btn-profile').click(), 800);
   if (q.get('look')) setTimeout(() => openLook(q.get('look')), 500); // #look=plugins :: 설정의 그 페이지
   if (q.get('browser')) setTimeout(() => { const s = cur(); if (s) { toggleBrowser(s); go(brState(s), q.get('browser')); } }, 300);

@@ -701,6 +701,8 @@ ipcMain.handle('ccmsend:archive', async (_e, sessionId) => {
   if (!h.ok) throw new Error(h.note);
   return true;
 });
+// 세션을 지우면 (완전 삭제 · 정리 · 보관함 모두 삭제) 누가 만들었는지 적은 기록도 :: 남기면 대상 없는 기록이 쌓임
+ipcMain.handle('ccmsend:forget', (_e, machine, short) => { const k = ccmsend.ownKey({ machine, short }); if (Object.hasOwn(owns(), k)) { delete owns()[k]; saveOwns(); } });
 ipcMain.handle('ccmsend:unarchive', async (_e, sessionId) => {
   const t = (await allSessions()).find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
   if (e?.archived) { delete e.archived; delete e.repliedAt; saveOwns(); }
