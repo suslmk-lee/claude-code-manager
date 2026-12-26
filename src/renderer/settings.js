@@ -1,5 +1,5 @@
 'use strict';
-/* global el, $, S, UPD, renderCheckResult, checkUpdateInline, keysPage, refreshAll, LOOK, applyLook, APP_THEMES, TERM_THEMES, SURFACES, FONT_CANDIDATES, hasFont, termBase, swatch, uiSwatch, isMac, accountsPage, pluginsPage, machinesPage, CCMY, CCMY_CHARS, ccmyChar, ccmyCharSvg, ccmyModel, ccmyAutoModel, ccmyApplyLook, ccmyRing, ccmyLinkOff, ccmyReset */
+/* global el, $, S, UPD, renderCheckResult, checkUpdateInline, keysPage, refreshAll, LOOK, applyLook, APP_THEMES, TERM_THEMES, SURFACES, FONT_CANDIDATES, hasFont, termBase, swatch, uiSwatch, isMac, accountsPage, pluginsPage, machinesPage, CCMY, CCMY_CHARS, ccmyChar, ccmyCharSvg, ccmyModel, ccmyAutoModel, ccmyApplyLook, ccmyRing, ccmyLinkOff, ccmyReset, openOnboard */
 // 설정: a large centred modal. Seven pages down the left (화면 · 알림 · CCMy · 세션 · 연결 · 플러그인 · 앱), a page's tabs as pills at its
 // top, one setting a row: name and one line on the left, the control on the right, the long story behind 「?」. 「설정 찾기」 finds a
 // row by its words. openLook(<tab id>) opens one directly ('keys', 'plugins', …).
@@ -133,6 +133,7 @@ function infoTab() {
   if (UPD?.newer) renderCheckResult(st, UPD);
   return el('div', {},
     setRow(`Claude Code Manager v${api.appVersion}`, '새 버전이 있으면 창 위쪽에도 「업데이트」 버튼이 나타납니다.', [st, el('button', { text: '업데이트 확인', onclick: () => checkUpdateInline(st) })], 'macOS · Windows 는 누르면 내려받아 설치하고 다시 엽니다.'),
+    setRow('처음 설정', '모드(Command · CCMy)와 테마를 다시 고릅니다.', el('button', { text: '다시 보기', onclick: () => { closeLook(); openOnboard(); } })),
     setRow('앱 사용 기록', USAGE_TEXT, use),
     setRow('세션 목록 새로고침', '보통은 저절로 바뀝니다. 목록이 어긋나 보일 때만 누르세요.', el('button', { text: '새로고침', onclick: refreshAll })),
     api.dev ? setRow('화면 다시 불러오기 (DEV)', '고친 화면 코드를 다시 읽습니다 (⌘R). 메인 쪽 수정은 npm start 를 다시.', el('button', { text: '다시 불러오기', onclick: () => location.reload() })) : null);

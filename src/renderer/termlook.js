@@ -40,6 +40,7 @@ const DEFAULT_FONT_STACK = '"D2Coding", "NanumGothicCoding", Menlo, Consolas, "C
 // monospace families worth offering when installed (checked below); anything else goes in the free-text field
 const FONT_CANDIDATES = ['D2Coding', 'D2CodingLigature', 'NanumGothicCoding', 'JetBrains Mono', 'JetBrainsMono Nerd Font', 'Fira Code', 'FiraCode Nerd Font', 'Cascadia Code', 'Cascadia Mono', 'SF Mono', 'Menlo', 'Monaco', 'Source Code Pro', 'IBM Plex Mono', 'Hack', 'Hack Nerd Font', 'MesloLGS NF', 'Inconsolata', 'Ubuntu Mono', 'Roboto Mono', 'Victor Mono', 'Iosevka', 'Consolas', 'Courier New', 'Pretendard Mono', 'Sarasa Mono K'];
 
+const FIRST_RUN = (() => { try { return !localStorage.getItem('termLook'); } catch { return false; } })(); // read before applyLook saves one (onboard.js)
 const LOOK = (() => { try { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off', ...JSON.parse(localStorage.getItem('termLook') || '{}') }; } catch { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off' }; } })();
 // once (0.2.13): 빛 물방울, the face CCMy had, gives way to its new one 씨미; picked again in 설정 it stays
 try { if (!localStorage.getItem('seemi')) { localStorage.setItem('seemi', '1'); if (LOOK.ccmyChar === 'glowdrop') { LOOK.ccmyChar = 'seemi'; localStorage.setItem('termLook', JSON.stringify(LOOK)); } } } catch { /* not kept */ }
@@ -144,7 +145,7 @@ function applyLook() {
     t.syncSelection?.(); // the click-forwarding toggle decides who owns a drag
   }
   saveLook();
-  $('#term-look')?.querySelectorAll('.st-card').forEach((r) => r.setAttribute('aria-pressed', String(r.dataset.id === (LOOK[r.dataset.look] || 'glass'))));
+  document.querySelectorAll('.st-card[data-look]').forEach((r) => r.setAttribute('aria-pressed', String(r.dataset.id === (LOOK[r.dataset.look] || 'glass'))));
 }
 applyLook(); // the pane background follows the theme from the first paint
 
@@ -155,7 +156,7 @@ function swatch(t) { // mini preview like a theme gallery: two text bars, then g
     el('b', {}, el('i', { style: `background:${c(2, appTheme().ok)};width:28%` }), el('i', { style: `background:${base.fg};width:34%` }), el('i', { style: `background:${c(3, appTheme().warn)};width:8%` })));
 }
 function uiSwatch(a) { // mini app window: header strip with the accent dot, body with text lines and an accent pill
-  return el('span', { class: 'ui-swatch', style: `background:${a.bg};border-color:${a.line}` },
+  return el('span', { class: 'ui-swatch', style: `background:${a.page || a.bg};border-color:${a.line}` },
     el('span', { class: 'top', style: `background:${a.panel};border-bottom:1px solid ${a.line}` }, el('i', { style: `background:${a.acc}` }), el('i', { style: `background:${a.dim}` }), el('i', { style: `background:${a.dim}` })),
     el('span', { class: 'body' }, el('i', { style: `background:${a.fg};width:72%` }), el('i', { style: `background:${a.dim};width:50%` }), el('i', { style: `background:${a.acc};width:30%;height:5px` })));
 }

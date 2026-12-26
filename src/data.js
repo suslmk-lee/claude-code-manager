@@ -430,7 +430,7 @@ async function shellWaits(p = profile()) {
 }
 let cliVersionCache = { at: 0, v: null };
 async function cliVersion() {
-  if (Date.now() - cliVersionCache.at < 60000) return cliVersionCache.v; // the binary can update while we run
+  if (cliVersionCache.v && Date.now() - cliVersionCache.at < 60000) return cliVersionCache.v; // the binary can update while we run
   const r = await claude(['--version']);
   cliVersionCache = { at: Date.now(), v: /\d+\.\d+\.\d+/.exec(r.stdout)?.[0] || null };
   return cliVersionCache.v;
