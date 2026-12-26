@@ -1750,3 +1750,14 @@ html #dlg-onboard .st-card:focus-visible { outline:2px solid var(--acc); outline
 .fork-btn svg { width:14px; height:14px; } .fork-btn:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); }
 .turn:hover > .fork-btn, .ccmy-msg:hover > .fork-btn, .fork-btn:focus-visible, .ccmy-msg:last-child > .fork-btn { opacity:1; }
 body.forking, body.forking * { cursor:progress !important; }
+/* 세션 목록 창 (12/27) :: 큰 제목 · 요약 한 줄 · 알약 묶음 (로컬 · 원격 · 전체) · 둥근 줄 — 설정 · 업무 건과 같은 요소, 색은 테마 그대로 */
+#sessions-menu .flyout { border-radius:16px; }
+.flyout-head { flex:none; padding:18px 20px 4px; } .flyout-head .flyout-bar { padding:0 0 8px; }
+.fh-top { display:flex; align-items:center; gap:10px; margin-bottom:14px; } .fh-top h2 { margin:0; font-size:20px; font-weight:600; letter-spacing:-.3px; } #sess-sum { margin-right:auto; padding-top:4px; color:var(--dim); font-size:12.5px; }
+html .fh-top > button { border-radius:999px; padding:5px 13px; }
+#sess-scope { flex:none; } #sess-scope[hidden] { display:none; } #sess-scope small { margin-left:6px; font-size:11px; font-weight:400; opacity:.7; font-variant-numeric:tabular-nums; }
+html #sess-scope button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+html #sess-search { border-radius:12px; padding:8px 14px; }
+#session-list .group-title { padding:16px 20px 6px; } #session-list .group-title > span { margin-left:8px; padding:1px 8px; border-radius:999px; background:var(--field); opacity:1; font-size:11px; }
+#session-list .sess { margin:0 8px; padding:8px 12px; border-radius:10px; } #session-list .empty { padding:36px 20px; text-align:center; color:var(--dim); }
+

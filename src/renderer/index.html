@@ -25,7 +25,8 @@
     <div class="menu" id="sessions-menu">
       <button class="nav icon sq" id="btn-sessions" data-tip="세션" aria-label="세션"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="1"/><circle cx="5.5" cy="12" r="1"/><circle cx="5.5" cy="17" r="1"/><path d="M9.5 7h10M9.5 12h10M9.5 17h10"/></svg></button>
       <div class="flyout" id="flyout">
-        <div class="flyout-bar"><input id="sess-search" placeholder="이름 · 폴더 · 상태로 찾기 (Enter: 대화 본문까지)" autocomplete="off"><button id="btn-archive" hidden data-tip="ccm-send new 로 만든 세션 중 보관한 것 · 꺼내기 · 완전 삭제"></button><button id="btn-cleanup" data-tip="지워도 될 만한 세션 찾기 · 임시 폴더 · 짧게 끝남 · 멈춤 · 오래됨"></button></div>
+        <div class="flyout-head"><div class="fh-top"><h2>세션</h2><span id="sess-sum"></span><button id="btn-archive" hidden data-tip="ccm-send new 로 만든 세션 중 보관한 것 · 꺼내기 · 완전 삭제"></button><button id="btn-cleanup" data-tip="지워도 될 만한 세션 찾기 · 임시 폴더 · 짧게 끝남 · 멈춤 · 오래됨"></button></div>
+          <div class="flyout-bar"><div class="st-seg" id="sess-scope" role="group" aria-label="세션 범위" hidden></div><input id="sess-search" placeholder="이름 · 폴더 · 상태로 찾기 (Enter: 대화 본문까지)" aria-label="세션 찾기" autocomplete="off"></div></div>
         <div id="search-results"></div>
         <div id="session-list"></div>
         <div id="version-bar"></div>

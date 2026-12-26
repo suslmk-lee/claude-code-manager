@@ -591,6 +591,15 @@ function paintFolds() {
   }
 }
 function focusSplit(dir) { const g = groupShown() && groupSessions()?.map((s) => s.sessionId); if (!g) return; const n = g.length, i = g.indexOf(S.sel); activatePane(g[(i + (dir === 'right' ? 1 : n - 1)) % n]); } // wraps around; only the panes on screen
+// 세션 목록의 범위 :: 로컬 (이 PC, 기본) · 원격 (원격 PC 의 세션) · 전체. 원격 세션이 하나도 없으면 고를 것이 없어 숨긴다. 숫자는 지금 찾는 말에 맞는 것
+const sessScope = () => { try { return localStorage.getItem('sessScope') || 'local'; } catch { return 'local'; } };
+function sessHead(scope, here, far, shown) {
+  const seg = $('#sess-scope'); seg.hidden = !S.sessions.some(isAway);
+  seg.replaceChildren(...[['local', '로컬', here], ['remote', '원격', far], ['all', '전체', here + far]].map(([k, t, n]) => el('button', { type: 'button', 'aria-pressed': String(k === scope), 'data-k': k,
+    onclick: () => { try { localStorage.setItem('sessScope', k); } catch { /* this run only */ } renderSessionList(); $(`#sess-scope [data-k="${k}"]`)?.focus(); } }, t, el('small', { text: String(n) }))));
+  const live = shown.filter((s) => s.live).length;
+  $('#sess-sum').textContent = `${shown.length}개${live ? ` · 실행 중 ${live}` : ''}`;
+}
 function renderSessionList() {
   const list = $('#session-list');
   list.replaceChildren();
@@ -610,7 +619,8 @@ function renderSessionList() {
   const by = {};
   const q = (S.sessFilter || '').toLowerCase();
   const match = (s) => !q || `${s.name} ${s.cwd} ${s.profile || ''} ${s.state || ''} ${s.status || ''} ${s.job?.needs || s.job?.detail || ''}`.toLowerCase().includes(q);
-  const shown = S.sessions.filter(match), ids = new Set(shown.map((s) => s.sessionId)), kids = new Map(); // maker → the sessions it made (ccm-send new), in the list
+  const found = S.sessions.filter(match), far = found.filter(isAway).length, scope = S.sessions.some(isAway) ? sessScope() : 'all';
+  const shown = scope === 'all' ? found : found.filter((s) => isAway(s) === (scope === 'remote')), ids = new Set(shown.map((s) => s.sessionId)), kids = new Map(); // maker → the sessions it made (ccm-send new), in the list
   for (const s of shown) if (s.madeById && s.madeById !== s.sessionId && ids.has(s.madeById)) { if (!kids.has(s.madeById)) kids.set(s.madeById, []); kids.get(s.madeById).push(s); }
   const nested = new Set([...kids.values()].flat().map((s) => s.sessionId));
   for (const s of shown) if (!nested.has(s.sessionId)) (by[bucket(s)] ||= []).push(s); // a maker missing from the list (ended, filtered): its sessions stay where they are, with ↳
@@ -619,6 +629,8 @@ function renderSessionList() {
   group('작업 중', by.working || []);
   group('완료', by.done || []);
   group('지난 대화', by.other || []); // only its transcript is left
+  sessHead(scope, found.length - far, far, shown);
+  if (!shown.length) list.append(el('div', { class: 'empty', text: q ? '찾는 세션이 없습니다' : '이 범위에 세션이 없습니다' }));
   renderCleanupBtn(); renderArchiveBtn();
   if (S.booted && !cur()) drawHome();
 }
