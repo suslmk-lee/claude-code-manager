@@ -32,7 +32,7 @@ const canFork = (s) => !!s?.file && !foreign(s) && s.profile === 'default';
 let forking = false;
 // a folder that is no git repository (one that holds several, a plain folder) has no worktree: the same folder is offered instead
 async function forkFrom(s, uuid, worktree) {
-  if (await forkOnce(s, uuid, worktree) === 'norepo' && await askConfirm(`이 세션의 폴더는 git 저장소가 아니라 별도 작업 폴더를 만들 수 없습니다.\n${shortPath(s.cwd)}\n\n같은 폴더에서 포크할까요? 파일은 원래 세션과 함께 쓰게 됩니다.`, { title: '포크', ok: '같은 폴더에서 포크', danger: false })) forkOnce(s, uuid, false);
+  if (await forkOnce(s, uuid, worktree) === 'norepo' && await askConfirm(`이 세션의 폴더는 git 저장소가 아니라 코드 사본 (별도 작업 폴더) 을 만들 수 없습니다.\n${shortPath(s.cwd)}\n\n대신 원래 세션이 일하던 이 폴더에서 새 세션을 열까요?\n대화만 복사되고 파일은 두 세션이 함께 씁니다. 두 세션이 같은 파일을 동시에 고치면 서로 덮어쓸 수 있습니다.`, { title: '포크', ok: '이 폴더에서 열기', danger: false })) forkOnce(s, uuid, false);
 }
 async function forkOnce(s, uuid, worktree) {
   if (forking) return;
@@ -47,7 +47,7 @@ async function forkOnce(s, uuid, worktree) {
     alert(`포크는 만들었지만 목록에 아직 나오지 않습니다: ${name}`);
   } finally { forking = false; document.body.classList.remove('forking'); }
 }
-const FORK_WAYS = [[false, '같은 폴더에서', '파일을 원래 세션과 함께 씁니다'], [true, '별도 작업 폴더에서', '마지막 커밋에서 갈라진 git worktree · 저장 안 한 변경은 빠집니다']];
+const FORK_WAYS = [[false, '같은 폴더에서', '원래 세션이 일하던 폴더 그대로 · 대화만 복사되고 파일은 두 세션이 함께 씁니다'], [true, '별도 작업 폴더에서', '코드 사본을 따로 만들어 서로 겹치지 않습니다 (git worktree · 마지막 커밋 기준, 커밋 안 한 변경은 빠짐) · git 저장소에서만']];
 const forkBtn = (s, uuid) => (uuid && canFork(s) ? el('button', { class: 'fork-btn', 'aria-label': '여기서 포크', 'data-tip': '여기서 포크\n이 답변까지의 대화로 새 세션을 시작합니다. 지금 세션은 그대로입니다', onclick: (e) => pickMenu(e.currentTarget, [{ title: '여기서 포크' }, ...FORK_WAYS.map(([wt, text, note]) => ({ text, note, fn: () => forkFrom(s, uuid, wt) }))]) }, svgIcon(ICON.fork), '포크') : null);
 
 function turnEl(t, s) { // s: the session, for 포크 under an answer
