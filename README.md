@@ -216,6 +216,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Then `dist/` keeps the installers of the newest 3 versions (`scripts/prune-dist.js`; only released ones are removed).
   The Windows Setup exe (+ `.sha256`) is attached by CI (`.github/workflows/release-windows.yml`) when a release is published, or by
   hand with a `tag` to backfill; a local Windows `npm run release` would mint a different version.
+- **Weekly release** — since v0.2.20 one release a week, Friday 18:00; in between, work is only pushed to dev (a bug fix may go out at once).
+  `scripts/weekly-release.sh`, run by a launchd agent on the Mac that holds the signing certificate (`~/Library/LaunchAgents/com.ccm.weekly-release.plist`,
+  `StartCalendarInterval` Weekday 5 · Hour 18, log `~/Library/Logs/ccm-weekly-release.log`), skips a week with no commit since the last tag;
+  otherwise it starts a background Claude session 「주간 릴리즈 MM-DD」 with `scripts/weekly-release.md`: tests, a DEV start, the notes
+  draft — then it asks, and releases only after the user answers in that session.
 - **목록 새로고침** — file changes call `refreshSessions` (app.js): changes during a read make one more read, and nothing is redrawn when
   the list and what is on screen are the same (a minute's tick moves 「5분 전」). Endless animations run in `steps()`, about 30 a second,
   and move by transform only: each frame redraws the whole window.
