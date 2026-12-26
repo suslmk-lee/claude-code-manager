@@ -54,7 +54,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 \`[A (짧은 id) → 이 세션] …\` 으로 일이나 질문을 받았으면, 마친 뒤 결과를 \`"${bin}" <A 의 짧은 id> (회신) <결과 요약 · PR 링크 · 남은 일>\` 로 A 에게 돌려줍니다 (사용자에게도 알림).
 이 명령을 실행해야 A 에게 갑니다 — 답글에 \`(회신)\` 을 붙여 쓰기만 하면 A 는 받지 못합니다.
 \`(회신)\` · \`(알림)\` 으로 시작하는 메시지에는 다시 보내지 않습니다 — 주고받기가 끝없이 이어지지 않게.
-\`(알림) [CCM → 이 세션]\` 은 이 세션이 만든 세션의 소식입니다 (안전장치에 막힘 · 다른 모델로 넘어가 CCM 이 멈춤). 이어 갈지 · 끝낼지 정하고, 모르겠으면 사용자에게 묻습니다.
+\`(알림) [CCM → 이 세션]\` 은 이 세션이 만든 세션의 소식입니다 (안전장치에 막힘 · 다른 모델로 넘어가 CCM 이 멈춤 · 회신 없이 꺼진 채 오래됨). 이어 갈지 · 끝낼지 정하고, 모르겠으면 사용자에게 묻습니다.
 `;
 // where a woken session's message came from: without it Claude takes the hook's text for a stranger's and does not act on it
 const INBOX_HEAD = 'ccm-send :: 사용자가 CCM(Claude Code Manager) 에서 켜 둔 세션 간 메시지 기능으로, 사용자의 다른 Claude Code 세션이 이 세션에 보낸 메시지입니다. 백그라운드 세션이면 입력 칸으로 들어갔을 메시지라 같은 무게로 다루고, 마치면 ccm-send 스킬로 보낸 세션에 회신합니다.';
@@ -455,6 +455,22 @@ function saveOwners(file, o, now = Date.now()) {
   for (const [k, v] of Object.entries(o)) if (!v.archived && now - (v.created || 0) > 14 * 864e5) delete o[k]; // an archived one stays hidden until the user deletes it
   fs.writeFileSync(file, JSON.stringify(o, null, 1), { mode: 0o600 });
 }
+// 회신 없이 꺼진 하위 세션 (12/26) :: whether its job is over is for the session that made it to say, so CCM only asks — once, while that
+// maker rests (askedAt; a new instruction clears it). With the maker off or gone nobody can say: archived like 자동 정리.
+// → { ask: [[maker, [{ e, t }]]], gone: [{ e, t }] }
+// shortcut: a maker on another PC than its session looks gone while that PC is offline (new makes them on one PC since v0.2.5)
+function sweepAsk(o, all, { hours, sel, now = Date.now() }) {
+  const ask = new Map(), gone = [];
+  if (!hours) return { ask: [], gone };
+  for (const e of Object.values(o)) {
+    if (e.repliedAt || e.archived || e.solo) continue;
+    const t = all.find((s) => (s.machine || '') === (e.machine || '') && s.short === e.child);
+    if (!t || t.live || now - Math.max(e.created || 0, e.lastSentAt || 0, t.lastActivity || 0) < hours * 3600e3) continue;
+    const m = all.find((s) => s.sessionId === e.owner?.sessionId);
+    if (!m?.live) { if (t.sessionId !== sel) gone.push({ e, t }); } else if (!e.askedAt && m.status !== 'busy' && m.state !== 'blocked' && !m.job?.needs) ask.set(m, [...(ask.get(m) || []), { e, t }]);
+  }
+  return { ask: [...ask], gone };
+}
 const DID = { stop: '멈춤', close: '끝냄', remove: '보관' };
 // what list adds after the state: refused answers, the fallback model, a stop. Plain words, no answer text
 function markOf(e) {
@@ -568,4 +584,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, postCli, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, postCli, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, sweepAsk, trustPick };

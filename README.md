@@ -469,7 +469,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   remove it (messages still pass). 「다시 묶기」 in the same menu puts it back. A running maker hears of both by (알림).
   보관 (sessions made by `new` only): `ccm-send remove <session> [reason]` by its maker, 「보관」 in its menu by the user, or 자동 정리 —
   every 10 min, a session that sent its maker a `(회신)` and then had no message in and no activity for 24 h (설정 › 세션: 끔 ·
-  6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. It ends (Codex · agy with their tab), its
+  6 · 12 · 24 · 72), skipping one that works, waits for an answer or is the tab on screen. One that is off without a `(회신)` for
+  as long is the maker's call (`sweepAsk`): a resting maker gets one (알림) listing them — remove, send on, or leave; a new instruction
+  lets it be asked again — and with the maker off or gone it is archived the same way. It ends (Codex · agy with their tab), its
   tab closes (remove: even the one on screen), and it leaves the list, ccm-send list, 폰 원격 and CCMy (`archived` in
   ccmsend-owners.json, kept past the 14 days); the transcript stays. 세션 목록 › 보관함 lists them with 꺼내기 and 완전 삭제 (the
   user's only way to delete a transcript, as before); a message to one takes it out, wakes it and says who archived it) and puts

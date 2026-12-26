@@ -115,7 +115,7 @@ function sendTab() { // ccm-send new 로 만든 세션 (src/ccmsend.js)
   return el('div', {}, setHead('하위 세션', '세션이 ccm-send new 로 만들어 일을 맡긴 세션입니다.'),
     setRow('일에 맞는 모델 고르기', '일을 맡기는 세션이 모델을 고릅니다. 끄면 항상 기본 모델입니다.', lookSwitch('sendPickModels', true, (on) => api.ccmsendPickModels(on).catch(() => {})), '사용자가 말한 모델은 켜고 끄는 것과 상관없이 그대로 씁니다. Fable 은 편성표에서 추천만 합니다.'),
     setRow('다른 모델로 넘어가면 멈추기', '답이 안전장치에 막혀 모델이 바뀌면 멈추고 알립니다. 끄면 알림만 합니다.', lookSwitch('sendAutoStop', true, (on) => api.ccmsendAutoStop(on).catch(() => {})), 'Claude Code 가 막힌 답을 다른 모델로 바꿔 계속하면, CCM 이 그 자리에서 멈추고 만든 세션과 이 PC 에 알립니다. 이어 갈지는 만든 세션이나 사용자가 정합니다.'),
-    setRow('끝난 세션 정리', '회신한 뒤 이 시간 동안 새 지시가 없으면 보관합니다.', setPick([[0, '끔'], [6, '6시간'], [12, '12시간'], [24, '24시간'], [72, '72시간']], LOOK.sendArchiveHours ?? 24, (h) => { LOOK.sendArchiveHours = h; applyLook(); api.ccmsendArchiveHours(h).catch(() => {}); }),
+    setRow('끝난 세션 정리', '회신한 뒤 이 시간 동안 새 지시가 없으면 보관합니다. 회신 없이 꺼진 세션은 맡긴 세션에 한 번 물어보고, 맡긴 세션도 꺼져 있으면 보관합니다.', setPick([[0, '끔'], [6, '6시간'], [12, '12시간'], [24, '24시간'], [72, '72시간']], LOOK.sendArchiveHours ?? 24, (h) => { LOOK.sendArchiveHours = h; applyLook(); api.ccmsendArchiveHours(h).catch(() => {}); }),
       '기본은 24시간입니다. 만든 세션에 (회신) 을 보낸 뒤 지시도 활동도 없으면 끝내고 보관합니다 (세션 목록 › 보관함). 일하는 중 · 답 기다림 · 지금 화면에 띄운 세션은 건너뜁니다. 대화 기록은 남고, 다시 보내면 꺼내서 켭니다.'));
 }
 const phoneNo = el('p', { class: 'st-p st-no', role: 'status', hidden: '' }); // why the server turned this PC away (it takes 폰 원격 from the main PC only): one node, so it changes under an open page
