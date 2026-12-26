@@ -8,6 +8,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const codex = require('./codex');
 const agy = require('./agy'); // Antigravity CLI 대화 (보기만)
+const samcode = require('./samcode'); // samanda-code 대화
 
 const HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); // the default profile's config dir
 const PROJECTS = path.join(HOME, 'projects');
@@ -442,7 +443,7 @@ const respawnAll = async () => { // every profile's daemon
 };
 
 async function listSessions() {
-  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => []), agy.listSessions().catch(() => [])]);
+  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => []), agy.listSessions().catch(() => []), samcode.listSessions().catch(() => [])]);
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
@@ -573,7 +574,7 @@ function ingest(line, s) {
 
 const { streamLines } = codex;
 async function scanFrom(file, s) {
-  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
+  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : samcode.isSamcode(file) ? (text) => samcode.ingest(text, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
   s.offset = await streamLines(file, s.offset, one);
   return s;
 }
@@ -697,6 +698,7 @@ async function loadTurns(file, sessionId) {
   return mine.turns;
 }
 async function findTranscript(sessionId) {
+  if (/^\d{8}-\d{6}\.\d{3}$/.test(sessionId)) return samcode.find(sessionId); // samanda-code (id = 시작 시각)
   if (!UUID.test(sessionId)) return null;
   for (const p of profiles()) {
     const projects = pdir(p, 'projects');
@@ -705,10 +707,10 @@ async function findTranscript(sessionId) {
       if (fs.existsSync(f)) return f;
     }
   }
-  return (await codex.find(sessionId)) || agy.find(sessionId);
+  return (await codex.find(sessionId)) || (await agy.find(sessionId)) || samcode.find(sessionId);
 }
 // 대화 파일 한 줄 → 차례 (Claude · Codex · agy)
-const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : (line) => ingestTurn(line, turns);
+const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : samcode.isSamcode(file) ? (text) => samcode.ingestTurn(text, turns, ctx) : (line) => ingestTurn(line, turns);
 // 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
 const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }

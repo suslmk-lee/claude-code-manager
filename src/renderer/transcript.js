@@ -147,7 +147,7 @@ sessSearch.onkeydown = async (e) => {
     el('div', { class: 'group-title' }, `대화 검색 "${q}" · ${fmtN(hits.length)}건`, el('button', { class: 'mini', text: '닫기', onclick: () => results.replaceChildren() })),
     ...hits.map((h) => el('div', { class: 'sess hit', 'data-tip': `${shortPath(h.cwd)}\n${h.snippet}`, onclick: () => { closeFlyout(); openTranscriptAt(h.sessionId, h.i); } },
       el('span', { class: 'name', text: h.name }),
-      el('span', { class: 'detail' }, el('span', { class: 'role ' + h.role, text: { user: '나', assistant: { codex: 'Codex', agy: 'Antigravity' }[S.sessions.find((x) => x.sessionId === h.sessionId)?.provider] || 'Claude', tool: '도구', result: '결과', meta: 'recap' }[h.role] || h.role }), ' ', h.snippet),
+      el('span', { class: 'detail' }, el('span', { class: 'role ' + h.role, text: { user: '나', assistant: { codex: 'Codex', agy: 'Antigravity', samcode: 'samanda-code' }[S.sessions.find((x) => x.sessionId === h.sessionId)?.provider] || 'Claude', tool: '도구', result: '결과', meta: 'recap' }[h.role] || h.role }), ' ', h.snippet),
       el('span', { class: 'links' }),
       el('span', { class: 'age', text: h.ts ? h.ts.slice(5, 10) : '' }))));
 };

@@ -1381,6 +1381,7 @@ html .acct-two nav button[aria-current] { background:color-mix(in srgb, var(--fg
 #addr-acts button.br-bg .br-act { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
 @media (prefers-reduced-motion: reduce) { #addr-acts button.br-bg .ring { animation:none; } }
 .pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */
+.pbadge.samcode { background:color-mix(in srgb, #4075ee 22%, transparent); color:color-mix(in srgb, #4075ee 60%, var(--fg)); } /* samanda-code 대화 (CI :: 천지인 고리의 파랑, who-icons/samcode.png) */
 .pbadge.agy { background:color-mix(in srgb, #a855f7 22%, transparent); color:color-mix(in srgb, #a855f7 55%, var(--fg)); } /* Antigravity CLI 대화 (Mate 의 파랑과 겹치지 않게 보라) */
 .pbadge.mate { background:color-mix(in srgb, #4aa3df 22%, var(--panel)); color:#4aa3df; cursor:help; } /* Mate 팀앱이 실행한 세션 */
 

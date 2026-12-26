@@ -10,6 +10,9 @@ const isCodex = (file) => !!file && path.resolve(file).startsWith(SESSIONS + pat
 
 // Streams complete lines from `start`; resolves with the byte offset just past the last complete line.
 async function streamLines(file, start, onLine) {
+  if (require('./samcode').isSamcode(file)) { // samanda-code (src/samcode.js) :: 대화가 줄바꿈 없는 JSON 한 덩이로 통째 다시 쓰인다 → 통째로 (읽는 쪽이 이미 낸 것을 거름)
+    const text = await fsp.readFile(file, 'utf8'); if (text) onLine(text); return Buffer.byteLength(text);
+  }
   if (file.endsWith('.zst')) { // 오래된 세션은 Codex 가 zstd 로 묶어 둔다 (rollout-….jsonl.zst) :: 다시 쓰이지 않으니 처음부터 한 번 (offset = 묶인 파일 크기). 조금씩 풀어 줄마다: 통째로 풀면 크기의 3배를 쓰고, 512MB 가 넘으면 글자열이 되지 못함
     if (start) return (await fsp.stat(file)).size;
     let parts = []; // the pieces of a line cut between chunks

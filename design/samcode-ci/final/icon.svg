@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="c5-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172036"/>
+      <stop offset="100%" stop-color="#0B0F1B"/>
+    </linearGradient>
+    <radialGradient id="c5-glow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#4075EE" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0B0F1B" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Official Quantum C&S RGB sweep: Green (left) -> Red (mid) -> Blue (right) -->
+    <linearGradient id="c5-rgb" x1="0%" y1="55%" x2="100%" y2="45%">
+      <stop offset="0%" stop-color="#79C743"/>
+      <stop offset="48%" stop-color="#DF3655"/>
+      <stop offset="100%" stop-color="#4075EE"/>
+    </linearGradient>
+    <linearGradient id="c5-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#79C743" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#DF3655" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#4075EE" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="c5-dot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6092FF"/>
+      <stop offset="100%" stop-color="#4075EE"/>
+    </linearGradient>
+    <linearGradient id="c5-prompt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2ECFF"/>
+    </linearGradient>
+    <clipPath id="c5-clip">
+      <rect x="0" y="0" width="512" height="512" rx="114" ry="114"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#c5-clip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#c5-bg)"/>
+    <rect x="0" y="0" width="512" height="512" fill="url(#c5-glow)"/>
+    <rect x="5" y="5" width="502" height="502" rx="109" ry="109" fill="none" stroke="url(#c5-rim)" stroke-width="10"/>
+
+    <!-- Quantum C&S RGB Gradient Ring reforged as a faceted < > Code-Q bracket -->
+    <path d="M 382 282 L 414 234 L 330 104 L 172 104 L 86 244 L 172 384 L 266 384"
+          fill="none"
+          stroke="url(#c5-rgb)"
+          stroke-width="48"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+
+    <!-- Signature Quantum Blue dot (천 · 원점) -->
+    <circle cx="380" cy="378" r="42" fill="url(#c5-dot)"/>
+
+    <!-- Bold white terminal prompt (>) centered optically inside the Quantum Code-Q -->
+    <path d="M 212 184 L 292 244 L 212 304"
+          fill="none"
+          stroke="url(#c5-prompt)"
+          stroke-width="44"
+          stroke-linecap="round"
+          stroke-linejoin="round"/>
+  </g>
+</svg>

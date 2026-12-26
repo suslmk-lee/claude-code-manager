@@ -6,8 +6,8 @@ const SQ = { msgs: [], fold: localStorage.getItem('squadFold') === '1', key: '',
 const kidsOf = (id) => S.sessions.filter((x) => x.madeBy && x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
 const SQ_SAY = { need: '입력 대기', work: '작업 중', done: '완료', idle: '쉬는 중', off: '꺼짐' };
-const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : x.profile === 'samanda' ? 'SAMANDA' : 'Claude');
-const sqLogo = (cli) => `who-icons/${cli.toLowerCase()}.png`; // the 새 세션 「누구로」 card icons
+const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : isSamcode(x) ? 'samanda-code' : x.profile === 'samanda' ? 'SAMANDA' : 'Claude');
+const sqLogo = (cli) => `who-icons/${cli === 'samanda-code' ? 'samcode' : cli.toLowerCase()}.png`; // the 새 세션 「누구로」 card icons
 const sqAct = (x, st) => {
   const d = x.job?.detail || x.lastPrompt || x.job?.intent || '';
   return String(st === 'need' ? `? ${x.job?.needs || d || '답을 기다립니다'}` : st === 'work' ? `▸ ${d || '작업 중'}` : st === 'done' ? `✓ ${d || '끝났습니다'}`
@@ -88,7 +88,7 @@ const STAGE = ['지시', '작업', '질문', '회신'], STAGE_X = [8, 31, 57, 84
 const stageAt = (st) => ({ work: 1, need: 2, done: 3 }[st] ?? 0);
 // 12 × 16 pixel characters, one per 편성표 role (hair, shirt, what they wear); a session without a role has its CLI's shirt
 const GUYS = { 구현: ['#c65a2e', '#6b4fb3', 'phones'], 테스트: ['#3b2c25', '#e8edf2', 'goggles'], 검토: ['#7a5b3a', '#2f6f8f', 'glasses'], 조사: ['#4a3a2a', '#8a7a3c', 'hat'], 문서: ['#2a2a33', '#b0485e', 'beret'],
-  Claude: ['#5a4030', '#d97757'], Codex: ['#2f2f36', '#7f8b99'], agy: ['#4a3a2a', '#4285f4'], SAMANDA: ['#2a2a33', '#e0405f'] };
+  Claude: ['#5a4030', '#d97757'], Codex: ['#2f2f36', '#7f8b99'], agy: ['#4a3a2a', '#4285f4'], SAMANDA: ['#2a2a33', '#e0405f'], 'samanda-code': ['#172036', '#4075ee'] };
 const WEAR = { // [x, y, w, h, colour]
   phones: [[3, 0, 6, 1, '#20242e'], [1, 3, 1, 3, '#4cc9d6'], [10, 3, 1, 3, '#4cc9d6']],
   goggles: [[2, 4, 8, 1, '#4cc9d6'], [4, 4, 1, 1, '#0d3a40'], [7, 4, 1, 1, '#0d3a40'], [5, 7, 2, 5, '#c5cdd6']],

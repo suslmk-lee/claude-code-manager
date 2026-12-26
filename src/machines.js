@@ -15,7 +15,7 @@ const TARGET = /^(?!-)([A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+$/; // user@host 또는 
 const TS_IP = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/, isTail = (h) => TS_IP.test(h) || h.endsWith('.ts.net'); // Tailscale: 100.64.0.0/10 · MagicDNS
 const PROF = /^@([A-Za-z0-9_-]{1,24})(?:\/([A-Za-z0-9_.-]+))?$/;
 let SSH = fs.existsSync('/usr/bin/ssh') ? '/usr/bin/ssh' : 'ssh';
-const BUNDLE = ['winproc.js', 'codex.js', 'agy.js', 'data.js', 'ccmshow.js', 'ccmsend.js', 'skills.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
+const BUNDLE = ['winproc.js', 'codex.js', 'agy.js', 'samcode.js', 'data.js', 'ccmshow.js', 'ccmsend.js', 'skills.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
 const STAMP = crypto.createHash('sha256').update(Buffer.concat(BUNDLE.map(([, b]) => b))).digest('hex').slice(0, 16); // 올린 판이 다르면 다시 올린다
 
 let file = null, hooks = { changed() {}, event() {} }, running = false;

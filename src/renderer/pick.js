@@ -102,5 +102,5 @@ function pickSlash(ta, where) {
   };
 }
 // which AI, and on which PC: the same marks wherever a session is listed
-const pickWho = (s) => el('img', { class: 'who', src: `who-icons/${cliKey(s)}.png`, alt: { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', samanda: 'SAMANDA' }[cliKey(s)] });
+const pickWho = (s) => el('img', { class: 'who', src: `who-icons/${cliKey(s)}.png`, alt: { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', samanda: 'SAMANDA', samcode: 'samanda-code' }[cliKey(s)] });
 const pickPc = (s) => (isAway(s) ? el('span', { class: 'pc', 'data-tip': `원격 PC ${s.machine || s.profile.slice(1)} 에서 도는 세션` }, svgIcon(ICON.pc), s.machine || s.profile.slice(1).split('/')[0]) : null);

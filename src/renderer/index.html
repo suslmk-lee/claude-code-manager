@@ -72,13 +72,14 @@
   <dialog id="dlg-new" class="glass">
     <form method="dialog">
       <button value="ok" style="display:none" aria-hidden="true" tabindex="-1"></button> <!-- default submit: Enter confirms -->
-      <input type="hidden" id="new-mode" value="bg"> <!-- bg · chat · team · samanda · codex · agy: 누구로 + 실행 방식 -->
+      <input type="hidden" id="new-mode" value="bg"> <!-- bg · chat · team · samanda · codex · agy · samcode: 누구로 + 실행 방식 -->
       <div class="ns-head"><span class="ns-ic"><span class="ic-plus"></span></span><div><h3>새 세션</h3><small id="new-sum"></small></div></div>
       <div class="ns-sec">누구로</div>
       <div class="ns-who" id="new-who">
         <button type="button" data-w="claude"><span class="wic"><img src="who-icons/claude.png" alt=""></span><span class="radio"></span><b>Claude</b><small>프로필 · 세 가지 방식</small></button>
         <button type="button" data-w="samanda" hidden><span class="wic"><img src="who-icons/samanda.png" alt="" class="round"></span><span class="radio"></span><b>SAMANDA</b><small>게이트웨이 프로필</small></button>
         <button type="button" data-w="codex" hidden><span class="wic"><img src="who-icons/codex.png" alt=""></span><span class="radio"></span><b>Codex</b><small>OpenAI CLI</small></button>
+        <button type="button" data-w="samcode" hidden><span class="wic"><img src="who-icons/samcode.png" alt=""></span><span class="radio"></span><b>samanda-code</b><small>SAMANDA CLI</small></button>
         <button type="button" data-w="agy" hidden><span class="wic"><img src="who-icons/agy.png" alt=""></span><span class="radio"></span><b>agy</b><small>Antigravity CLI</small></button>
       </div>
       <div class="ns-row top"><span class="cap">실행 방식</span><div>
@@ -117,7 +118,7 @@
         <label class="no-codex"><span id="new-permission-cap">권한 모드</span> <select id="new-permission">
           <option value="">기본값</option><option>auto</option><option>acceptEdits</option><option>plan</option><option>manual</option><option>dontAsk</option><option>bypassPermissions</option>
         </select></label>
-        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 묻지 않고 실행</option><option value="ask">그 CLI 설정대로 (Codex ~/.codex/config.toml · agy Auto)</option></select></label>
+        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 묻지 않고 실행</option><option value="ask">그 CLI 설정대로 (Codex ~/.codex/config.toml · agy Auto · samanda-code 묻기)</option></select></label>
         <label class="no-team no-codex">Agent <input id="new-agent" placeholder="claude (기본)" autocomplete="off"></label>
       </div>
       </div>

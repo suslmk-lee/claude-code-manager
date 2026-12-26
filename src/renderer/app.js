@@ -664,10 +664,12 @@ function linksLabel(job) {
 const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의 세션 (src/machines.js): 폴더 · git 은 그 PC 에 있다
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
-const isAgy = (s) => s?.provider === 'agy'; // Antigravity CLI 대화 (src/agy.js) :: 대화 · 통계 보기만 (1단계)
-const agentName = (s) => (isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude'); // who works in that session (browser pane: who drives it)
-const foreign = (s) => isCodex(s) || isAgy(s); // Claude 가 아닌 세션 :: CCMy · 메모리 · Claude 한도 · 채팅 없음
-const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude';
+const isAgy = (s) => s?.provider === 'agy';
+const isSamcode = (s) => s?.provider === 'samcode';
+let SAMCODE_PROMPT = false; // 이 PC 의 samanda-code 가 -i 첫 프롬프트를 받는지 (새 세션 창을 열 때 확인) // samanda-code 대화 (src/samcode.js) :: 터미널 탭 · 이어하기 (-r) · 대화 · 통계 // Antigravity CLI 대화 (src/agy.js) :: 대화 · 통계 보기만 (1단계)
+const agentName = (s) => (isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : isSamcode(s) ? 'samanda-code' : 'Claude'); // who works in that session (browser pane: who drives it)
+const foreign = (s) => isCodex(s) || isAgy(s) || isSamcode(s); // Claude 가 아닌 세션 :: CCMy · 메모리 · Claude 한도 · 채팅 없음
+const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : isSamcode(s) ? 'samanda-code' : 'Claude';
 // Mate 팀앱 「Claude 작업」 탭이 실행한 세션 (data.js mate): 이어 쓸 수는 있지만 여기서 쓴 내용은 Mate 화면에 안 나옴
 const MATE_NOTE = 'Mate 팀앱 「Claude 작업」 탭이 실행한 세션입니다. 여기서 이어 쓴 내용은 Mate 화면에 보이지 않으니, 같은 세션에 Mate 와 동시에 지시하지 마세요.';
 const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate', 'data-tip': MATE_NOTE }) : null;
@@ -676,9 +678,10 @@ const subTip = (s) => s.fork ? `포크 :: 「${S.sessions.find((x) => x.sessionI
 const subTwig = (s) => { if (!s.madeBy && !s.fork) return null; const i = svgIcon(s.fork ? ICON.fork : ICON.twig); i.classList.add('twig'); i.dataset.tip = subTip(s); return i; };
 const SUBTREE = { mid: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/><path d="M5 12v18"/>', last: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/>' };
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' })
-  : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
-const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
-const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : s.profile === 'samanda' ? 'samanda' : 'claude');
+  : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' })
+  : isSamcode(s) ? el('span', { class: 'pbadge samcode', text: 'samanda-code', 'data-tip': 'samanda-code 대화 · 터미널 탭에서 실행 · 이어가기 (-r)' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
+const TAB_LOGO = { claude: 'Claude Code 세션', codex: 'Codex CLI 세션', agy: 'Antigravity CLI 대화', samanda: 'SAMANDA 프로필', samcode: 'samanda-code 대화' }; // who-icons/<key>.png — the 새 세션 「누구로」 card icons
+const cliKey = (s) => (isCodex(s) ? 'codex' : isAgy(s) ? 'agy' : isSamcode(s) ? 'samcode' : s.profile === 'samanda' ? 'samanda' : 'claude');
 // 탭 맨 앞: 에이전트 로고가 상태 점을 겸함 — 작업 중이면 둘레를 호가 돌고, 입력 대기 · 완료는 테두리 색, 꺼지면 흑백. ⌘ 를 누르고 있으면 오른쪽 아래에 번호
 // the turning ring of a working tab (style.css .arc): 33 steps drawn side by side, once per colour and shape, again when the theme's colours change
 function arcStrips() {
@@ -735,7 +738,7 @@ function renderUsageStrip(box, u) {
   }), u.fallback ? el('span', { class: 'ug ug-note', text: u.scoped?.length ? '⚠ 오래된 값' : '⚠ 모델별 한도 못 읽음',
     'data-tip': `${u.fallback}\n${u.scoped?.length ? '' : '지금 값은 상태줄 캐시에서 온 것이라 모델별 한도(Fable 등)가 없습니다.\n'}${u.fetchedAt ? `마지막 갱신 ${fmtAgo(u.fetchedAt)}\n` : ''}세션에서 /usage 를 한 번 열면 갱신됩니다. 계속되면 /login 을 다시 해 주세요.` }) : null].filter(Boolean));
 }
-function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isAgy(cur())) agyUsage().then((u) => renderUsageStrip(box, u)); else if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
+function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isSamcode(cur())) return box; /* samanda-code :: 한도 정보 없음 */ if (isAgy(cur())) agyUsage().then((u) => renderUsageStrip(box, u)); else if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
 // Codex 계정 한도 :: Codex 기록의 token_count.rate_limits (Codex /status 와 같은 값), 가장 최근에 기록된 세션 것. 창 길이로 5h · 7d 를 붙인다
 function codexUsage() {
   const l = S.sessions.filter((s) => isCodex(s) && s.codexLimits).map((s) => s.codexLimits).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
@@ -757,7 +760,7 @@ async function agyUsage() {
   const l = await agyUsageCache.p, win = (w) => ({ weekly: '7d', daily: '1d' }[w] || w);
   return l && { cli: 'agy', fetchedAt: l.at, scoped: l.windows.map((w) => ({ ...w, label: `${w.name.replace(/ Models?$/, '')} ${win(w.window)}`, desc: `agy ${w.name} ${win(w.window)} 한도` })) };
 }
-setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
+setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur()) || isSamcode(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
 function statusLine(s) {
   const sep = () => el('span', { class: 'sl-sep', text: '|' });
   const line = el('div', { class: 'statusline' });
@@ -944,7 +947,8 @@ async function endTerminal(s, here, tab) { // tab: the Claude runs in this app's
 
 // ---------- embedded terminal ----------
 function attachArgs(s) {
-  if (isAgy(s)) return s.local ? s.args : s.live ? null : ['--conversation', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (agy 도 붙기가 없음)
+  if (isAgy(s)) return s.local ? s.args : s.live ? null : ['--conversation', s.sessionId];
+  if (isSamcode(s)) return s.local ? s.args : s.live ? null : ['-r', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 // 다른 곳에서 실행 중이면 보기만 (agy 도 붙기가 없음)
   if (isCodex(s)) return s.local ? s.args : s.live ? null : ['--no-daemon', 'resume', s.sessionId]; // 다른 곳에서 실행 중이면 보기만 (Codex 는 붙기가 없음)
   if (s.local) return s.args;
   if (typeof CH !== 'undefined' && CH.has(s.sessionId)) return null; // an SDK chat owns this session; no TUI exists
@@ -1423,9 +1427,9 @@ const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effor
 // #new-mode 는 둘을 합친 값 (bg · chat · team · samanda · codex · agy) 이라 시작하는 쪽 (dlg.onclose) 은 그대로. 협업 모드 (실험 기능
 // 'team') draws the team as its four panes — the lead is set here (persona · model · Effort), the members are the lead's to make —
 // and moves the name down next to the first directive
-const WHO_OF = { bg: 'claude', chat: 'claude', team: 'claude', samanda: 'samanda', codex: 'codex', agy: 'agy' };
-const WHO_NAME = { claude: 'Claude', samanda: 'SAMANDA', codex: 'Codex', agy: 'agy' };
-const RUN_NAME = { bg: '백그라운드', chat: '챗', team: '협업', samanda: '터미널 탭', codex: '터미널 탭', agy: '터미널 탭' };
+const WHO_OF = { bg: 'claude', chat: 'claude', team: 'claude', samanda: 'samanda', codex: 'codex', agy: 'agy', samcode: 'samcode' };
+const WHO_NAME = { claude: 'Claude', samanda: 'SAMANDA', codex: 'Codex', agy: 'agy', samcode: 'samanda-code' };
+const RUN_NAME = { bg: '백그라운드', chat: '챗', team: '협업', samanda: '터미널 탭', codex: '터미널 탭', agy: '터미널 탭', samcode: '터미널 탭' };
 const RUN_DESC = { // constant markup (innerHTML)
   bg: '<code>claude --bg</code> · CCM 을 꺼도 계속 돌고, 언제든 다시 붙습니다',
   chat: '앱 안에서 말풍선으로 대화합니다 (SDK) · 터미널 없이',
@@ -1433,8 +1437,9 @@ const RUN_DESC = { // constant markup (innerHTML)
   samanda: '데몬 없이 이 탭에서 <code>claude-samanda</code> 를 바로 실행 · CCM 을 끄면 같이 끝나고, 대화는 이어가기로',
   codex: '이 탭에서 <code>codex</code> 를 바로 실행 · 끝난 뒤 다시 켜면 <code>codex resume</code>',
   agy: '이 탭에서 <code>agy</code> 를 바로 실행 · 모델은 그 화면의 <code>/model</code> 로',
+  samcode: '이 탭에서 <code>samanda-code</code> 를 바로 실행 · 끝난 뒤 다시 켜면 <code>samanda-code -r</code>',
 };
-const GO = { bg: '백그라운드로 시작', chat: '챗 시작', team: '팀 시작', samanda: 'SAMANDA 시작', codex: 'Codex 시작', agy: 'agy 시작' };
+const GO = { bg: '백그라운드로 시작', chat: '챗 시작', team: '팀 시작', samanda: 'SAMANDA 시작', codex: 'Codex 시작', agy: 'agy 시작', samcode: 'samanda-code 시작' };
 let claudeRun = 'bg'; // 누구로 › Claude 로 돌아오면 고르던 실행 방식
 const PERSONAS = {
   lead: { name: '팀장', text: '너는 이 팀의 팀장이다. 일을 쪼개 팀원을 만들어 맡기고, 결과를 읽고 검토해 다음 지시를 내린다. 직접 코드를 고치기보다 나누고 합친다.' },
@@ -1461,9 +1466,9 @@ function teamFields() {
   $('#new-team').hidden = !on;
   for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
-  for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || m === 'agy' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만 · agy :: 이름 · 첫 프롬프트만
+  for (const x of form.querySelectorAll('.no-codex')) x.hidden = m === 'codex' || m === 'agy' || m === 'samcode' || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만 · agy :: 이름 · 첫 프롬프트만
   $('#new-model').closest('label').hidden = m === 'agy'; // agy 모델은 그 TUI 의 /model 로
-  for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex' && m !== 'agy'; // 권한 (YOLO) :: Codex · agy
+  for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex' && m !== 'agy' && m !== 'samcode'; // 권한 (YOLO) :: Codex · agy · samanda-code (-auto)
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
   const cx = m === 'codex', codexIds = CODEX_MODELS.map((o) => o.value);
   drawProfiles(who);
@@ -1480,6 +1485,7 @@ function teamFields() {
   $('#new-ok').replaceChildren(svgIcon(ICON.play), GO[m]); $('#new-ok').classList.toggle('team', on);
   $('#new-bg-hint').hidden = m !== 'bg';
   $('#new-adv').hidden = m === 'agy'; // agy: 이름 · 첫 프롬프트만
+  $('#new-prompt-label').hidden = m === 'samcode' && !SAMCODE_PROMPT; // v0.1.6 이하의 samanda-code 는 첫 프롬프트를 인자로 받지 않음 (탭에서 직접)
   if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS.lead.text;
   drawTeam(); nsSummary();
 }
@@ -1496,7 +1502,7 @@ function nsSummary() {
   $('#new-sum').replaceChildren(`${cwd ? baseName(cwd) : '폴더를 고르세요'} 에서 · `, ...(away ? [el('b', { text: S.profiles.find((p) => p.id === ps.value)?.name || ps.value }), ' 의 '] : []),
     el('b', { text: WHO_NAME[WHO_OF[m]] }), ' · ', el('b', { text: RUN_NAME[m] }));
   const v = (id) => $(id).value.trim();
-  $('#new-adv-sum').textContent = (m === 'codex' || m === 'agy' ? [m === 'codex' ? v('#new-model') || '기본 모델' : '', v('#new-codex-yolo') === 'ask' ? `${WHO_NAME[m]} 설정대로` : 'YOLO']
+  $('#new-adv-sum').textContent = (m === 'codex' || m === 'agy' || m === 'samcode' ? [m !== 'agy' ? v('#new-model') || '기본 모델' : '', v('#new-codex-yolo') === 'ask' ? `${WHO_NAME[m]} 설정대로` : 'YOLO']
     : [v('#new-model') || '기본 모델', !$('#new-effort').disabled && v('#new-effort') ? `Effort ${v('#new-effort')}` : '', v('#new-permission') ? `권한 ${v('#new-permission')}` : '권한 기본',
       m !== 'team' && v('#new-agent') ? `Agent ${v('#new-agent')}` : '', m === 'team' && v('#new-member-model') ? `팀원 ${v('#new-member-model')}` : '']).filter(Boolean).join(' · ');
 }
@@ -1536,6 +1542,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   if (ps.value === 'samanda') { if (WHO_OF[$('#new-mode').value] === 'claude') $('#new-mode').value = 'samanda'; ps.dataset.prev = ''; }
   $('#new-adv-body').hidden = true; $('#new-adv').setAttribute('aria-expanded', 'false'); // 세부 설정은 접어 둔 채로
   api.agyBin().then((b) => { $('#new-who [data-w="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
+  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; $('#new-who [data-w="samcode"]').hidden = !b; if (!b && $('#new-mode').value === 'samcode') { $('#new-mode').value = 'bg'; teamFields(); } });
   api.codexBin().then(async (b) => { $('#new-who [data-w="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-run [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
@@ -1584,7 +1591,7 @@ dlg.onclose = async () => {
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
-  if (mode === 'codex' || mode === 'agy') { const local = cliLocal(mode, { cwd, name, prompt, model: mode === 'codex' ? opts.model : '', codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
+  if (mode === 'codex' || mode === 'agy' || mode === 'samcode') { const local = cliLocal(mode, { cwd, name, prompt, model: mode !== 'agy' ? opts.model : '', codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
   if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
     const id = crypto.randomUUID();
     let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent, addDirs }); } catch (e) { return alert(e.message); }
@@ -1627,8 +1634,9 @@ dlg.onclose = async () => {
 // once there, takes the tab over (adoptCliTabs)
 function cliLocal(cli, { cwd, name, prompt, model, codexYolo }) {
   const args = cli === 'codex' ? ['--no-daemon', ...(codexYolo === 'ask' ? [] : ['--dangerously-bypass-approvals-and-sandbox']), ...(model ? ['-m', model] : []), ...(prompt ? [prompt] : [])]
+    : cli === 'samcode' ? [...(codexYolo === 'ask' ? [] : ['-auto']), ...(model ? ['-m', model] : []), ...(prompt && SAMCODE_PROMPT ? ['-i', '--', prompt] : [])] // -i :: 첫 프롬프트를 처리하고 대화형으로 (v0.1.7~), -- :: - 로 시작하는 프롬프트
     : [...(codexYolo === 'ask' ? [] : ['--dangerously-skip-permissions']), ...(model ? ['--model', model] : []), ...(prompt ? ['-i', prompt] : [])];
-  return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${cli === 'codex' ? 'Codex' : 'agy'})`, cwd, args };
+  return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${{ codex: 'Codex', agy: 'agy', samcode: 'samanda-code' }[cli]})`, cwd, args };
 }
 // ccm-send new --codex · --agy (main.js newCliFromSession): that tab added beside the others without taking the screen, its
 // terminal started at once (sized when first shown). → its pty id
@@ -1716,7 +1724,7 @@ function showCtx(e, s) {
   const items = foreign(s) ? [ // Codex · agy 세션 :: 이어가기는 codex resume · agy --conversation, 이름 변경 · 삭제 · 백그라운드는 Claude 경로라 뺀다
     ...head, ...open,
     t?.ptyId ? ctxItem(ICON.stop, '끝내기', () => api.ptyKill(t.ptyId), `이 탭의 ${cliName(s)} · 기록은 그대로`)
-      : !s.live && !s.local ? ctxItem(ICON.play, '이어가기', () => { openSession(id); S.tab = 'terminal'; renderDetail(); attach(s); }, isAgy(s) ? 'agy --conversation' : 'codex resume') : null,
+      : !s.live && !s.local ? ctxItem(ICON.play, '이어가기', () => { openSession(id); S.tab = 'terminal'; renderDetail(); attach(s); }, isAgy(s) ? 'agy --conversation' : isSamcode(s) ? 'samanda-code -r' : 'codex resume') : null,
     ctxSep(), close, kin,
     s.live || s.local || isAway(s) ? null : ctxItem(ICON.trash, '완전 삭제…', () => deleteFlow(s), '세션 + 대화 기록', 'danger'),
   ] : [

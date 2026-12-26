@@ -17,7 +17,7 @@ if (process.platform === 'win32') { // no #!/bin/sh there: a .cmd running a node
   fs.writeFileSync(path.join(tmp, 'fake-claude.js'), `process.stdout.write(${JSON.stringify(JSON.stringify(rows))} + '\\n');\n`);
   bin += '.cmd'; fs.writeFileSync(bin, `@"${process.execPath}" "%~dp0fake-claude.js" %*\r\n`);
 } else fs.writeFileSync(bin, `#!/bin/sh\ncat <<'J'\n${JSON.stringify(rows)}\nJ\n`, { mode: 0o755 });
-process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); process.env.AGY_HOME = path.join(tmp, "agy"); // never the real ~/.codex · ~/.gemini
+process.env.CLAUDE_CONFIG_DIR = tmp; process.env.CODEX_HOME = path.join(tmp, "codex"); process.env.AGY_HOME = path.join(tmp, "agy"); process.env.SAMCODE_HOME = path.join(tmp, "samcode"); // never the real ~/.codex · ~/.gemini · ~/.samanda-code
 process.env.CLAUDE_BIN = bin;
 const data = require('../src/data');
 data.setCacheDir(path.join(tmp, 'cache'));

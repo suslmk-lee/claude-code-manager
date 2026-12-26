@@ -7,6 +7,7 @@ const pty = require('node-pty');
 const data = require('./data');
 const codex = require('./codex');
 const agy = require('./agy');
+const samcode = require('./samcode'); // samanda-code 대화 · 탭
 const chat = require('./chat');
 const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
@@ -89,7 +90,8 @@ ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
-ipcMain.handle('cli:delete', (_e, kind, id) => (kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
+ipcMain.handle('samcode:bin', async () => { const b = samcode.bin(); return b && { bin: b, prompt: await samcode.promptArg() }; }); // prompt :: 첫 프롬프트를 -i 로 받는 버전 (v0.1.7~)
+ipcMain.handle('cli:delete', (_e, kind, id) => (kind === 'samcode' ? samcode.remove(String(id)) : kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
 ipcMain.handle('agy:usage', () => agy.usage());
 // 계정 창 :: 설치된 CLI (Codex · agy) 만 · 버전은 10분 캐시 (실행 파일을 띄워야 알 수 있음)
 const cliVer = new Map();
@@ -274,7 +276,7 @@ const ptyLast = new Map();    // ptyId → { at, sawPrompt }
 function openPty(args, cwd, cols, rows, shell = false, profile) {
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
-  const tool = { codex: codex.bin, agy: agy.bin }[profile]; // Codex · agy 탭 (src/codex.js · src/agy.js)
+  const tool = { codex: codex.bin, agy: agy.bin, samcode: samcode.bin }[profile]; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
   if (profile === 'codex' && !shell && exe) args = [...codex.skillDescArgs(), ...args]; // its model sees what each skill is for (ccm-browser)
   if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);
@@ -317,7 +319,7 @@ ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profi
 });
 // a Codex session's lock holder → the CCM Codex tab it runs under. CCM 탭은 codex --no-daemon 으로 띄워 그 탭의 codex 가 잠금을 직접 쥔다;
 // 공유 백그라운드 서버 (codex app-server) 가 쥔 대화는 그 서버를 띄운 터미널 아래로 보여 탭과 짝지으면 안 된다 → Codex 탭 터미널만 본다
-const cliPtys = new Map(); // pty id → 'codex' | 'agy'
+const cliPtys = new Map(); // pty id → 'codex' | 'agy' | 'samcode'
 async function cliPty(pid, kind) {
   if (!pid) return null;
   const parent = isWin ? await require('./winproc').parents() : await new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) =>
@@ -505,7 +507,7 @@ let FORK = null;
 const forks = () => { if (!FORK) try { FORK = JSON.parse(fs.readFileSync(FORKS, 'utf8')) || {}; } catch { FORK = {}; } return FORK; };
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
-const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
+const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'samcode' && ((s.provider !== 'codex' && s.provider !== 'agy') || !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · samanda-code 는 ccm-send 를 아직 못 씀
 async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 실험 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
@@ -1116,6 +1118,7 @@ app.whenReady().then(() => {
   watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
   watch(codex.SESSIONS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('.jsonl')); // Codex 의 작업 중 · 완료 (목록은 덧붙은 부분만 읽음)
   watch(agy.PRESENCE, {}, 'sessions:changed'); // agy 대화가 열리고 닫힘
+  watch(samcode.HOME, { recursive: true }, 'sessions:changed', (n) => /^(sessions|run)\/[^/]+\.json$/.test(n)); // samanda-code 대화가 생기고 바뀜 · 실행 상태 (run/<id>.json)
   watch(agy.HOME, {}, 'sessions:changed', agy.changed); // agy 의 작업 중 · 완료 · 제목
   watch(path.join(data.HOME, 'jobs'), { recursive: true }, 'sessions:changed', (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
   watch(data.PROJECTS, { recursive: true }, 'memory:changed', (n) => n.includes('/memory/'));

@@ -7,7 +7,7 @@ const DAY = 864e5;
 const TEMP = /(^|[\\/])(tmp|temp|scratchpad)([\\/]|$)/i;
 const TEMP_ENC = /^-(private-)?(tmp|var-folders)-/; // a folder known only by its encoded project dir (no reply yet, so no cwd from the transcript)
 function cleanupGroups(sessions, { now = Date.now(), open = [], days = 30 } = {}) {
-  const keep = (s) => s.live || s.pinned || s.local || open.includes(s.sessionId) || s.machine || String(s.profile || '').startsWith('@') || s.provider === 'codex' || s.provider === 'agy';
+  const keep = (s) => s.live || s.pinned || s.local || open.includes(s.sessionId) || s.machine || String(s.profile || '').startsWith('@') || s.provider === 'codex' || s.provider === 'agy' || s.provider === 'samcode';
   const idle = (s, d) => now - (s.lastActivity || 0) > d * DAY;
   const groups = [
     { key: 'stopped', title: '멈추고 대화 기록도 없는 백그라운드', why: '실행이 끝난 뒤 남은 자리', on: true, test: (s) => s.kind === 'background' && !s.file },
