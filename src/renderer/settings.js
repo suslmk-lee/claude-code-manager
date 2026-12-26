@@ -83,7 +83,11 @@ function ccmyTab() {
     setRow('알림이 오면 세션을 읽고 요약', '알림마다 토큰을 조금 씁니다.', lookSwitch('ccmyBrief', true), '입력 대기 · 작업 완료가 생기면 CCMy가 그 세션의 최근 대화를 읽고 무슨 일인지 알려 줍니다. 꺼도 대화는 할 수 있습니다.'),
     setRow('대화 모델', '바꾸면 CCMy와의 대화가 새로 시작됩니다.', modelPick(ccmyModel(), (m) => { LOOK.ccmyModel = m; applyLook(); ccmyApplyLook(true); }), '기본은 haiku 입니다. sonnet · opus · fable 은 판단이 낫지만 알림 요약마다 드는 토큰이 늘어납니다.'),
     setHead('캐릭터'),
-    el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) x.classList.toggle('sel', x === b); } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; })));
+    ccmyCharPick());
+}
+// CCMy's character, picked at once (설정 › CCMy and 처음 설정)
+function ccmyCharPick() {
+  return el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'aria-pressed': String(id === ccmyChar()), 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', String(x === b)); } } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; }));
 }
 function autoTab() {
   return el('div', {},

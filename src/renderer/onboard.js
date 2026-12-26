@@ -1,5 +1,5 @@
-// 처음 설정: which mode CCM starts in, its theme, and whether the CLIs are there. Shown once on a new install; again from 설정 › 앱 › 버전
-/* global el, $, api, S, ONLY, FIRST_RUN, APP_THEMES, uiSwatch, cards, onlyOn, onlyOff, ccmyIcon, renderProfile, loadSessions */
+// 처음 설정: which mode CCM starts in, CCMy's character, the theme, and whether the CLIs are there. Shown once on a new install; again from 설정 › 앱 › 버전
+/* global el, $, api, S, ONLY, FIRST_RUN, APP_THEMES, uiSwatch, cards, onlyOn, onlyOff, ccmyIcon, ccmyCharPick, renderProfile, loadSessions */
 const OB_THEMES = ['default', 'smoked-dusk', 'smoked-aurora', 'smoked-quantum', 'tokyonight', 'mocha', 'light', 'latte']; // a few of each kind; all of them are in 설정 › 화면
 const OB_MODES = [
   ['command', 'Command 모드', '탭, 터미널, 사용량을 한 화면에서 봅니다. 여러 세션을 직접 다룰 때 좋습니다.',
@@ -9,7 +9,7 @@ const OB_MODES = [
 ];
 function openOnboard() {
   let step = 0, mode = ONLY.on ? 'ccmy' : 'command';
-  const body = el('div', { class: 'ob-body' }), dots = el('div', { class: 'ob-dots', role: 'status' }), back = el('button', { type: 'button', text: '이전', onclick: () => show(step - 1) }), next = el('button', { type: 'button', class: 'primary', onclick: () => (step < 2 ? show(step + 1) : finish()) });
+  const body = el('div', { class: 'ob-body' }), dots = el('div', { class: 'ob-dots', role: 'status' }), back = el('button', { type: 'button', text: '이전', onclick: () => show(step - 1) }), next = el('button', { type: 'button', class: 'primary', onclick: () => (step < pages.length - 1 ? show(step + 1) : finish()) });
   const head = (t, d) => [el('h1', { tabindex: '-1', text: t }), el('p', { class: 'ob-sub', text: d })];
   const pages = [
     () => [el('div', { class: 'ob-face' }, ccmyIcon()), ...head('어떻게 쓰시겠어요?', '나중에 언제든 바꿀 수 있습니다.'),
@@ -17,6 +17,7 @@ function openOnboard() {
         const b = el('button', { type: 'button', class: 'st-card', 'aria-pressed': String(id === mode), onclick: () => { mode = id; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', String(x === b)); } }, el('b', { text: name }), el('small', { text: desc }));
         b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 200 110" aria-hidden="true">${art}</svg>`); return b;
       }))],
+    () => [el('div', { class: 'ob-face' }, ccmyIcon()), ...head('함께 일할 캐릭터를 골라 주세요', 'CCMy의 얼굴입니다. 설정 › CCMy에서 언제든 바꿀 수 있습니다.'), ccmyCharPick()],
     () => [...head('테마를 골라 주세요', '누르면 바로 바뀝니다. 다른 테마와 글꼴은 설정 › 화면에 있습니다.'), cards('app', OB_THEMES.map((id) => APP_THEMES.find((t) => t.id === id)), uiSwatch)],
     () => { const list = el('div', { class: 'ob-list' }, el('p', { class: 'hint', text: '확인하는 중…' })); check(list); return [...head('준비를 확인합니다', 'Claude Code가 있어야 세션을 시작할 수 있습니다. Codex와 agy는 없어도 됩니다.'), list]; },
   ];
@@ -31,7 +32,7 @@ function openOnboard() {
       ...(ver && acc?.loggedIn ? [] : [again]));
   }
   function show(n) {
-    step = n; body.replaceChildren(...pages[n]()); back.style.visibility = n ? '' : 'hidden'; next.textContent = n < 2 ? '다음' : '시작하기';
+    step = n; body.replaceChildren(...pages[n]()); back.style.visibility = n ? '' : 'hidden'; next.textContent = n < pages.length - 1 ? '다음' : '시작하기';
     dots.replaceChildren(...pages.map((_, i) => el('i', { class: i === n ? 'on' : '' }))); dots.setAttribute('aria-label', `${pages.length}단계 중 ${n + 1}단계`);
     body.scrollTop = 0; body.querySelector('h1').focus();
   }
