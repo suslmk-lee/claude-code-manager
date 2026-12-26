@@ -153,7 +153,7 @@ async function loadSessions(quiet) { // quiet: from a file change or the clock, 
   if (st && S.view === 'sessions' && S.tab === 'terminal' && !st.ptyId && !st.detached && !st.btn.disabled && attachArgs(s)?.[0] === 'attach') attach(s);
   // render when the selection changed (a hand-off) or nothing is shown for it yet (first load with a remembered selection)
   if (S.sel !== selBefore || (s && !$('#session-detail .tabs')) || panesOn() !== panesBefore) renderDetail(); // panes: a 원격 PC's pane came back (or left)
-  else if (typeof refreshTerminalActivity === 'function') refreshTerminalActivity();
+  else { codexStrip(); if (typeof refreshTerminalActivity === 'function') refreshTerminalActivity(); }
 }
 // `/background` (or ←) in another terminal ends that interactive session and continues it under a new daemon id
 // (transcript record `continued-in`). The tab follows in place; resuming the old id would fork the conversation.
@@ -743,6 +743,12 @@ function codexUsage() {
   const win = (w) => w && typeof w.used_percent === 'number' ? { pct: Math.round(w.used_percent), resetsAt: w.resets_at ? new Date(w.resets_at * 1000).toISOString() : null, min: w.window_minutes } : null;
   const ws = [win(l.primary), win(l.secondary)].filter(Boolean), label = (m) => (m === 300 ? '5h' : m === 10080 ? '7d' : m >= 1440 ? `${Math.round(m / 1440)}d` : `${Math.round(m / 60)}h`);
   return { cli: 'Codex', fetchedAt: l.at, scoped: ws.map((w) => ({ ...w, label: `Codex ${label(w.min)}`, desc: `Codex ${label(w.min)} 한도` })) };
+}
+// the shown Codex strip follows the session list (its limits come with it), drawn again only when a number or the time left differs
+function codexStrip() {
+  const box = $('.usage-strip'); if (!box || !isCodex(cur())) return;
+  const u = codexUsage(), say = JSON.stringify(u && u.scoped.map((w) => [w.label, w.pct, fmtUntil(w.resetsAt)]));
+  if (box.dataset.say !== say) { box.dataset.say = say; renderUsageStrip(box, u); }
 }
 // agy 계정 한도 :: agy usage (src/agy.js usage) 를 1분 캐시. 묶음 이름 (Gemini Models) · 창 (weekly → 7d)
 let agyUsageCache = { at: 0, p: null };
