@@ -977,7 +977,7 @@ async function resumeInBackground({ sessionId, cwd, name, model, effort, permiss
 // shortcut: this PC's default profile only (the SDK reads one config dir, a 원격 PC's host has no SDK); add a host fn when needed
 async function forkSession({ sessionId, uuid, cwd, name, model, effort, permissionMode, worktree }) {
   if (!UUID.test(sessionId) || (uuid && !UUID.test(uuid))) throw new Error('bad id');
-  const git = (dir, args) => new Promise((res, rej) => execFile('git', ['-C', dir, ...args], { env: env(), timeout: 60000, windowsHide: true }, (e, out, err) => (e ? rej(new Error(String(err || e.message).trim())) : res(String(out).trim()))));
+  const git = (dir, args) => new Promise((res, rej) => execFile('git', ['-C', dir, ...args], { env: { ...env(), LC_ALL: 'C' }, timeout: 60000, windowsHide: true }, (e, out, err) => (e ? rej(new Error(String(err || e.message).trim())) : res(String(out).trim())))); // LC_ALL: its messages are read below
   const { forkSession: copy } = require('@anthropic-ai/claude-agent-sdk'); // here: only a fork needs it
   let file, root, tree, branch;
   if (!path.isAbsolute(cwd || '')) cwd = (await sessionStats(sessionId))?.cwd; // a session only ever run with -p: the list has its encoded folder name
@@ -987,7 +987,7 @@ async function forkSession({ sessionId, uuid, cwd, name, model, effort, permissi
     if (tree) { await git(root, ['worktree', 'remove', '--force', tree]).catch(() => {}); await git(root, ['branch', '-D', branch]).catch(() => {}); }
   };
   try {
-    if (worktree) root = path.dirname(await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => { throw new Error(`git 저장소가 아니라 별도 작업 폴더를 만들 수 없습니다: ${cwd}`); })); // the main checkout, also from inside another worktree
+    if (worktree) root = path.dirname(await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch((e) => { const no = /not a git repository/i.test(e.message); throw Object.assign(new Error(no ? `git 저장소가 아니라 별도 작업 폴더를 만들 수 없습니다: ${cwd}` : `별도 작업 폴더를 만들지 못했습니다: ${e.message}`), { notRepo: no }); })); // the main checkout, also from inside another worktree
     const id = (await copy(sessionId, { upToMessageId: uuid || undefined, title: name })).sessionId;
     file = await findTranscript(id);
     if (!file) throw new Error('복사한 대화를 찾지 못했습니다');
@@ -1002,7 +1002,7 @@ async function forkSession({ sessionId, uuid, cwd, name, model, effort, permissi
     const r = await resumeInBackground({ sessionId: id, cwd, name, model, effort, permissionMode: PERMISSION_MODES.includes(permissionMode) ? permissionMode : '' });
     if (!r.ok) { await undo(); return r; }
     return { ok: true, sessionId: id, cwd, branch };
-  } catch (e) { await undo(); return { ok: false, output: e.message }; }
+  } catch (e) { await undo(); return { ok: false, output: e.message, notRepo: !!e.notRepo }; } // notRepo: the window offers the same folder instead
 }
 
 // The model · effort · permission mode a background session starts with from its next respawn on. Not /model in the session: that

@@ -30,13 +30,18 @@ const localTime = (ts) => ts ? new Date(ts).toLocaleTimeString('ko-KR', { hour: 
 // 포크 :: 답변 아래의 「여기서 포크」 (대화 탭 · CCMy 모드) 와 세션 우클릭 › 포크. s 의 대화를 uuid 의 답변까지 (없으면 전부) 복사한 새 세션
 const canFork = (s) => !!s?.file && !foreign(s) && s.profile === 'default';
 let forking = false;
+// a folder that is no git repository (one that holds several, a plain folder) has no worktree: the same folder is offered instead
 async function forkFrom(s, uuid, worktree) {
+  if (await forkOnce(s, uuid, worktree) === 'norepo' && await askConfirm(`이 세션의 폴더는 git 저장소가 아니라 별도 작업 폴더를 만들 수 없습니다.\n${shortPath(s.cwd)}\n\n같은 폴더에서 포크할까요? 파일은 원래 세션과 함께 쓰게 됩니다.`, { title: '포크', ok: '같은 폴더에서 포크', danger: false })) forkOnce(s, uuid, false);
+}
+async function forkOnce(s, uuid, worktree) {
   if (forking) return;
   forking = true; document.body.classList.add('forking');
   try {
     const base = s.name.replace(/ \(fork(?: \d+)?\)$/, ''), used = new Set(S.sessions.map((x) => x.name));
     let name = `${base} (fork)`; for (let i = 2; used.has(name); i++) name = `${base} (fork ${i})`;
     const r = await api.forkSession({ sessionId: s.sessionId, uuid, cwd: s.cwd, name, model: s.lastModel, effort: s.job?.effort, permissionMode: s.permissionMode, worktree }).catch((e) => ({ ok: false, output: e.message }));
+    if (!r.ok && r.notRepo) return 'norepo';
     if (!r.ok) return alert(r.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더라 포크하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.\n${s.cwd}` : `포크하지 못했습니다.\n${r.output || ''}`);
     for (let i = 0; i < 8; i++) { await loadSessions(); if (S.sessions.some((x) => x.sessionId === r.sessionId)) return openSession(r.sessionId); await new Promise((ok) => setTimeout(ok, 700)); }
     alert(`포크는 만들었지만 목록에 아직 나오지 않습니다: ${name}`);

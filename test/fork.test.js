@@ -32,7 +32,8 @@ test('forkSession: up to the chosen answer, in the same folder or its own worktr
   const had = files(), trees = git('worktree', 'list'), branches = git('branch');
   assert.equal((await data.forkSession({ sessionId: SID, cwd, name: 'x', worktree: true })).ok, false);
   assert.deepEqual(files(), had); assert.equal(git('worktree', 'list'), trees); assert.equal(git('branch'), branches);
-  assert.match((await data.forkSession({ sessionId: SID, cwd: tmp, name: 'x', worktree: true })).output, /git 저장소가 아니라/);
+  const no = await data.forkSession({ sessionId: SID, cwd: tmp, name: 'x', worktree: true });
+  assert.match(no.output, /git 저장소가 아니라/); assert.equal(no.notRepo, true); // the window then offers the same folder
   assert.deepEqual(files(), had); assert.equal(fs.readFileSync(src, 'utf8'), before, 'the source is only read');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
