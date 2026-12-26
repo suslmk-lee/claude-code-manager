@@ -48,7 +48,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   **정리** (next to the search box, with a count) opens a cleanup dialog: candidates grouped by reason
   (`src/renderer/cleanup.js`) — archived sub-sessions (보관함), stopped background sessions without a transcript, sessions opened in a temp folder,
   sessions that ended after one or two prompts, and (unchecked) sessions idle for 30/60/90 days. Codex, agy and
-  samanda-code sessions are offered unchecked (an archived one is checked). Running, pinned, open-tab and remote sessions are
+  samanda-code sessions, and ones waiting for an answer, are offered unchecked (an archived one is checked). Running, pinned, open-tab and remote sessions are
   never offered. Deleting = `claude rm` for background ones plus the transcript (like 완전 삭제), or that CLI's own way; the list then reloads, so they leave every view at once.
 - **Account chip** (header, right): initials avatar + "이름 · 조직" from the profile Claude Code stores after
   login (`~/.claude.json` oauthAccount) and `claude auth status`; the popover shows email, org/role, plan,

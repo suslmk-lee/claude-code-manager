@@ -1833,7 +1833,7 @@ function renderCleanupBtn() {
   $('#btn-cleanup').replaceChildren(svgIcon(ICON.trash), '정리', n ? el('span', { class: 'pill', text: String(n), 'data-tip': `지워도 될 만한 세션 ${n}개` }) : '');
 }
 function openCleanup() {
-  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.filter((s) => s.archived || !foreign(s)).map((s) => s.sessionId))); // Codex · agy · samanda-code: one or two prompts is a whole job there, so the user checks them
+  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.filter((s) => s.archived || (!foreign(s) && !needsInput(s))).map((s) => s.sessionId))); // one that waits for an answer is not over; Codex · agy · samanda-code: one or two prompts is a whole job there, so the user checks them
   CL.open = new Set(); renderCleanup(); $('#dlg-cleanup').showModal();
 }
 function renderCleanup() {

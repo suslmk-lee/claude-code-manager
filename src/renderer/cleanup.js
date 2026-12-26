@@ -2,7 +2,7 @@
 // 세션 정리 (세션 목록 › 정리): 지워도 될 만한 세션을 이유별로 묶는다. 한 세션은 한 묶음에만 (앞 묶음이 먼저).
 // 빼는 것: 실행 중 · 핀 · 열린 탭 · 원격 PC · 이 앱이 띄우는 중인 탭 자리. Codex · agy · samanda-code 도 지움 (app.js purgeSession → cli:delete).
 // archived :: 보관함 (끝나서 보관한 서브세션, 목록에는 없음) → 맨 앞 묶음.
-// on: 창을 열 때 미리 체크하는 묶음. 오래 안 쓴 세션과 (보관한 것 말고) Codex · agy · samanda-code 는 사용자가 직접 고른다 (app.js openCleanup).
+// on: 창을 열 때 미리 체크하는 묶음. 오래 안 쓴 세션과 (보관한 것 말고) 입력 대기 · Codex · agy · samanda-code 는 사용자가 직접 고른다 (app.js openCleanup).
 (() => {
 const DAY = 864e5;
 const TEMP = /(^|[\\/])(tmp|temp|scratchpad)([\\/]|$)/i;
