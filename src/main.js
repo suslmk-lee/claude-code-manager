@@ -147,6 +147,11 @@ ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
 ipcMain.handle('session:new', (_e, req) => data.newSession(req));
 ipcMain.handle('session:opts', (_e, req) => data.sessionOpts(req));
+ipcMain.handle('session:fork', async (_e, req) => {
+  const r = await data.forkSession(req);
+  if (r.ok) { forks()[r.sessionId] = req.sessionId; try { fs.writeFileSync(FORKS, JSON.stringify(forks()), { mode: 0o600 }); } catch { /* it is only not grouped after a restart */ } }
+  return r;
+});
 ipcMain.handle('session:resumeBg', (_e, req) => data.resumeInBackground(req));
 ipcMain.handle('session:end', (_e, { sessionId, profile }) => data.endSession(sessionId, profile)); // 터미널 세션의 Claude 를 끝냄 (「여기서 이어서」)
 let badgeN = 0;
@@ -494,6 +499,10 @@ const OWNERS = path.join(app.getPath('userData'), 'ccmsend-owners.json');
 let OWN = null, autoStop = true, pickModels = true; // pickModels :: 하위 세션의 모델을 맡긴 세션이 고름 (ccmsend:pickModels)
 // autoStop :: 설정 › 세션 (ccmsend:autoStop), 기본 켬
 const owns = () => (OWN ||= ccmsend.owners(OWNERS));
+// 포크 → the session it was copied from. Apart from OWNERS: a fork is the user's own, the source must not stop, close or archive it
+const FORKS = path.join(app.getPath('userData'), 'forks.json');
+let FORK = null;
+const forks = () => { if (!FORK) try { FORK = JSON.parse(fs.readFileSync(FORKS, 'utf8')) || {}; } catch { FORK = {}; } return FORK; };
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => (s.provider !== 'codex' && s.provider !== 'agy') || !s.machine); // 원격 PC 의 Codex · agy 는 닿을 길이 없음
@@ -659,10 +668,10 @@ async function archive(e, t, { by, reason, auto = false, quiet = false }) {
   return { ok: true };
 }
 const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };
-// what the window and ccm-send see of the records: madeBy (the 보관 menu) and archived (보관함, out of every other view)
+// what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 24)

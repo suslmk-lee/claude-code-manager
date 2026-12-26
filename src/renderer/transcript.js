@@ -27,7 +27,25 @@ const turnsClass = () => 'turns' + (toolsShown() ? '' : ' no-tools');
 const PAGE = 200;
 
 const localTime = (ts) => ts ? new Date(ts).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
-function turnEl(t) {
+// 포크 :: 답변 아래의 「여기서 포크」 (대화 탭 · CCMy 모드) 와 세션 우클릭 › 포크. s 의 대화를 uuid 의 답변까지 (없으면 전부) 복사한 새 세션
+const canFork = (s) => !!s?.file && !foreign(s) && s.profile === 'default';
+let forking = false;
+async function forkFrom(s, uuid, worktree) {
+  if (forking) return;
+  forking = true; document.body.classList.add('forking');
+  try {
+    const base = s.name.replace(/ \(fork(?: \d+)?\)$/, ''), used = new Set(S.sessions.map((x) => x.name));
+    let name = `${base} (fork)`; for (let i = 2; used.has(name); i++) name = `${base} (fork ${i})`;
+    const r = await api.forkSession({ sessionId: s.sessionId, uuid, cwd: s.cwd, name, model: s.lastModel, effort: s.job?.effort, permissionMode: s.permissionMode, worktree }).catch((e) => ({ ok: false, output: e.message }));
+    if (!r.ok) return alert(r.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더라 포크하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.\n${s.cwd}` : `포크하지 못했습니다.\n${r.output || ''}`);
+    for (let i = 0; i < 8; i++) { await loadSessions(); if (S.sessions.some((x) => x.sessionId === r.sessionId)) return openSession(r.sessionId); await new Promise((ok) => setTimeout(ok, 700)); }
+    alert(`포크는 만들었지만 목록에 아직 나오지 않습니다: ${name}`);
+  } finally { forking = false; document.body.classList.remove('forking'); }
+}
+const FORK_WAYS = [[false, '같은 폴더에서', '파일을 원래 세션과 함께 씁니다'], [true, '별도 작업 폴더에서', '마지막 커밋에서 갈라진 git worktree · 저장 안 한 변경은 빠집니다']];
+const forkBtn = (s, uuid) => (uuid && canFork(s) ? el('button', { class: 'fork-btn', 'aria-label': '여기서 포크', 'data-tip': '여기서 포크\n이 답변까지의 대화로 새 세션을 시작합니다. 지금 세션은 그대로입니다', onclick: (e) => pickMenu(e.currentTarget, [{ title: '여기서 포크' }, ...FORK_WAYS.map(([wt, text, note]) => ({ text, note, fn: () => forkFrom(s, uuid, wt) }))]) }, svgIcon(ICON.fork), '포크') : null);
+
+function turnEl(t, s) { // s: the session, for 포크 under an answer
   const time = t.ts ? fmtLocalStamp(t.ts) : ''; // local time (the raw stamps are UTC)
   if (t.role === 'meta') {
     if (t.kind === 'duration') return el('div', { class: 'turn meta', id: 'turn-' + t.i }, el('span', { class: 'glyph-ok', text: '✱' }), ` 완료 · ${(t.ms / 1000).toFixed(1)}s · ${localTime(t.ts)}`);
@@ -38,7 +56,8 @@ function turnEl(t) {
   return el('div', { class: 'turn ' + t.role, id: 'turn-' + t.i },
     el('div', { class: 'head' }, el('span', { class: 'who', text: t.role === 'user' ? '나' : /^(gpt|o\d|codex)/.test(t.model || '') ? 'Codex' : /^gemini/.test(t.model || '') ? 'Antigravity' : 'Claude' }), t.model ? el('span', { class: 'model', text: t.model }) : null, t.images ? el('span', { class: 'img-badge', text: `🖼 이미지 ${t.images}장` }) : null, el('span', { class: 'time', text: time })),
     mdBody(t.text),
-    t.thumbs?.length ? el('div', { class: 'thumbs' }, ...t.thumbs.map((u) => el('img', { src: u }))) : null);
+    t.thumbs?.length ? el('div', { class: 'thumbs' }, ...t.thumbs.map((u) => el('img', { src: u }))) : null,
+    t.role === 'assistant' ? forkBtn(s, t.uuid) : null);
 }
 
 async function showTranscript(s, pane) {
@@ -63,7 +82,7 @@ async function showTranscript(s, pane) {
     const r = await api.transcript(s.sessionId, { from, limit: st.from - from });
     st.turns = [...r.turns, ...st.turns]; st.from = from;
     const before = pane.scrollHeight;
-    list.prepend(...r.turns.map(turnEl).filter((e) => applyFilter(e, st.filter)));
+    list.prepend(...r.turns.map((t) => turnEl(t, s)).filter((e) => applyFilter(e, st.filter)));
     pane.scrollTop += pane.scrollHeight - before; // keep what you were reading in place
     more.textContent = moreLabel();
     more.disabled = st.from === 0;
@@ -79,7 +98,7 @@ async function showTranscript(s, pane) {
     el('span', { class: 'msg', text: `${fmtN(st.total)} 턴 · 서브에이전트 제외` }),
     el('button', { text: '↻', 'data-tip': '다시 읽기', onclick: () => { TR.delete(s.sessionId); renderDetail(); } }),
     el('button', { text: '맨 아래', onclick: () => { pane.scrollTop = pane.scrollHeight; } }));
-  list.append(...st.turns.map(turnEl));
+  list.append(...st.turns.map((t) => turnEl(t, s)));
   for (const c of list.children) applyFilter(c, st.filter);
   pane.replaceChildren(bar, list);
   api.watchTranscript(s.sessionId); // new turns written by the running session appear here as they land on disk
@@ -99,7 +118,7 @@ api.onTranscriptAppend(({ sessionId, turns }) => {
   if (!list) return;
   const stick = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 220; // sticky composer covers the bottom
   const act = list.querySelector('.activity');
-  for (const t of turns) { t.i = st.total++; st.turns.push(t); const e = turnEl(t); applyFilter(e, st.filter); list.append(e); }
+  for (const t of turns) { t.i = st.total++; st.turns.push(t); const e = turnEl(t, cur()); applyFilter(e, st.filter); list.append(e); }
   if (act) list.append(act); // keep the activity row last
   $('#session-detail .tr-bar .msg')?.replaceChildren(`${fmtN(st.total)} 턴 · 서브에이전트 제외 · 실시간`);
   if (stick) pane.scrollTop = pane.scrollHeight;

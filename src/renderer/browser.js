@@ -26,7 +26,7 @@ function brState(s) {
 // the browser on screen for s: its own when open, else that of the session that made it (편대: a card changes only what is below it)
 function brOn(s) {
   const own = s && BR.get(s.sessionId);
-  if (!s || own?.open || !s.madeById || gOf(s.sessionId)) return own?.open ? own : null;
+  if (!s || own?.open || !s.madeBy || gOf(s.sessionId)) return own?.open ? own : null;
   const up = BR.get(s.madeById);
   return up?.open ? up : null;
 }

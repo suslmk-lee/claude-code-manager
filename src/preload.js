@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('api', {
   respawnAll: () => ipcRenderer.invoke('agents:respawnAll'),
   renameSession: (req) => ipcRenderer.invoke('session:rename', req),
   deleteTranscript: (req) => ipcRenderer.invoke('session:deleteTranscript', req),
+  forkSession: (req) => ipcRenderer.invoke('session:fork', req), // 포크 { sessionId, uuid?, cwd, name, model, effort, permissionMode, worktree }
   newSession: (req) => ipcRenderer.invoke('session:new', req),
   sessionOpts: (req) => ipcRenderer.invoke('session:opts', req),
   resumeBg: (req) => ipcRenderer.invoke('session:resumeBg', req),

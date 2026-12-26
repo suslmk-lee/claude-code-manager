@@ -387,9 +387,10 @@ async function setPinned(short, on, profileId) {
 
 async function readJob(short, p = profile()) {
   const job = await readJson(pdir(p, 'jobs', short, 'state.json'), null);
+  const unused = job?.needs === 'send a prompt to start'; // started without a first message (새 세션, 포크): idle, not a question to answer
   return job && {
-    state: job.state, detail: job.detail, tokens: job.tokens, updatedAt: job.updatedAt, intent: job.intent, name: job.name, nameSource: job.nameSource,
-    needs: typeof job.needs === 'string' ? job.needs : null, effort: job.respawnFlags?.[job.respawnFlags.indexOf?.('--effort') + 1 || -1] || null,
+    unused, state: job.state, detail: unused ? '' : job.detail, tokens: job.tokens, updatedAt: job.updatedAt, intent: job.intent, name: job.name, nameSource: job.nameSource,
+    needs: typeof job.needs === 'string' && !unused ? job.needs : null, effort: job.respawnFlags?.[job.respawnFlags.indexOf?.('--effort') + 1 || -1] || null,
     prs: (job.children || []).filter((c) => c.kind === 'pr').map((c) => ({ id: c.id, href: c.href })),
     frames: (job.children || []).filter((c) => c.kind === 'frame').length,
   };
@@ -472,7 +473,7 @@ async function listProfileSessions(p) {
     if (sdk.has(a.sessionId) && !byId.has(a.sessionId)) continue; // an SDK helper without a transcript (CCMy thinking): not a session
     const s = byId.get(a.sessionId) || { sessionId: a.sessionId, short: a.id || shortId(a.sessionId), profile: p.id };
     if (!s.job) s.job = await readJob(s.short, p); // sessions with no transcript yet (fresh --bg) still have job state
-    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: shell.has(a.sessionId) ? 'idle' : a.status, bgWork: !!a.pid && shell.has(a.sessionId), state: a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
+    Object.assign(s, { agent: a, cwd: a.cwd, kind: a.kind, live: !!a.pid, status: shell.has(a.sessionId) ? 'idle' : a.status, bgWork: !!a.pid && shell.has(a.sessionId), state: s.job?.unused && a.state === 'blocked' ? 'idle' : a.state, startedAt: a.startedAt, agentName: a.name, pinned: s.pinned || pins.includes(s.short), version: versions[a.sessionId] || null });
     byId.set(a.sessionId, s);
   }
   const out = [];
@@ -969,6 +970,39 @@ async function resumeInBackground({ sessionId, cwd, name, model, effort, permiss
   return { ok: true, id: m?.[1], copy: /copy/i.test(output), output };
 }
 
+// 포크 :: the conversation up to uuid (without it: all of it) copied to a new session, started idle in the background; the source is only
+// read. worktree: in its own git worktree at the last commit, or both sessions edit the same files. Whatever fails leaves nothing behind.
+// shortcut: this PC's default profile only (the SDK reads one config dir, a 원격 PC's host has no SDK); add a host fn when needed
+async function forkSession({ sessionId, uuid, cwd, name, model, effort, permissionMode, worktree }) {
+  if (!UUID.test(sessionId) || (uuid && !UUID.test(uuid))) throw new Error('bad id');
+  const git = (dir, args) => new Promise((res, rej) => execFile('git', ['-C', dir, ...args], { env: env(), timeout: 60000, windowsHide: true }, (e, out, err) => (e ? rej(new Error(String(err || e.message).trim())) : res(String(out).trim()))));
+  const { forkSession: copy } = require('@anthropic-ai/claude-agent-sdk'); // here: only a fork needs it
+  let file, root, tree, branch;
+  if (!path.isAbsolute(cwd || '')) cwd = (await sessionStats(sessionId))?.cwd; // a session only ever run with -p: the list has its encoded folder name
+  if (!cwd) return { ok: false, output: '이 세션의 폴더를 알 수 없습니다' };
+  const undo = async () => {
+    if (file) await fsp.rm(file, { force: true });
+    if (tree) { await git(root, ['worktree', 'remove', '--force', tree]).catch(() => {}); await git(root, ['branch', '-D', branch]).catch(() => {}); }
+  };
+  try {
+    if (worktree) root = path.dirname(await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => { throw new Error(`git 저장소가 아니라 별도 작업 폴더를 만들 수 없습니다: ${cwd}`); })); // the main checkout, also from inside another worktree
+    const id = (await copy(sessionId, { upToMessageId: uuid || undefined, title: name })).sessionId;
+    file = await findTranscript(id);
+    if (!file) throw new Error('복사한 대화를 찾지 못했습니다');
+    if (worktree) {
+      branch = `fork-${shortId(id)}`; const dir = path.join(root, '.claude', 'worktrees', branch), inside = await git(cwd, ['rev-parse', '--show-prefix']);
+      await git(cwd, ['worktree', 'add', '-q', '-b', branch, dir, 'HEAD']); tree = dir;
+      cwd = path.join(dir, inside); if (!fs.existsSync(cwd)) cwd = dir; // a folder git does not track is not in the new checkout
+      cwd = cwd.replace(/[\\/]$/, '');
+      const to = path.join(path.dirname(path.dirname(file)), encodeProject(cwd), path.basename(file)); // --resume looks under the folder it starts in
+      await fsp.mkdir(path.dirname(to), { recursive: true }); await fsp.rename(file, to); file = to;
+    }
+    const r = await resumeInBackground({ sessionId: id, cwd, name, model, effort, permissionMode: PERMISSION_MODES.includes(permissionMode) ? permissionMode : '' });
+    if (!r.ok) { await undo(); return r; }
+    return { ok: true, sessionId: id, cwd, branch };
+  } catch (e) { await undo(); return { ok: false, output: e.message }; }
+}
+
 // The model · effort · permission mode a background session starts with from its next respawn on. Not /model in the session: that
 // saves the pick as the user's default for every new session.
 async function sessionOpts({ sessionId, profile: profileId, name, ...opts }) { // name: kept when it was started without one, or it comes back named after its id
@@ -1115,5 +1149,5 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };

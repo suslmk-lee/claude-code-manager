@@ -90,7 +90,7 @@ function onlyRender() { // on every refresh of the session list
 }
 function onlyCtx(e, s) {
   e.preventDefault();
-  showMenu(e, [ctxItem(ICON.eye, '열기', () => onlyOpen(s.sessionId)), foreign(s) || s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
+  showMenu(e, [ctxItem(ICON.eye, '열기', () => onlyOpen(s.sessionId)), foreign(s) || s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)), forkItem(s),
     s.job && !foreign(s) ? ctxItem(ICON.pin, s.pinned ? '핀 해제' : '핀 고정', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions)) : null,
     s.live && s.kind === 'background' ? ctxItem(ICON.stop, '끄기', () => act('stop', s), '기록은 그대로') : null, ctxSep(), ctxItem(ICON.tab, 'CCM에서 열기', () => onlyOff(s.sessionId))]);
 }
@@ -148,7 +148,7 @@ function onlyNow() {
 }
 function onlyLate() { // the last three that answered and are at rest: what each said
   const box = onlyMain.querySelector('.o-late'); if (!box) return;
-  const list = S.sessions.filter((s) => s.lastReply && !onlyDot(s) && !s.madeById).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 3), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, s.lastReply, fmtAgo(s.lastActivity)]));
+  const list = S.sessions.filter((s) => s.lastReply && !onlyDot(s) && !s.madeBy).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 3), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, s.lastReply, fmtAgo(s.lastActivity)]));
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.replaceChildren(...(list.length ? [el('h5', { text: '최근에 한 일' }), el('div', { class: 'o-cards' }, ...list.map((s) => el('button', { class: 'o-lc', onclick: () => onlyOpen(s.sessionId) },
@@ -176,7 +176,7 @@ const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim
 function onlyBlocks(turns) {
   const out = [];
   for (const t of turns) {
-    if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text });
+    if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text, uuid: t.uuid });
     else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (text || t.images) out.push({ i: t.i, ts: t.ts, me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
   }
   return out;
@@ -217,7 +217,7 @@ async function onlyLoad() {
     const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
-    const rows = blocks.map((b) => b.me ? el('div', { class: 'ccmy-msg me', text: b.me }) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say))
+    const rows = blocks.map((b) => b.me ? el('div', { class: 'ccmy-msg me', text: b.me }) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
       : el('details', { class: 'o-acts', 'data-i': String(b.i), ...(open.has(String(b.i)) ? { open: '' } : {}) }, el('summary', { text: onlyActs(b.acts) }), ...b.acts.map((t) => el('div', { text: `${t.name} · ${t.text}` }))));
     if (ONLY.pend) rows.push(...onlyPend()); else if (got) rows.push(onlySent('세션이 받음'));
     th.replaceChildren(...(rows.length ? rows : [el('div', { class: 'o-dim', text: '아직 대화가 없습니다' })]));

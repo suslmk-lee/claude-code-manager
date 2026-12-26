@@ -30,7 +30,7 @@ async function peekLoad(first) {
   PEEK.n = r.total;
   const stick = first || peekBody.scrollHeight - peekBody.scrollTop - peekBody.clientHeight < 60; // reading further up: stay there
   const top = peekBody.scrollTop;
-  peekBody.replaceChildren(el('div', { class: turnsClass() }, ...r.turns.slice(-PEEK_TURNS).map(turnEl)));
+  peekBody.replaceChildren(el('div', { class: turnsClass() }, ...r.turns.slice(-PEEK_TURNS).map((t) => turnEl(t))));
   peekBody.scrollTop = stick ? peekBody.scrollHeight : top;
 }
 function peekSession(id) {

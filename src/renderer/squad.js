@@ -3,7 +3,7 @@
 // 편대 = 세션 화면 위쪽의 카드 줄 — 상태 · 하는 일 · 마지막으로 오간 말 · 답하기. 작업 무대 = 편대의 ⤢ 로 여는 화면 — 하위 세션마다
 // 한 줄, 역할 캐릭터가 지시 → 작업 → 질문 → 회신 자리를 옮겨 다니고, 오가는 말이 편지로 지나간다. 오간 말은 main.js sendFromSession 이 'ccm:msg' 로 알린다 (이 창이 켜진 뒤의 것)
 const SQ = { msgs: [], fold: localStorage.getItem('squadFold') === '1', key: '', map: null };
-const kidsOf = (id) => S.sessions.filter((x) => x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
+const kidsOf = (id) => S.sessions.filter((x) => x.madeBy && x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
 const SQ_SAY = { need: '입력 대기', work: '작업 중', done: '완료', idle: '쉬는 중', off: '꺼짐' };
 const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : x.profile === 'samanda' ? 'SAMANDA' : 'Claude');
@@ -27,7 +27,7 @@ function renderSquad(force) {
   const box = $('#squad'); if (!box) return;
   const s = S.view === 'sessions' ? cur() : null;
   // 하위 세션을 보고 있어도 맡긴 세션의 편대를 그대로 둔다: 카드를 누르면 아래 화면만 그 세션으로 바뀐다 (12/20)
-  const up = s && !kidsOf(s.sessionId).length && s.madeById ? S.sessions.find((x) => x.sessionId === s.madeById) : null;
+  const up = s && !kidsOf(s.sessionId).length && s.madeBy ? S.sessions.find((x) => x.sessionId === s.madeById) : null;
   const p = up || s, kids = p ? kidsOf(p.sessionId) : [];
   const rows = kids.map((x) => { const st = sqState(x); return [x, st, sqAct(x, st), sqLast(p.sessionId, x)]; });
   const key = JSON.stringify([p?.sessionId, S.sel, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, x.lastModel, st, act, m?.at, fmtAgo(x.lastActivity)])]);

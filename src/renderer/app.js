@@ -672,8 +672,8 @@ const cliName = (s) => isCodex(s) ? 'Codex' : isAgy(s) ? 'agy' : 'Claude';
 const MATE_NOTE = 'Mate 팀앱 「Claude 작업」 탭이 실행한 세션입니다. 여기서 이어 쓴 내용은 Mate 화면에 보이지 않으니, 같은 세션에 Mate 와 동시에 지시하지 마세요.';
 const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate', 'data-tip': MATE_NOTE }) : null;
 // 다른 세션이 ccm-send new 로 만든 세션 (main.js withOwners 의 madeBy · madeById): 사용자가 만든 것과 구별. 탭 위의 보라 선 · ↳, 목록은 만든 세션 밑 트리
-const subTip = (s) => `${s.madeBy} 가 하위 일을 맡기려고 만든 세션 (ccm-send new)\n일이 끝나면 보관될 수 있습니다 · 오른쪽 클릭 › 보관`;
-const subTwig = (s) => { if (!s.madeBy) return null; const i = svgIcon(ICON.twig); i.classList.add('twig'); i.dataset.tip = subTip(s); return i; };
+const subTip = (s) => s.fork ? `포크 :: 「${S.sessions.find((x) => x.sessionId === s.madeById)?.name || '지운 세션'}」 의 대화를 복사해 갈라진 세션` : `${s.madeBy} 가 하위 일을 맡기려고 만든 세션 (ccm-send new)\n일이 끝나면 보관될 수 있습니다 · 오른쪽 클릭 › 보관`;
+const subTwig = (s) => { if (!s.madeBy && !s.fork) return null; const i = svgIcon(s.fork ? ICON.fork : ICON.twig); i.classList.add('twig'); i.dataset.tip = subTip(s); return i; };
 const SUBTREE = { mid: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/><path d="M5 12v18"/>', last: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/>' };
 const profileBadge = (s) => isCodex(s) ? el('span', { class: 'pbadge codex', text: 'Codex', 'data-tip': 'Codex CLI 세션 · 대화 · 통계 보기만' })
   : isAgy(s) ? el('span', { class: 'pbadge agy', text: 'agy', 'data-tip': 'Antigravity CLI 대화 · 터미널 탭에서 agy 실행 · 이어가기' }) : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
@@ -708,7 +708,7 @@ function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth ·
   const tree = depth ? (() => { const t = document.createElement('span'); t.innerHTML = `<svg class="tree" viewBox="0 0 18 30" style="margin-left:${(depth - 1) * 16}px">${last ? SUBTREE.last : SUBTREE.mid}</svg>`; t.firstChild.dataset.tip = subTip(s); return t.firstChild; })() : subTwig(s);
   return el('div', { class: 'sess' + (s.sessionId === S.sel ? ' sel' : '') + (depth ? ' child' : ''), 'data-tip': `${shortPath(s.cwd)}\n${detail}`, onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
     tabindex: '0', role: 'button', onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); openSession(s.sessionId); } } },
-    el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), pickWho(s), pickPc(s), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 ccm-send new 로 만든 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), cliKey(s) === 'claude' && !isAway(s) ? profileBadge(s) : null, fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
+    el('span', { class: 'name' }, tree, el('span', { class: `glyph ${st}${fresh(s)} ${s.live ? 'live' : 'off'}` }), pickWho(s), pickPc(s), s.name, subs ? el('span', { class: 'subs', text: `sub ${subs}`, 'data-tip': `이 세션이 만들었거나 (ccm-send new) 여기서 포크한 세션 ${subs}개가 아래에 있습니다` }) : null, mateBadge(s), cliKey(s) === 'claude' && !isAway(s) ? profileBadge(s) : null, fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null),
     // which project and branch: rows of one repository read alike without being grouped; the name leads to that folder in the workspace
     el('span', { class: 'proj' }, projName(s) ? el('u', { text: projName(s), 'data-tip': `${shortPath(sessionHome(s))}\n누르면 워크스페이스에서 이 폴더를 엽니다`, onclick: (e) => { e.stopPropagation(); menu.classList.remove('open'); showProject(sessionHome(s)); } }) : null,
       s.live ? gitMark(el('span', { class: 'pb' }), hereDir(s, sessionDir(s)), brName(s)) : el('span', { class: 'pb', text: brName(s) })), // only running sessions ask git: the list holds every old transcript too
@@ -1177,6 +1177,7 @@ async function openShell(s, focus = true) {
 // Bottom panel (VS Code style): one shell per session tab, shown under whatever sub-tab is open; hiding keeps the pty.
 const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  fork: '<path d="M3 12h6l8-7M9 12l8 7"/><path d="M12.5 5H17v4.5M12.5 19H17v-4.5"/>', // 포크 (transcript.js)
   twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
   solo: '<path d="M10 5H5v14h14v-5"/><path d="M14 4h6v6M20 4l-9 9"/>', // 단독 세션으로 분리
   box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
@@ -1677,6 +1678,8 @@ function hideCtx() { ctx.classList.add('hidden'); }
 // a row: icon (an ICON path or a node) · text · a dim note on the right; cls 'danger' = red
 const ctxItem = (icon, text, fn, note, cls = '') => el('div', { class: 'item ' + cls, onclick: () => { hideCtx(); fn(); } }, icon instanceof Node ? icon : svgIcon(icon), el('span', { text }), note ? el('span', { class: 'k', text: note }) : null);
 const ctxSep = () => el('div', { class: 'sep' }), ctxSec = (text) => el('div', { class: 'sec', text });
+const forkItem = (s) => (canFork(s) ? el('div', { class: 'item has-sub' }, svgIcon(ICON.fork), el('span', { text: '포크' }), el('span', { class: 'k chev', text: '›' }),
+  el('div', { class: 'sub' }, ctxSec('지금까지의 대화를 복사해 새 세션'), ...FORK_WAYS.map(([wt, text, note]) => { const i = ctxItem(ICON.fork, text, () => forkFrom(s, null, wt)); i.dataset.tip = note; return i; }))) : null);
 const ctxSection = (title, rows) => (rows.some(Boolean) ? [ctxSep(), ctxSec(title), ...rows] : []);
 function showMenu(e, items) { // a separator is never doubled or last
   ctx.replaceChildren(...items.filter(Boolean).filter((x, i, a) => !(x.classList.contains('sep') && (!a[i + 1] || a[i + 1].classList.contains('sep')))));
@@ -1725,6 +1728,7 @@ function showCtx(e, s) {
     ...(teamOf(id) ? (() => { const t = teamOf(id), m = teamMember(t, id); return ctxSection('협업', [m.lead ? null : ctxItem(ICON.x, '팀에서 빼기', () => api.teamRemove(t.id, m.short), '세션은 그대로'), ctxItem(ICON.list, '팀 기록 열기', () => api.teamLog(t.id)), ctxItem(ICON.team, '협업 끝내기', () => endTeam(t), '세션은 그대로')]); })() : group),
     ctxSep(),
     s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
+    forkItem(s),
     bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(id) ? ctxItem(ICON.spark, 'CCMy 이어서 진행 끄기', () => ccmyAutoOff(id, '사용자가 껐습니다')) : ctxItem(ICON.spark, 'CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
     needsInput(s) ? ctxItem(ICON.bell, '입력 대기 해제', () => setNeedsOff([id]), '답할 필요 없음') : id in needsOff ? ctxItem(ICON.bell, '입력 대기 다시 표시', () => setNeedsOff([id], false)) : null,
     s.job ? ctxItem(ICON.pin, s.pinned ? '핀 해제' : '핀 고정', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions), s.pinned ? null : '맨 위로') : null,
