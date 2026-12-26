@@ -6,6 +6,7 @@
 // 세션: the plain card list (no LLM), derived from S.sessions on every poll. A new alert or briefing shows a one-line peek
 // beside the bubble; the panel opens on a click, never by itself, so it cannot cover the terminal or take focus.
 const CCMY_CHARS = { // id → [name, 96×96 SVG body] · the choice is LOOK.ccmyChar (설정 › CCMy)
+  seemi: ["씨미", "<image href=\"ccmy-faces/seemi.png\" width=\"96\" height=\"96\"/>"], // the default; its face follows what is going on: seemi-idle · -work · -need · -done.png
   robot: ["로봇", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M48 15v11\" stroke=\"#d7dae0\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><circle cx=\"48\" cy=\"13\" r=\"5\" fill=\"#4caf7d\"/><rect x=\"13\" y=\"42\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#d97757\"/><rect x=\"75\" y=\"42\" width=\"8\" height=\"16\" rx=\"4\" fill=\"#d97757\"/><rect x=\"19\" y=\"26\" width=\"58\" height=\"48\" rx=\"16\" fill=\"#e58a68\"/><rect x=\"27\" y=\"35\" width=\"42\" height=\"24\" rx=\"10\" fill=\"#15181d\"/><path d=\"M35 42l7 5-7 5\" fill=\"none\" stroke=\"#4caf7d\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"50\" y=\"45\" width=\"11\" height=\"4.5\" rx=\"2\" fill=\"#4caf7d\"/><path d=\"M41 66h14\" stroke=\"#15181d\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>"],
   cat: ["고양이 봇", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M22 44L24 18l20 12zM74 44L72 18 52 30z\" fill=\"#d97757\"/><path d=\"M27 36l1-10 9 6zM69 36l-1-10-9 6z\" fill=\"#f4b9a0\"/><rect x=\"18\" y=\"28\" width=\"60\" height=\"50\" rx=\"22\" fill=\"#e58a68\"/><rect x=\"26\" y=\"38\" width=\"44\" height=\"22\" rx=\"10\" fill=\"#15181d\"/><path d=\"M35 44l7 5-7 5\" fill=\"none\" stroke=\"#4caf7d\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"50\" y=\"47\" width=\"11\" height=\"4.5\" rx=\"2\" fill=\"#4caf7d\"/><path d=\"M44 67l4 3 4-3\" fill=\"none\" stroke=\"#15181d\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10 58h10M10 66l10-3M86 58H76M86 66l-10-3\" stroke=\"#d7dae0\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\".7\"/>"],
   ghost: ["유령", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#1c2027\" stroke=\"#3d4455\" stroke-width=\"2\"/><path d=\"M22 78V44a26 26 0 0 1 52 0v34l-8.7-7-8.6 7-8.7-7-8.7 7-8.6-7z\" fill=\"#d7dae0\"/><path d=\"M34 40l9 6-9 6\" fill=\"none\" stroke=\"#d97757\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"51\" y=\"43\" width=\"13\" height=\"6\" rx=\"2.5\" fill=\"#15181d\"/><ellipse cx=\"48\" cy=\"60\" rx=\"4\" ry=\"3\" fill=\"#15181d\"/><circle cx=\"30\" cy=\"56\" r=\"3.5\" fill=\"#e58a68\" opacity=\".6\"/><circle cx=\"66\" cy=\"56\" r=\"3.5\" fill=\"#e58a68\" opacity=\".6\"/>"],
@@ -34,10 +35,16 @@ const CCMY_CHARS = { // id → [name, 96×96 SVG body] · the choice is LOOK.ccm
   watcher: ["세션 관제", "<circle cx=\"48\" cy=\"48\" r=\"45\" fill=\"#171b24\" stroke=\"#3d4455\" stroke-width=\"2\"/><image href=\"ccmy-faces/watcher.png\" x=\"10\" y=\"10\" width=\"76\" height=\"76\"/>"],
 };
 let ccmySvgN = 0;
-const ccmyCharSvg = (id) => `<svg viewBox="0 0 96 96">${(CCMY_CHARS[id] || CCMY_CHARS.robot)[1].replaceAll('$', String(++ccmySvgN))}</svg>`;
-const ccmyChar = () => (typeof LOOK !== 'undefined' && CCMY_CHARS[LOOK.ccmyChar]) ? LOOK.ccmyChar : 'robot';
+const ccmyCharSvg = (id, mood) => `<svg viewBox="0 0 96 96">${(CCMY_CHARS[id] || CCMY_CHARS.seemi)[1].replaceAll('$', String(++ccmySvgN)).replace('seemi.png', mood ? `seemi-${mood}.png` : 'seemi.png')}</svg>`;
+const ccmyChar = () => (typeof LOOK !== 'undefined' && CCMY_CHARS[LOOK.ccmyChar]) ? LOOK.ccmyChar : 'seemi';
 const ccmyModel = () => (typeof LOOK !== 'undefined' && LOOK.ccmyModel) || 'haiku';
-const ccmyIcon = () => { const w = document.createElement('span'); w.className = 'ccmy-ico'; w.innerHTML = ccmyCharSvg(ccmyChar()); return w; };
+const ccmyIcon = (mood = '') => { const w = document.createElement('span'); w.className = 'ccmy-ico'; w.dataset.mood = mood; w.innerHTML = ccmyCharSvg(ccmyChar(), mood); return w; };
+for (const m of ['idle', 'work', 'need', 'done']) new Image().src = `ccmy-faces/seemi-${m}.png`; // loaded once, so a change of face does not blink
+// the bubble and the panel's head: CCMy answering or a session at work, a session waiting for the user, something finished, nothing going on
+function ccmyMood() {
+  const m = CCMY.status ? 'work' : ccmyWaiting().length ? 'need' : CCMY.done.length ? 'done' : S.sessions.some((s) => activity(s) === 'working') ? 'work' : 'idle';
+  for (const w of ccmyRoot.querySelectorAll('.ccmy-fab .ccmy-ico, .ccmy-av .ccmy-ico')) if (w.dataset.mood !== m) { w.dataset.mood = m; w.innerHTML = ccmyCharSvg(ccmyChar(), m); }
+}
 const CCMY_RECENT_H = 6; // open tabs that moved within this many hours are listed under the alerts
 const CCMY = { big: !!localStorage.getItem('ccmyBig'), done: [], open: false, sent: new Map(), peekTimer: 0, dropped: new Map(), auto: new Map(), chains: new Map(), links: new Map(), closing: {}, batch: [], batchTimer: 0, briefs: [], eventN: 0, rangAt: 0, listHtml: '', stick: false, restored: false, stall: new Map(), usage: null, usageSeen: new Map(), view: 'chat', msgs: [], turns: [], status: '' }; // msgs: the thread · turns: prompts in flight, oldest first ({ sessionId } for an alert) // dropped: sessionId → lastActivity when the user cleared its 최근 card // done: [{ id, at }] newest first · sent: sessionId → status line after a reply
 const ccmyPos = (() => { try { const p = JSON.parse(localStorage.getItem('ccmyPos')); if (p.r >= 0 && p.b >= 0) return p; } catch { /* default */ } return { r: 20, b: 20 }; })();
@@ -592,7 +599,7 @@ function ccmySuggest(short, text) {
 // confirm cards by kind: [before the bold name, after it, the button, once done, a button that also goes to the session]
 const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › CCMy › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 목록에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 목록에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 목록에서 끝낼 수 있습니다)'] };
 function ccmyThreadRender() {
-  ccmyRoot.classList.toggle('busy', !!CCMY.status);
+  ccmyRoot.classList.toggle('busy', !!CCMY.status); ccmyMood();
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
   if (!CCMY.open) return;
   const go = (id) => id ? el('button', { text: '세션 열기', onclick: () => ccmyGo(id) }) : null;
@@ -625,7 +632,7 @@ function ccmyThreadRender() {
     : bot(m))
     : [el('div', { class: 'ccmy-msg bot' }, el('div', { class: 'ccmy-msg-body' }, '안녕하세요, CCMy입니다. 세션들을 지켜보다가 입력 대기나 작업 완료가 생기면 내용을 읽고 알려 드립니다. 세션에 시킬 일을 말하면 대신 전달합니다.'))]));
   // working: the character with three bouncing dots and what it is doing, as the last bubble of the thread
-  if (CCMY.status) ccmyThread.append(el('div', { class: 'ccmy-think' }, ccmyIcon(), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: CCMY.status.replace(/…$/, '') }),
+  if (CCMY.status) ccmyThread.append(el('div', { class: 'ccmy-think' }, ccmyIcon('work'), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: CCMY.status.replace(/…$/, '') }),
     el('button', { 'aria-label': '중지', 'data-tip': '중지', onclick: () => api.ccmyInterrupt() }))));
   if (keep?.[0].isConnected) { keep[0].focus({ preventScroll: true }); try { keep[0].setSelectionRange(keep[1], keep[2]); } catch { /* not a text field */ } }
   const first = CCMY.newFrom ? ccmyThread.children[CCMY.msgs.indexOf(CCMY.newFrom)] : null;
@@ -634,7 +641,7 @@ function ccmyThreadRender() {
 }
 // after a change under 설정 › CCMy: redraw the character everywhere; a new model starts a new conversation
 function ccmyApplyLook(modelChanged) {
-  for (const w of document.querySelectorAll('#ccmy .ccmy-ico')) w.innerHTML = ccmyCharSvg(ccmyChar());
+  for (const w of document.querySelectorAll('.ccmy-ico')) w.innerHTML = ccmyCharSvg(ccmyChar(), w.dataset.mood);
   if (modelChanged) ccmyReset();
   ccmyRender();
 }
@@ -678,7 +685,7 @@ function ccmyRender() {
   for (const id of [...CCMY.sent.keys()]) if (!needs.some((s) => s.sessionId === id)) CCMY.sent.delete(id);
   const n = needs.length + CCMY.done.length;
   ccmyBadge.textContent = String(n); ccmyBadge.hidden = !n;
-  ccmyFab.classList.toggle('alert', needs.length > 0);
+  ccmyFab.classList.toggle('alert', needs.length > 0); ccmyMood();
   ccmyPick.draw();
   if (!CCMY.open) return;
   ccmyChat.hidden = CCMY.view !== 'chat'; ccmyList.hidden = CCMY.view !== 'list';

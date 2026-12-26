@@ -304,7 +304,7 @@ function onlyState() { // the line above the box: sending · working (with 중�
     const say = p?.sending ? '보내는 중' : p && !work ? '답을 기다리는 중' : ONLY.doing || '생각하는 중', at = work && workingSince.get(s.sessionId) || p?.at || '';
     if (line.dataset.say !== `on${stop}`) { // built once: the words change inside it, so its motion never starts over
       line.dataset.say = `on${stop}`;
-      line.replaceChildren(ccmyIcon(), el('span', { class: 'o-do' }), el('time'), stop ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : '');
+      line.replaceChildren(ccmyIcon('work'), el('span', { class: 'o-do' }), el('time'), stop ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : '');
     }
     const w = line.querySelector('span.o-do'); if (w.textContent !== say) w.textContent = say;
     line.querySelector('time').dataset.at = at; onlyTick(); return;

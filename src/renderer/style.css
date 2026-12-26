@@ -1011,6 +1011,7 @@ html .ccmy-fab { all:unset; position:relative; display:block; width:52px; height
 html .ccmy-fab:hover { transform:scale(1.06); } html .ccmy-fab:active { cursor:grabbing; }
 html .ccmy-fab:focus-visible { outline:2px solid var(--acc); outline-offset:5px; }
 .ccmy-fab .ccmy-ico { position:relative; width:52px; height:52px; pointer-events:none; }
+.ccmy-fab .ccmy-ico:has([href*=seemi]) { box-sizing:border-box; padding:3px; border-radius:50%; background:color-mix(in srgb, var(--panel) 90%, var(--fg)); } /* no disc of its own: over a terminal it needs one */
 .ccmy-fab .pill { position:absolute; top:-4px; right:-4px; pointer-events:none; }
 .ccmy-fab::before { content:''; position:absolute; inset:-4px; border-radius:50%; background:var(--ccmy-ring); opacity:0; transition:opacity .25s; pointer-events:none; }
 .ccmy-fab.alert::after { content:''; position:absolute; inset:-4px; border-radius:50%; border:2px solid var(--warn); pointer-events:none; } /* still: a pulse redraws the whole window for as long as someone waits */
