@@ -11,7 +11,7 @@ const { execFile } = require('child_process');
 const { webContents } = require('electron');
 const ccmshow = require('./ccmshow');
 const shown = require('./shown');
-const { hostOwned, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE } = require('./ccmsend');
+const { hostOwned, CODEX_SKILLS, CODEX_NOTE, CODEX_NOTE_WIN, WIN_PS_NOTE, AGY_CONFIG, AGY_NOTE } = require('./ccmsend');
 const vault = require('./vault');
 const FILLING = new Set(); // webContents ids where login is typing a password: js is refused there
 const GRANTS = new Map(); // `${session}\n${account}` → until when 「1시간 동안 묻지 않기」 holds; gone when CCM quits
@@ -472,10 +472,12 @@ function officeFonts(page) {
     `@font-face { font-family: ${JSON.stringify(n)}; src: url(${JSON.stringify(pathToFileURL(path.join(res, 'DFonts', f.i)).href)}); font-weight: ${t.w}; font-style: ${t.sy === 2 ? 'italic' : 'normal'}; }`))).join('\n');
 }
 // Codex (~/.codex/skills) · agy (~/.gemini/config/skills), the same places as ccm-send's: the same two commands, the session
-// known by CODEX_THREAD_ID · ANTIGRAVITY_*_ID. Only on a PC that has that CLI; unix sockets only (no Windows)
-const CLIS = () => process.platform === 'win32' ? [] : [
-  { dir: CODEX_SKILLS(), note: CODEX_NOTE, shot: '- Codex 에서는 `shot` 이 저장한 PNG 를 view_image 로 봅니다 (위의 Read 대신).\n' },
-  { dir: path.join(AGY_CONFIG(), 'skills'), note: AGY_NOTE, shot: '- agy 에서는 `shot` 이 저장한 PNG 를 파일 보기 도구로 엽니다 (위의 Read 대신).\n' },
+// known by CODEX_THREAD_ID · ANTIGRAVITY_*_ID. Only on a PC that has that CLI. Windows (12/26): ccm-browser only (the .cmd over the
+// named pipe; ccm-show's sockets are unix ones), so a local picture goes by `open file:///…`
+const WIN_CLI_NOTE = '- 그림 · HTML 같은 이 PC 의 파일은 `open file:///D:/폴더/파일.png` 로 띄웁니다 (사용자가 봐야 하면 이어서 `reveal`).\n';
+const CLIS = (win = process.platform === 'win32') => [
+  { dir: CODEX_SKILLS(), note: win ? WIN_CLI_NOTE + WIN_PS_NOTE + CODEX_NOTE_WIN : CODEX_NOTE, shot: '- Codex 에서는 `shot` 이 저장한 PNG 를 view_image 로 봅니다 (위의 Read 대신).\n' },
+  { dir: path.join(AGY_CONFIG(), 'skills'), note: win ? WIN_CLI_NOTE + WIN_PS_NOTE + AGY_NOTE : AGY_NOTE, shot: '- agy 에서는 `shot` 이 저장한 PNG 를 파일 보기 도구로 엽니다 (위의 Read 대신).\n' },
 ].filter((c) => fs.existsSync(path.dirname(c.dir)));
 function install(sock) {
   const js = path.join(deps.userData, 'ccm-browser.js');

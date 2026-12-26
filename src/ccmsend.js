@@ -194,11 +194,29 @@ function install({ profiles, userData, sock, name }) {
   const js = path.join(userData, 'ccm-send.js'), src = fs.readFileSync(__filename, 'utf8');
   let old = null; try { old = fs.readFileSync(js, 'utf8'); } catch { /* first run */ }
   if (old !== src) fs.writeFileSync(js, src);
-  if (process.platform === 'win32') return writeSkillWin(profiles, { name, exe: process.execPath, js, sock, bash: gitBash() }); // Codex · agy: not on Windows yet (as ccm-browser)
+  if (process.platform === 'win32') {
+    const o = { name, exe: process.execPath, js, sock };
+    writeSkillWin(profiles, { ...o, bash: gitBash() });
+    return writeCliSkillsWin(o);
+  }
   const run = `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)} ${sq(sock)}`;
   writeSkill(profiles, name, run);
   writeCodexSkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
   writeAgySkill(name, run, `ELECTRON_RUN_AS_NODE=1 exec ${sq(process.execPath)} ${sq(js)}`);
+}
+// Windows 의 Codex · agy (12/26) :: 스킬만 (그 CLI 가 PowerShell 로 명령을 돌려 .cmd 를 적는다). 받는 쪽은 CCM 탭에 직접 입력되어
+// 훅 (CCM 밖 세션의 우편함) 은 아직 깔지 않는다. Codex 의 Windows 샌드박스는 다른 계정 (CodexSandbox*) 으로 돌아 pipe 가 거절된다
+function writeCliSkillsWin({ name, exe, js, sock }, dirs = [[CODEX_SKILLS(), 'Codex', CODEX_NOTE_WIN], [path.join(AGY_CONFIG(), 'skills'), 'agy', AGY_NOTE]]) {
+  for (const [root, who, note] of dirs) {
+    if (!fs.existsSync(path.dirname(root))) continue; // 그 CLI 를 안 쓰는 PC
+    try {
+      const d = path.join(root, name), sh = path.join(d, 'ccm-send'), cmd = sh + '.cmd';
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(sh, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${sq(exe)} ${sq(js)} ${sq(sock)} "$@"\n`);
+      fs.writeFileSync(cmd, `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${exe}" "${js}" "${sock}" %*\r\n`);
+      fs.writeFileSync(path.join(d, 'SKILL.md'), SKILL(name, cmd.split('\\').join('/')).replace(/Claude Code 세션/g, `Claude Code · ${who} 세션`) + WIN_PS_NOTE + note);
+    } catch { /* 못 쓰면 그 CLI 에서만 못 보냄 */ }
+  }
 }
 // on a 원격 PC (host.js): this file sits in ~/.ccm-host next to it
 const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(process.execPath)} ${sq(__filename)} pc`);
@@ -206,6 +224,9 @@ const installPc = (profiles) => writeSkill(profiles, 'ccm-send', `exec ${sq(proc
 // 샌드박스를 푸는 규칙 (~/.codex/rules) 은 깔지 않는다 :: 승인은 사용자 몫
 const CODEX_SKILLS = () => path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills');
 const CODEX_NOTE = '\n## Codex 에서\nCodex 의 샌드박스 안에서는 CCM 에 닿지 못합니다 (소켓 EPERM). 이 명령은 처음부터 샌드박스 밖 실행 승인을 요청해 실행합니다 — 사용자가 승인합니다.\n';
+const CODEX_NOTE_WIN = '\n## Codex 에서\nCodex 의 샌드박스 안에서는 CCM 에 닿지 못합니다 (샌드박스가 다른 Windows 계정으로 돌아 CCM 의 pipe 가 거절됨). 이 명령은 처음부터 샌드박스 밖 실행 승인을 요청해 실행합니다 (sandbox_permissions: require_escalated) — 사용자가 승인합니다. 승인을 요청할 수 없는 설정이면 다시 시도하지 말고, 회신을 보내지 못했다고 답에 적습니다.\n';
+// a command Codex runs in its sandbox: CODEX_SANDBOX (macOS · Linux), on Windows the sandbox's own account (CodexSandboxOffline · …)
+const codexBoxed = (env = process.env, user = (() => { try { return os.userInfo().username; } catch { return ''; } })()) => !!env.CODEX_SANDBOX || /^CodexSandbox/i.test(user || '');
 // CCM 밖에서 도는 Codex 의 우편함 :: Codex 훅은 Claude 와 같은 모양이지만 쉬는 세션을 깨우는 asyncRewake 가 없다.
 // 그래서 차례가 끝날 때 (Stop :: block + reason 으로 이어서 읽게) · 다음 입력 · 세션 시작 때 (additionalContext) 우편함을 비운다.
 // ~/.codex/hooks.json 의 다른 훅 (Rex 등) 은 그대로, 우리 항목은 `--codex-hook <name>` 으로 알아본다
@@ -515,7 +536,7 @@ function main() {
       if (r && (fresh || plan) && path.basename(s).startsWith('app-')) break; // this PC's CCM said no: not made from another PC instead
     }
     if (!first && process.env.ANTIGRAVITY_AGENT && !pc) done('CCM 에 닿지 않습니다. agy 의 샌드박스 안에서 실행했다면 샌드박스 밖 (BypassSandbox) 으로 다시 실행하세요. 아니면 CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.', 1);
-    if (!first && process.env.CODEX_SANDBOX) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
+    if (!first && !pc && codexBoxed()) done('Codex 샌드박스 안이라 CCM 소켓에 닿지 못했습니다. 샌드박스 밖 실행 승인을 요청해 다시 실행하세요 (사용자가 승인).', 1);
     done(first?.error || (pc ? 'CCM 에 닿지 않습니다. 이 PC 에 연결된 CCM 이 없습니다 (다른 PC 의 CCM 에서 이 PC 가 「됨」이어야 합니다).'
       : 'CCM 에 닿지 않습니다. CCM 앱이 켜져 있고 설정 › 앱 › 실험 기능에서 「협업 모드」나 「브라우저 조작」이 켜져 있는지 확인하세요.'), 1);
   })();
@@ -540,4 +561,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };
+module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, trustPick };

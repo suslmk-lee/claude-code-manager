@@ -474,3 +474,21 @@ test('ccm-send on Windows: sh wrapper with Git Bash else .cmd, one hook per even
     assert.ok(!fs.existsSync(d));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('ccm-send on Windows: the Codex · agy skill (.cmd, sandbox note) only where that CLI is used; a Codex sandbox is known by its account', () => {
+  const ccmsend = require('../src/ccmsend');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'winclis-')), codex = path.join(root, '.codex', 'skills'), agy = path.join(root, 'gemini', 'config', 'skills');
+  const o = { name: 'ccm-send', exe: 'C:\\CCM\\Claude Code Manager.exe', js: 'C:\\u\\ccm-send.js', sock: '\\\\.\\pipe\\ccm-team-x' };
+  try {
+    fs.mkdirSync(path.dirname(codex), { recursive: true }); // Codex is used here, agy is not
+    ccmsend.writeCliSkillsWin(o, [[codex, 'Codex', ccmsend.CODEX_NOTE_WIN], [agy, 'agy', ccmsend.AGY_NOTE]]);
+    const d = path.join(codex, 'ccm-send'), md = fs.readFileSync(path.join(d, 'SKILL.md'), 'utf8');
+    assert.equal(fs.readFileSync(path.join(d, 'ccm-send.cmd'), 'utf8'), '@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"C:\\CCM\\Claude Code Manager.exe" "C:\\u\\ccm-send.js" "\\\\.\\pipe\\ccm-team-x" %*\r\n');
+    assert.ok(fs.existsSync(path.join(d, 'ccm-send')));
+    assert.ok(md.includes(`"${path.join(d, 'ccm-send.cmd').split('\\').join('/')}" list`) && md.includes('## Windows (PowerShell)') && md.includes('require_escalated') && md.includes('Claude Code · Codex 세션'));
+    assert.ok(!fs.existsSync(path.dirname(agy)), 'no agy folder is made on a PC without agy');
+    assert.equal(ccmsend.codexBoxed({ CODEX_SANDBOX: 'seatbelt' }, 'me'), true);
+    assert.equal(ccmsend.codexBoxed({}, 'CodexSandboxOffline'), true);
+    assert.equal(ccmsend.codexBoxed({ CODEX_THREAD_ID: 'x' }, 'me'), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
