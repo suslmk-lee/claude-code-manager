@@ -508,7 +508,7 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo });
   if (r.act) return haltFromSession(r);
-  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); };
+  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); if (extra?.cli && !solo) watchNewCli(r, short); };
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
   if (r.create?.samanda) return trustGate('samanda', r, () => newSamanda(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
@@ -522,6 +522,7 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   if (!r.target) return r;
   const e = owns()[ccmsend.ownKey(r.target)], mineE = Object.values(owns()).find((x) => x.child === r.from.short && x.owner.sessionId === r.target.sessionId);
   if (r.reply && mineE) { mineE.repliedAt = Date.now(); saveOwns(); } // a made session answered its maker: 자동 정리 counts from here
+  if (r.reply) relay.replied(r.from.sessionId, r.target.sessionId); // it answered by itself: nothing for CCM to carry (relay.js)
   let msg = r.text;
   if (e) e.lastSentAt = Date.now();
   if (e?.stopped) { // the first message after a stop says who stopped it and why (the stopped session could not be told: its inbox wakes it)
@@ -531,8 +532,11 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   const back = e?.archived; // 보관한 세션 :: 꺼내서 다시 켜고 전함
   if (back) { delete e.archived; delete e.repliedAt; }
   if (e) saveOwns();
+  const waits = !r.target.machine && (r.target.provider === 'codex' || r.target.provider === 'agy') && !r.reply && !/^\(알림\)/.test(String(text || '').trim()); // 대신 회신 (relay.js)
+  const size = waits && r.target.file ? (await fs.promises.stat(r.target.file).catch(() => null))?.size || 0 : 0; // the transcript before the message goes in
   const d = await deliver(r.target, msg, r.sent);
   if (!d.error) send('ccm:msg', { from: me, to: r.target.sessionId, text: String(r.text).slice(0, 300), at: Date.now() });
+  if (!d.error && waits) relay.watch({ from: r.from, target: r.target, text: r.text, size });
   if (back) { reloadWin(); if (d.text) d.text += ' · 보관함에서 꺼냄'; }
   return d;
 }
@@ -833,6 +837,26 @@ async function newSamanda({ cwd, name, model }, prompt, own) {
 const browserctl = require('./browserctl');
 const shown = require('./shown');
 const ccmsend = require('./ccmsend');
+// 대신 회신 (src/relay.js, 12/26) :: a Codex · agy session that cannot run ccm-send (its sandbox) still answers: CCM carries the
+// last answer of the turn that read the message to the sender, as that session's (회신)
+const relay = require('./relay');
+relay.init({
+  status: async (t) => (await (t.provider === 'codex' ? codex : agy).listSessions().catch(() => [])).find((s) => s.sessionId === t.sessionId)?.status || null,
+  deliver: async (p, text) => {
+    const s = (await allSessions()).find((x) => x.sessionId === p.from.sessionId);
+    if (!s) return;
+    const d = await deliver(s, text, '');
+    if (d.error) return;
+    const e = Object.values(owns()).find((x) => x.child === p.target.short && x.owner.sessionId === p.from.sessionId);
+    if (e) { e.repliedAt = Date.now(); saveOwns(); } // as its own (회신) would: 자동 정리 counts from here
+    send('ccm:msg', { from: p.target.sessionId, to: s.sessionId, text: text.slice(0, 300), at: Date.now() });
+  },
+});
+// a Codex · agy session made by new: its first instruction is watched too, once the conversation shows in that CLI's list
+async function watchNewCli(r, short) {
+  const t = (await allSessions().catch(() => [])).find((s) => s.short === short && !s.machine && (s.provider === 'codex' || s.provider === 'agy'));
+  if (t) relay.watch({ from: r.from, target: { ...t, name: r.create.name }, text: r.text, size: 0 }); // the name it was made with (the CLI's own list still shows its first prompt)
+}
 browserctl.init({
   userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
   // a call into the window's browser.js (ccmBrowserEnsure · ccmBrowserCursor · ccmBrowserDone), arguments as JSON
