@@ -238,6 +238,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   its model, which starts the conversation over. A leading / lists the skills there (`only:skills`). CCMy sees attached pictures
   and gets their paths to hand on. A permission or choice menu is a card: 이번만 허용 · 거절 · the choices, sent only while that very menu is
   still up (`only:key`); a command too long to show whole can only be allowed in CCM. Text is never typed under an open menu.
+  When the last answer asks something, up to three replies over the box, sent with one click (`src/replies.js`): 「…할까요?」 by rule,
+  other questions by a one-shot haiku (once per question), none for deleting or resetting. While a session works, the line over the
+  box says what it is doing (the Bash description, the file it reads or edits) and for how long.
   중지 (Esc) before any answer: Claude Code puts the text back in its input box, so it is cleared there.
   Under the last answer, a result card: files changed (`data.repoDiff`: git, not the tool log, since sessions also edit with shell
   commands; commits made between the request and the answer + what lies uncommitted and was touched since; nothing in a folder

@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('api', {
   onlySkills: (where) => ipcRenderer.invoke('only:skills', where),
   ccmyConfirm: (id, ok, edit) => ipcRenderer.invoke('ccmy:confirm', { id, ok, edit }),
   onlyDiff: (req) => ipcRenderer.invoke('only:diff', req),
+  onlyReplies: (text) => ipcRenderer.invoke('only:replies', text),
   onlyMenu: (sessionId) => ipcRenderer.invoke('only:menu', sessionId),
   onlyKey: (req) => ipcRenderer.invoke('only:key', req),
   ccmyInterrupt: () => ipcRenderer.invoke('ccmy:interrupt'),

@@ -39,7 +39,7 @@ function onlyGo(view) {
   onlyMain.replaceChildren(); syncBrowserPane();
   if (ccmy) { CCMY.view = 'chat'; CCMY.stick = true; CCMY.newFrom = null; ccmyPlace(); ccmyRender(); ccmyThreadRender(); ccmyInput.focus(); }
   else if (view === 'new') onlyHome();
-  else { onlyWork(); ONLY.timer = setInterval(onlyLoad, 2000); }
+  else { onlyWork(); let n = 0; ONLY.timer = setInterval(() => { onlyTick(); if (++n % 2 === 0) onlyLoad(); }, 1000); }
   onlyRender();
 }
 function onlyOpen(id) { // what openSession does while this screen is on
@@ -186,7 +186,7 @@ function onlyWork() {
   const s = onlySess(), id = ONLY.view;
   onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), s ? pickPc(s) : null, el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
     el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread' }, el('div', { class: 'o-dim', text: '대화 불러오는 중…' })), el('div', { class: 'o-col o-result' })),
-    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)))));
+    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)))));
   onlyLoad();
 }
 // model · 생각 깊이 · 권한 of a session: what is picked goes on with the next message (its respawn, so the user's own defaults stay as they are)
@@ -210,15 +210,16 @@ async function onlyLoad() {
     const total = r?.total || 0, box = onlyMain.querySelector('.o-scroll'), th = onlyMain.querySelector('.o-thread');
     const stick = ONLY.n === -1 || box.scrollHeight - box.scrollTop - box.clientHeight < 80; // before the card below takes its room
     if (JSON.stringify(menu) !== JSON.stringify(ONLY.menu)) { ONLY.menu = menu; onlyMenu(s, menu); }
-    onlyState(); if (stick) box.scrollTop = box.scrollHeight;
     if (ONLY.pend && r?.turns.some((t) => t.role === 'user' && Date.parse(t.ts) > ONLY.pend.at - 5000)) ONLY.pend = null;
+    const blocks = onlyBlocks(r?.turns || []), end = blocks[blocks.length - 1], got = !!end?.me && !ONLY.pend && activity(s) === 'working'; // got: the session has it, nothing said or done yet
+    ONLY.doing = onlyDoing(end); onlyState(); onlyReplies(s, end, menu); if (stick) box.scrollTop = box.scrollHeight;
     onlyResult(s, r?.turns || [], total, menu);
-    const key = `${total}:${ONLY.pend?.at || ''}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
+    const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
-    const rows = onlyBlocks(r?.turns || []).map((b) => b.me ? el('div', { class: 'ccmy-msg me', text: b.me }) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say))
+    const rows = blocks.map((b) => b.me ? el('div', { class: 'ccmy-msg me', text: b.me }) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say))
       : el('details', { class: 'o-acts', 'data-i': String(b.i), ...(open.has(String(b.i)) ? { open: '' } : {}) }, el('summary', { text: onlyActs(b.acts) }), ...b.acts.map((t) => el('div', { text: `${t.name} · ${t.text}` }))));
-    if (ONLY.pend) rows.push(el('div', { class: 'ccmy-msg me o-pend', text: ONLY.pend.text }));
+    if (ONLY.pend) rows.push(...onlyPend()); else if (got) rows.push(onlySent('세션이 받음'));
     th.replaceChildren(...(rows.length ? rows : [el('div', { class: 'o-dim', text: '아직 대화가 없습니다' })]));
     box.scrollTop = stick ? box.scrollHeight : top;
   } finally { if (ONLY.loading === id) ONLY.loading = null; }
@@ -271,18 +272,58 @@ function onlyPane(open) {
   const sc = onlyMain.querySelector('.o-scroll'), stick = sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
   document.documentElement.classList.toggle('only-br', open); if (open) onlySide.hidden = true; if (stick) sc.scrollTop = sc.scrollHeight;
   onlyMain.querySelector('.o-brb')?.classList.toggle('on', open); }
-function onlyState() { // the line above the box: working (with 중지), stopped, or nothing
+const onlySent = (text) => el('div', { class: 'o-sent', text });
+const onlyPend = () => [el('div', { class: 'ccmy-msg me o-pend', text: ONLY.pend.text }), onlySent(ONLY.pend.sending ? '보내는 중…' : '전달함')];
+// what the session is at, from the end of its conversation
+function onlyDoing(b) {
+  const t = b?.acts?.[b.acts.length - 1]; if (!t) return '생각하는 중';
+  const f = baseName(String(t.text || '').split('\n')[0]);
+  return t.desc || { Read: `${f} 읽는 중`, Edit: `${f} 고치는 중`, MultiEdit: `${f} 고치는 중`, Write: `${f} 쓰는 중`, Grep: '코드에서 찾는 중', Glob: '파일 찾는 중', WebSearch: '웹에서 찾는 중', WebFetch: '웹 페이지 읽는 중', Agent: '도우미가 일하는 중', Task: '도우미가 일하는 중' }[t.name] || '명령 실행 중';
+}
+// answers to what it asked last, one click each (src/replies.js picks them); only where typed text could be sent now
+async function onlyReplies(s, end, menu) {
+  const box = onlyMain.querySelector('.o-reply'), id = s.sessionId, can = end?.say && !menu && !ONLY.pend && activity(s) !== 'working' && s.state !== 'blocked' && (onlyVia(s) || !(s.live || foreign(s)));
+  const key = can ? end.say : ''; if (!box || box.__key === key) return;
+  box.__key = key; box.replaceChildren(); if (!key) return;
+  const list = await api.onlyReplies(key).catch(() => []);
+  if (box.__key !== key || !box.isConnected) return; // moved on while a model was asked
+  const sc = onlyMain.querySelector('.o-scroll'), stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+  box.replaceChildren(...list.map((text, i) => el('button', { class: i ? '' : 'p', text, onclick: () => onlySend(id, text, []).catch((e) => onlyNote(e.message)) })));
+  if (stick) sc.scrollTop = sc.scrollHeight;
+}
+function onlyTick() { // the seconds on that line
+  const e = onlyMain.querySelector('.o-prog time'), t = Number(e?.dataset.at); if (!t || document.documentElement.classList.contains('rest')) return;
+  const n = Math.max(0, Math.round((Date.now() - t) / 1000)); e.textContent = n < 60 ? `${n}초` : n < 3600 ? `${Math.floor(n / 60)}분 ${n % 60}초` : `${Math.floor(n / 3600)}시간 ${Math.floor(n % 3600 / 60)}분`;
+}
+function onlyState() { // the line above the box: sending · working (with 중지), stopped, or nothing
   const s = onlySess(), line = onlyMain.querySelector('.o-prog'); if (!s || !line) return;
   if (ONLY.tools?.id === s.sessionId) ONLY.tools.draw();
   const ttl = onlyMain.querySelector('.o-top b'); if (ttl.textContent !== s.name) ttl.textContent = s.name;
-  const work = activity(s) === 'working', since = workingSince.get(s.sessionId), say = work ? `작업 중${since ? ` · ${Math.max(1, Math.round((Date.now() - since) / 60000))}분` : ''}` : s.live ? '' : '꺼져 있습니다. 말을 보내면 다시 켜서 이어 갑니다.';
+  const work = activity(s) === 'working', p = ONLY.pend, stop = work && !!onlyVia(s);
+  if (work || p) {
+    const say = p?.sending ? '보내는 중' : p && !work ? '답을 기다리는 중' : ONLY.doing || '생각하는 중', at = work && workingSince.get(s.sessionId) || p?.at || '';
+    if (line.dataset.say !== `on${stop}`) { // built once: the words change inside it, so its motion never starts over
+      line.dataset.say = `on${stop}`;
+      line.replaceChildren(ccmyIcon(), el('span', { class: 'o-do' }), el('time'), stop ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : '');
+    }
+    const w = line.querySelector('span.o-do'); if (w.textContent !== say) w.textContent = say;
+    line.querySelector('time').dataset.at = at; onlyTick(); return;
+  }
+  const say = s.live ? '' : '꺼져 있습니다. 말을 보내면 다시 켜서 이어 갑니다.';
   if (line.dataset.say === say) return;
-  line.dataset.say = say;
-  line.replaceChildren(...(say ? [work ? el('i', { class: 'o-spin' }) : '', el('span', { text: say }), work && onlyVia(s) ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : ''] : []));
+  line.dataset.say = say; line.replaceChildren(...(say ? [el('span', { text: say })] : []));
 }
 // how text and keys reach a session: its tab here, or the background attach client
 const onlyVia = (s) => (ccmyTabVia(s) || (s.live && s.kind === 'background' ? 'bg' : null));
+// shown at once, before the session has it; taken back when it could not be sent
 async function onlySend(id, text, pics) {
+  const mine = ONLY.pend = { text: [text, pics.length ? `(사진 ${pics.length}장)` : ''].filter(Boolean).join('\n'), at: Date.now(), sending: true }, th = onlyMain.querySelector('.o-thread'), box = onlyMain.querySelector('.o-scroll'), rep = onlyMain.querySelector('.o-reply');
+  if (rep) { rep.__key = ''; rep.replaceChildren(); }
+  if (th) { th.append(...onlyPend()); box.scrollTop = box.scrollHeight; } onlyState();
+  let ok = false;
+  try { return ok = await onlySendNow(id, text, pics, mine.at); } finally { if (!ok) { if (ONLY.pend === mine) ONLY.pend = null; if (ONLY.view === id) { for (const e of onlyMain.querySelectorAll('.o-pend, .o-pend + .o-sent')) e.remove(); ONLY.n = 0; onlyState(); onlyLoad(); } } }
+}
+async function onlySendNow(id, text, pics, at) {
   await ONLY.stop; // 중지 may still be clearing the text Claude Code put back (main.js only:key)
   const s = S.sessions.find((x) => x.sessionId === id); if (!s) throw new Error('세션을 찾지 못했습니다');
   const inCcm = onlyBtn('CCM에서 열기', () => onlyOff(id));
@@ -312,7 +353,7 @@ async function onlySend(id, text, pics) {
   takePickedBlock(id);
   if (ONLY.on && ONLY.view === id) {
     if (to.sessionId !== id) { onlyMain.querySelector('textarea').value = ''; onlyOpen(to.sessionId); } // it went on as a copy
-    onlyNote(''); ONLY.pend = { text: onlyShown(full), at: Date.now() }; onlyLoad();
+    onlyNote(''); ONLY.pend = { text: onlyShown(full), at }; onlyState(); onlyLoad();
   }
   return true;
 }

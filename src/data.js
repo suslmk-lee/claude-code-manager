@@ -668,7 +668,7 @@ function ingestTurn(line, turns) {
     const text = blockText(c).trim();
     if (text) turns.push({ ...base, role: 'assistant', model: m.model, text: clip(text, 8000) });
     // a ccm-send call keeps its whole message (폰 세션 상세 shows it as a sent message, remote.js outMsg)
-    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400), ...(TEST_CMD.test(b.input?.command || '') ? { id: b.id, test: true } : {}) });
+    for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400), ...(b.name === 'Bash' && b.input?.description ? { desc: clip(String(b.input.description), 120) } : {}), ...(TEST_CMD.test(b.input?.command || '') ? { id: b.id, test: true } : {}) });
   } else if (d.type === 'system' && d.subtype === 'turn_duration') { // the TUI's "✱ Crunched for 24s · done 10:32" line
     turns.push({ ...base, role: 'meta', kind: 'duration', ms: d.durationMs || 0, text: '' });
   } else if (d.type === 'system' && d.subtype === 'away_summary' && d.content) { // "※ recap: …", re-emitted on every return; keep one

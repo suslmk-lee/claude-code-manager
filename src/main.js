@@ -409,6 +409,7 @@ ipcMain.handle('only:skills', async (_e, { profile = 'default', cwd }) => {
   const found = [...own, ...all.filter((p) => p.id === (id === 'default' ? 'claude' : `claude/${id}`))].flatMap((p) => p.skills);
   return [...new Map(found.reverse().map((s) => [s.name, { name: s.name, desc: s.desc }])).values()].sort((a, b) => a.name.localeCompare(b.name));
 });
+ipcMain.handle('only:replies', (_e, text) => require('./replies').replies(text));
 ipcMain.handle('only:menu', async (_e, sessionId) => remote.menuFull(await data.tailTurns(sessionId)));
 ipcMain.handle('only:key', async (_e, { sessionId, short, cwd, profile, tab, key, menuId }) => {
   const m = remote.menuFull(await data.tailTurns(sessionId));
