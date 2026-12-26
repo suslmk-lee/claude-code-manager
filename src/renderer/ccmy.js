@@ -234,6 +234,9 @@ function ccmyRing() {
     }
   } catch { /* no audio device: the animation alone */ }
 }
+// the window-drag regions are taken at a layout, and at the one that opens the panel it is still small (ccmy-pop): once it is full size, one
+// more layout, or the header under its top buttons keeps their clicks (크게, opened anew)
+ccmyPanel.addEventListener('animationend', (e) => { if (e.animationName === 'ccmy-pop') { ccmyRoot.style.width = '53px'; void ccmyRoot.offsetWidth; ccmyRoot.style.width = ''; void ccmyRoot.offsetWidth; } });
 ccmyFab.addEventListener('animationend', (e) => { if (e.animationName === 'ccmy-ring') ccmyFab.classList.remove('ring'); });
 // ---- 감시 (설정 › 알림): no model call, only what the app already polls. A session that says it is working but has
 // written nothing for a while (a hung command, a loop that never ends) and account usage near its limit both ring like an alert.
