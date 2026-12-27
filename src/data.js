@@ -651,7 +651,25 @@ function testSum(text) {
 }
 // 일하는 중에 사람이 보낸 글은 "user" 줄이 아니라 이 첨부로만 남는다 (글 또는 블록 배열). 작업 알림 · 서브에이전트 회신도 같은 모양이라 사람 것만
 const queuedAsk = (d) => { const a = d.type === 'attachment' && !d.isMeta ? d.attachment : null; return a?.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' && !a.isMeta ? a.prompt : null; };
-function ingestTurn(line, turns) {
+// 할 일 목록 (CCMy 모드의 카드, only.js onlyTodo) :: the session's own plan as its TaskCreate · TaskUpdate calls (older: TodoWrite) leave it.
+// ctx.todo: [{ id, text, status: pending | in_progress | completed }] · ctx.tc: a TaskCreate waiting for its result, which carries the id
+function todoCall(ctx, b) {
+  const i = b.input || {}; ctx.todo ||= [];
+  if (b.name === 'TodoWrite' && Array.isArray(i.todos)) ctx.todo = i.todos.map((t, k) => ({ id: String(k + 1), text: clip(String(t?.content || ''), 200), status: String(t?.status || 'pending') }));
+  else if (b.name === 'TaskCreate') (ctx.tc ||= {})[b.id] = clip(String(i.subject || ''), 200);
+  else if (b.name === 'TaskUpdate') {
+    const t = ctx.todo.find((x) => x.id === String(i.taskId)); if (!t) return;
+    if (i.status === 'deleted') ctx.todo = ctx.todo.filter((x) => x !== t); else { if (i.status) t.status = String(i.status); if (i.subject) t.text = clip(String(i.subject), 200); }
+  }
+}
+function todoMade(ctx, d, b, out) {
+  const text = ctx.tc?.[b.tool_use_id]; if (text == null) return;
+  delete ctx.tc[b.tool_use_id];
+  const id = String(d.toolUseResult?.task?.id || /Task #(\d+)/.exec(out)?.[1] || ''); if (!id || b.is_error) return;
+  if (ctx.todo.length && ctx.todo.every((t) => t.status === 'completed')) ctx.todo = []; // a new plan after a finished one
+  if (!ctx.todo.some((t) => t.id === id)) ctx.todo.push({ id, text, status: 'pending' });
+}
+function ingestTurn(line, turns, ctx) {
   let d; try { d = JSON.parse(line); } catch { return; }
   if (d.isSidechain) return;
   const base = { ts: d.timestamp, uuid: d.uuid };
@@ -663,12 +681,14 @@ function ingestTurn(line, turns) {
     if (text || images) turns.push({ ...base, role: 'user', text: clip(text, 6000), ...(images ? { images } : {}) });
     for (const b of Array.isArray(c) ? c : []) if (b.type === 'tool_result') {
       const out = blockText(b.content), call = turns.findLast((t) => t.id === b.tool_use_id), sum = call?.test && testSum(out);
+      if (ctx) todoMade(ctx, d, b, out);
       turns.push({ ...base, role: 'result', text: clip(out, 2000), isError: !!b.is_error, ...(sum ? { test: { ...sum, tail: out.slice(-3000) } } : {}) });
     }
   } else if (d.type === 'assistant') {
     const m = d.message || {}, c = Array.isArray(m.content) ? m.content : [];
     const text = blockText(c).trim();
     if (text) turns.push({ ...base, role: 'assistant', model: m.model, text: clip(text, 8000) });
+    if (ctx) for (const b of c) if (b.type === 'tool_use' && /^(TodoWrite|TaskCreate|TaskUpdate)$/.test(b.name)) todoCall(ctx, b);
     // a ccm-send call keeps its whole message (폰 세션 상세 shows it as a sent message, remote.js outMsg)
     for (const b of c) if (b.type === 'tool_use') turns.push({ ...base, role: 'tool', name: b.name, text: clip(toolSummary(b.input), /skills\/ccm-send/.test(b.input?.command || '') ? 6000 : 400), ...(b.name === 'Bash' && b.input?.description ? { desc: clip(String(b.input.description), 120) } : {}), ...(TEST_CMD.test(b.input?.command || '') ? { id: b.id, test: true } : {}) });
   } else if (d.type === 'system' && d.subtype === 'turn_duration') { // the TUI's "✱ Crunched for 24s · done 10:32" line
@@ -710,7 +730,7 @@ async function findTranscript(sessionId) {
   return (await codex.find(sessionId)) || (await agy.find(sessionId)) || samcode.find(sessionId);
 }
 // 대화 파일 한 줄 → 차례 (Claude · Codex · agy)
-const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : samcode.isSamcode(file) ? (text) => samcode.ingestTurn(text, turns, ctx) : (line) => ingestTurn(line, turns);
+const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : samcode.isSamcode(file) ? (text) => samcode.ingestTurn(text, turns, ctx) : (line) => ingestTurn(line, turns, ctx);
 // 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
 const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }
@@ -752,7 +772,7 @@ async function transcript(sessionId, { from, limit = 200 } = {}) {
   if (!file) return null;
   const turns = await loadTurns(file, sessionId);
   const start = from == null ? Math.max(0, turns.length - limit) : Math.max(0, Math.min(from, turns.length));
-  return { total: turns.length, from: start, turns: turns.slice(start, start + limit) };
+  return { total: turns.length, from: start, turns: turns.slice(start, start + limit), todo: TR_CACHE.get(sessionId)?.ctx?.todo || [] }; // todo: the whole conversation's, not this page's
 }
 // Pure-Node stand-in for `grep -l -i -F` (no grep on Windows): streams the file, keeping a needle-sized overlap between chunks.
 function fileHas(file, needle) {

@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('api', {
   onPtyExit: on('pty:exit'),
   onSessionsChanged: on('sessions:changed'),
   onRest: on('win:rest'),
+  onBrowserThumb: on('browser:thumb'), // the page a session's ccm-browser works on, small (browserctl.js thumb)
   onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
   onPlanShow: on('plan:show'), // a session's 편성안 for the 편성표 (squad.js · main.js planFromSession)
   planAnswer: (a) => ipcRenderer.invoke('plan:answer', a),

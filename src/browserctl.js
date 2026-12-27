@@ -361,7 +361,26 @@ async function run(me, args) {
       if (l?.n > r.tabs) text += `\n\n새 탭이 열렸습니다:\n${l.text}`;
     }
     return { text };
-  } catch (e) { return { error: String(e.message).replace(/^Error invoking remote method[^:]*: /, '') }; } finally { deps.win('ccmBrowserDone', me).catch(() => {}); }
+  } catch (e) { return { error: String(e.message).replace(/^Error invoking remote method[^:]*: /, '') }; } finally { deps.win('ccmBrowserDone', me).catch(() => {}); thumb(me, r.wcId, labelOf(cmd, argv)); }
+}
+// what the page looks like now, small, for the session's progress line (only.js onlyThumb): at most one picture every 1.5 s a
+// session, and what was done is told even without one. In memory only — never written to disk
+const shotAt = new Map();
+async function thumb(me, wcId, did) {
+  if (!deps.send) return;
+  const out = { sid: me, did, at: Date.now() };
+  try {
+    const wc = webContents.fromId(wcId);
+    if (wc && !wc.isDestroyed()) {
+      out.url = wc.getURL();
+      if (out.at - (shotAt.get(me) || 0) >= 1500) {
+        shotAt.set(me, out.at);
+        const img = await wc.capturePage();
+        if (!img.isEmpty()) out.img = `data:image/png;base64,${img.resize({ width: Math.min(720, img.getSize().width) }).toPNG().toString('base64')}`; // PNG: a page without a background is see-through, and JPEG would paint it black (the window shows it on white)
+      }
+    }
+  } catch { /* the tab closed meanwhile */ }
+  deps.send('browser:thumb', out);
 }
 
 // ---- the skill: SKILL.md and the wrapper that runs src/ccmbrowser.js with this app's binary ----

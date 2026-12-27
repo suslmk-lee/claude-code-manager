@@ -244,6 +244,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   installer after a yes, and `claude auth login` in a hidden pty, which opens the user's browser; CCM waits, offers the address and takes the
   code the browser may show, and never sees a password or token. A login that ends within a week gets 「다시 로그인」; the account button's
   「로그인 필요」 opens this step. Closing it halfway by quitting shows it again; 설정 › 앱 › 버전 opens it any time.
+- **CCMy 모드의 진행 표시** (`src/renderer/only.js`) — over the progress line of a session's conversation: 할 일 (`onlyTodo`), the session's own plan
+  as its TaskCreate · TaskUpdate (older: TodoWrite) calls leave it (`data.js` keeps it while reading the transcript and `transcript()` returns
+  `todo`), shown while it works or something is left, folded to one line on a click; and at the right of the line the page its ccm-browser
+  works on (`onlyThumb`): `browserctl.js thumb` captures it after a command (PNG, 720 px wide, at most one every 1.5 s, in memory only) and sends
+  `browser:thumb` — hovered or focused it shows large with its address and the last three things done, pressed it opens the browser pane.
+  Under the box: the folder, 로컬 or the PC, the branch (`onlyAt`).
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

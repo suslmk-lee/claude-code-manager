@@ -897,7 +897,7 @@ async function watchNewCli(r, short) {
   if (t) relay.watch({ from: r.from, target: { ...t, name: r.create.name }, text: r.text, size: 0 }); // the name it was made with (the CLI's own list still shows its first prompt)
 }
 browserctl.init({
-  userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'),
+  userData: app.getPath('userData'), dev: DEV, profiles: data.profiles, saveShot, enabled: () => lab.enabled('browser'), send,
   // a call into the window's browser.js (ccmBrowserEnsure · ccmBrowserCursor · ccmBrowserDone), arguments as JSON
   win: (fn, ...a) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`) : Promise.resolve({ error: 'CCM 창이 닫혀 있습니다.' })),
   // an account set to 「매번 묻기」: a native dialog, which no session can answer

@@ -186,7 +186,7 @@ function onlyWork() {
   const s = onlySess(), id = ONLY.view;
   onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) && !brOn(onlySess()).mini ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
     el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread' }, el('div', { class: 'o-dim', text: '대화 불러오는 중…' })), el('div', { class: 'o-col o-result' })),
-    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)), s ? onlyAt(s) : null)));
+    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-todo' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)), s ? onlyAt(s) : null)));
   onlyLoad();
 }
 // under the box: where this session works — its folder (the project's name; a worktree's folder is in the tip), which PC, the branch
@@ -223,7 +223,7 @@ async function onlyLoad() {
     if (ONLY.pend && r?.turns.some((t) => t.role === 'user' && Date.parse(t.ts) > ONLY.pend.at - 5000)) ONLY.pend = null;
     const blocks = onlyBlocks(r?.turns || []), end = blocks[blocks.length - 1], got = !!end?.me && !ONLY.pend && activity(s) === 'working'; // got: the session has it, nothing said or done yet
     ONLY.doing = onlyDoing(end); onlyState(); onlyReplies(s, end, menu); if (stick) box.scrollTop = box.scrollHeight;
-    onlyResult(s, r?.turns || [], total, menu);
+    onlyResult(s, r?.turns || [], total, menu); onlyTodo(s, r?.todo || []);
     const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
@@ -305,6 +305,40 @@ function onlyTick() { // the seconds on that line
   const e = onlyMain.querySelector('.o-prog time'), t = Number(e?.dataset.at); if (!t || document.documentElement.classList.contains('rest')) return;
   const n = Math.max(0, Math.round((Date.now() - t) / 1000)); e.textContent = n < 60 ? `${n}초` : n < 3600 ? `${Math.floor(n / 60)}분 ${n % 60}초` : `${Math.floor(n / 3600)}시간 ${Math.floor(n % 3600 / 60)}분`;
 }
+// ---------- 할 일 목록 카드 · 브라우저 썸네일 (진행 줄) ----------
+// the session's own plan (data.js transcript → todo), over the progress line: while it works, or while something is left. Folded: one line
+function onlyTodo(s, list) {
+  const box = onlyMain.querySelector('.o-todo'); if (!box) return;
+  const done = list.filter((t) => t.status === 'completed').length, show = list.length && (activity(s) === 'working' || done < list.length);
+  let fold = false; try { fold = localStorage.getItem('onlyTodoFold') === '1'; } catch { /* open */ }
+  const key = JSON.stringify([show && list, fold]); if (box.dataset.key === key) return; box.dataset.key = key;
+  if (!show) return box.replaceChildren();
+  const now = list.find((t) => t.status === 'in_progress') || list.find((t) => t.status !== 'completed'), mark = (t) => el('i', { class: t.status === 'completed' ? 'ok' : t === now && activity(s) === 'working' ? 'ring' : 'wait' });
+  const flip = () => { try { localStorage.setItem('onlyTodoFold', fold ? '0' : '1'); } catch { /* this time only */ } onlyTodo(s, list); onlyMain.querySelector('.o-todo button')?.focus(); };
+  const n = el('small', { text: `${done} / ${list.length}` }), bar = el('div', { class: 'o-todo-bar' }, el('i', { style: `width:${Math.round(done / list.length * 100)}%` }));
+  box.replaceChildren(fold
+    ? el('button', { class: 'o-todo-fold', 'aria-expanded': 'false', 'aria-label': `할 일 ${done} / ${list.length} · 펼치기`, onclick: flip }, mark(now || list[list.length - 1]), el('span', { text: (now || list[list.length - 1]).text }), el('small', { text: `할 일 ${done} / ${list.length}` }), svgIcon(ICON.down))
+    : el('div', { class: 'o-todo-card' }, el('button', { class: 'o-todo-head', 'aria-expanded': 'true', 'aria-label': '할 일 · 접기', onclick: flip }, el('b', { text: '할 일' }), n, svgIcon(ICON.down)),
+      el('ul', {}, ...list.map((t) => el('li', { class: t.status === 'completed' ? 'done' : t === now ? 'now' : '' }, mark(t), el('span', { text: t.text })))), bar));
+}
+// the page the session's ccm-browser works on (browserctl.js thumb), small at the right of the progress line; over it (or focused) the
+// page large, its address and the last things done. Pressed: the browser pane. Kept in memory, for sessions seen this run
+const O_TH = new Map(); // session id → { img, url, did: [..3], at }
+api.onBrowserThumb((t) => {
+  const o = O_TH.get(t.sid) || { did: [] };
+  O_TH.set(t.sid, { img: t.img || o.img, url: t.url || o.url, did: [t.did, ...o.did.filter((x) => x !== t.did)].filter(Boolean).slice(0, 3), at: t.at });
+  if (ONLY.on && ONLY.view === t.sid) onlyThumb(onlySess());
+});
+function onlyThumb(s) {
+  const box = onlyMain.querySelector('.o-thw'); if (!box || !s) return;
+  const t = O_TH.get(s.sessionId), on = !!t?.img && t.at >= (workingSince.get(s.sessionId) || Date.now() - 60000) - 5000; // of this turn
+  if (!on) { if (box.firstChild) box.replaceChildren(); return; }
+  if (!box.firstChild) box.replaceChildren(el('button', { class: 'o-th', 'aria-label': '브라우저 화면 · 누르면 브라우저 칸 열기', onclick: () => onlyBrowser() }, el('img', { alt: '' })),
+    el('div', { class: 'o-pv', role: 'tooltip' }, el('div', { class: 'o-pv-url' }, svgIcon(ICON.globe), el('span')), el('img', { alt: '지금 브라우저 화면' }), el('div', { class: 'o-pv-did' }, el('span'), el('button', { type: 'button', text: '크게 보기', onclick: () => onlyBrowser() }))));
+  for (const i of box.querySelectorAll('img')) if (i.src !== t.img) i.src = t.img;
+  box.querySelector('.o-pv-url span').textContent = (t.url || '').replace(/^https?:\/\//, '').slice(0, 80);
+  const did = box.querySelector('.o-pv-did span'); did.replaceChildren(el('b', { text: t.did[0] || '' }), t.did.length > 1 ? ` · ${t.did.slice(1).join(' · ')}` : '');
+}
 function onlyState() { // the line above the box: sending · working (with 중지), stopped, or nothing
   const s = onlySess(), line = onlyMain.querySelector('.o-prog'); if (!s || !line) return;
   if (ONLY.tools?.id === s.sessionId) ONLY.tools.draw();
@@ -314,10 +348,10 @@ function onlyState() { // the line above the box: sending · working (with 중�
     const say = p?.sending ? '보내는 중' : p && !work ? '답을 기다리는 중' : ONLY.doing || '생각하는 중', at = work && workingSince.get(s.sessionId) || p?.at || '';
     if (line.dataset.say !== `on${stop}`) { // built once: the words change inside it, so its motion never starts over
       line.dataset.say = `on${stop}`;
-      line.replaceChildren(ccmyIcon('work'), el('span', { class: 'o-do' }), el('time'), stop ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : '');
+      line.replaceChildren(ccmyIcon('work'), el('span', { class: 'o-do' }), el('time'), el('div', { class: 'o-thw' }), stop ? onlyBtn('중지', () => { ONLY.stop = onlyKey(s, 'esc', null); }) : '');
     }
     const w = line.querySelector('span.o-do'); if (w.textContent !== say) w.textContent = say;
-    line.querySelector('time').dataset.at = at; onlyTick(); return;
+    line.querySelector('time').dataset.at = at; onlyTick(); onlyThumb(s); return;
   }
   const say = s.live ? '' : '꺼져 있습니다. 말을 보내면 다시 켜서 이어 갑니다.';
   if (line.dataset.say === say) return;
