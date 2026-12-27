@@ -205,7 +205,7 @@ async function readTailTitle(file, bytes = 65536) {
         if (d.entrypoint === 'sdk-cli') out.sdkCli = true; // a `claude -p` run wrote here (Mate 팀앱 runs its sessions this way)
         if ((d.type === 'assistant' || d.type === 'user') && d.timestamp && !d.isSidechain) { out.lastTs = Date.parse(d.timestamp); delete out.continuedIn; } // last conversation record (not file mtime, which attach/detach bumps); talking here again voids a hand-off
         // Claude 의 마지막 답 첫 줄 (알림 본문, 12/5) :: 새 질문이 오면 그 앞의 답은 지난 일이라 지움 (도구 결과로 오는 user 기록은 질문이 아님)
-        if (d.type === 'user' && !d.isSidechain && !d.isMeta && !(Array.isArray(d.message?.content) && d.message.content.some((c) => c.type === 'tool_result'))) delete out.lastReply;
+        if (d.type === 'user' && !d.isSidechain && !d.isMeta && !d.isCompactSummary && !(Array.isArray(d.message?.content) && d.message.content.some((c) => c.type === 'tool_result'))) delete out.lastReply;
         if (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content)) {
           const line = d.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').split('\n').map((l) => l.replace(/^#+\s*|\*\*/g, '').trim()).find(Boolean);
           if (line) out.lastReply = line.slice(0, 200);
@@ -564,7 +564,7 @@ function ingest(line, s) {
     addUsage(s.byModel[m.model || '?'] ||= bucket(), u, tools);
     const day = d.timestamp && localDay(d.timestamp);
     if (day) addUsage(s.days[day] ||= bucket(), u, tools);
-  } else if (d.type === 'user' && !d.isMeta) {
+  } else if (d.type === 'user' && !d.isMeta && !d.isCompactSummary) { // isCompactSummary: Claude Code's own summary of the earlier part, kept as a user record
     if (s.artCalls) artResult(d, s);
     if (d.isSidechain) return;
     const c = d.message?.content;
@@ -674,6 +674,8 @@ function ingestTurn(line, turns, ctx) {
   if (d.isSidechain) return;
   const base = { ts: d.timestamp, uuid: d.uuid };
   const asked = queuedAsk(d);
+  // the conversation grew long: Claude Code wrote a summary of the earlier part as a user record. Nobody said it: one line, not a bubble
+  if (d.type === 'user' && d.isCompactSummary) { turns.push({ ...base, role: 'meta', kind: 'compact', text: '' }); return; }
   if (asked || (d.type === 'user' && !d.isMeta)) {
     const c = asked || d.message?.content;
     const text = blockText(c).trim();
@@ -751,7 +753,7 @@ async function tailTurns(sessionId, bytes = 256 * 1024) {
     let d; try { d = JSON.parse(line); } catch { continue; }
     if (d.isSidechain) continue;
     const asked = queuedAsk(d), content = asked || d.message?.content, blocks = Array.isArray(content) ? content : [];
-    if (asked || (d.type === 'user' && !d.isMeta)) {
+    if (asked || (d.type === 'user' && !d.isMeta && !d.isCompactSummary)) {
       const text = blockText(content).trim();
       if (text) turns.push({ role: 'user', text });
       for (const b of blocks) if (b.type === 'tool_result') turns.push({ role: 'result', id: b.tool_use_id, text: '' });

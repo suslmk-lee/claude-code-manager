@@ -53,6 +53,7 @@ const forkBtn = (s, uuid) => (uuid && canFork(s) ? el('button', { class: 'fork-b
 function turnEl(t, s) { // s: the session, for 포크 under an answer
   const time = t.ts ? fmtLocalStamp(t.ts) : ''; // local time (the raw stamps are UTC)
   if (t.role === 'meta') {
+    if (t.kind === 'compact') return el('div', { class: 'turn meta', id: 'turn-' + t.i }, el('span', { class: 'glyph-ok', text: '✱' }), ` 대화가 길어져 여기서 앞부분을 요약하고 이어 갑니다 · ${localTime(t.ts)}`);
     if (t.kind === 'duration') return el('div', { class: 'turn meta', id: 'turn-' + t.i }, el('span', { class: 'glyph-ok', text: '✱' }), ` 완료 · ${(t.ms / 1000).toFixed(1)}s · ${localTime(t.ts)}`);
     return el('div', { class: 'turn meta recap', id: 'turn-' + t.i }, el('span', { class: 'glyph-ok', text: '※' }), el('b', { text: ' recap: ' }), t.text);
   }

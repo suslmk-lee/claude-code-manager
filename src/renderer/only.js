@@ -177,6 +177,7 @@ const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim
 function onlyBlocks(turns) {
   const out = [];
   for (const t of turns) {
+    if (t.kind === 'compact') { out.push({ i: t.i, note: '대화가 길어져 여기서 앞부분을 요약하고 이어 갑니다' }); continue; }
     if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text, uuid: t.uuid });
     else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (text || t.images) out.push({ i: t.i, ts: t.ts, me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
   }

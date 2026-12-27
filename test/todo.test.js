@@ -18,3 +18,10 @@ test('할 일 목록: TaskCreate (id from its result) · TaskUpdate · a new pla
   assert.deepEqual(run([use('i', 'TodoWrite', { todos: [{ content: '하나', status: 'completed' }, { content: '둘', status: 'pending' }] })], ctx), ['1:하나:completed', '2:둘:pending']);
   const turns = []; ingestTurn(use('z', 'TaskCreate', { subject: 'x' }), turns); assert.equal(turns.length, 1, 'no ctx: as before');
 });
+
+test('a compaction summary is Claude Code\'s own record, not something the user said', () => {
+  const turns = [];
+  ingestTurn(JSON.stringify({ type: 'user', uuid: 'c1', isCompactSummary: true, isVisibleInTranscriptOnly: true, timestamp: '2026-12-27T00:00:00Z', message: { role: 'user', content: 'This session is being continued from a previous conversation that ran out of context. Summary: …' } }), turns, {});
+  ingestTurn(JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: '이어서 해 줘' } }), turns, {});
+  assert.deepEqual(turns.map((t) => [t.role, t.kind || t.text]), [['meta', 'compact'], ['user', '이어서 해 줘']]);
+});
