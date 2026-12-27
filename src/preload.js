@@ -169,7 +169,7 @@ contextBridge.exposeInMainWorld('api', {
   onUpdate: (cb) => ipcRenderer.on('update:available', (_e, info) => cb(info)),
   onUpdateProgress: (cb) => ipcRenderer.on('update:progress', (_e, p) => cb(p)),
   trustHost: (host) => ipcRenderer.invoke('wv:trustHost', host),
-  captureShot: (wcId, rect, name) => ipcRenderer.invoke('shots:capture', { wcId, rect, name }),
+  captureShot: (wcId, rect, name, data) => ipcRenderer.invoke('shots:capture', { wcId, rect, name, data }),
   openSource: (cwd, loc) => ipcRenderer.invoke('source:open', { cwd, loc }),
   onMemoryChanged: on('memory:changed'),
 });

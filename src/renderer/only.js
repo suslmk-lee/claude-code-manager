@@ -98,7 +98,8 @@ function onlyCtx(e, s) {
 function onlyBox(placeholder, send, { left = [], right = [], skills } = {}) {
   const ta = el('textarea', { rows: '1', placeholder, 'aria-label': placeholder, onkeydown: (e) => { if (slash(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }, oninput: () => fit() }), slash = pickSlash(ta, () => skills?.());
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; };
-  const pics = el('div', { class: 'o-pics' }), att = attachImages(ta, pics), file = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => { att.take([...file.files]); file.value = ''; ta.focus(); } });
+  const pics = el('div', { class: 'o-pics' }), att = ONLY.att = attachImages(ta, pics), // ONLY.att: the box on screen takes a marked page (mark.js)
+     file = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => { att.take([...file.files]); file.value = ''; ta.focus(); } });
   const submit = async () => { const text = ta.value.trim(); if (!(text || att.list.length) || ta.disabled) return; ta.disabled = true; const ok = await send(text, att.list).catch((e) => { onlyNote(e.message); return false; }); ta.disabled = false; if (ok && ta.isConnected) { ta.value = ''; att.clear(); fit(); } if (ok) ONLY.drafts.delete(ta.__view); if (ta.isConnected) ta.focus(); };
   ta.value = ONLY.drafts.get(ONLY.view) || ''; ta.__view = ONLY.view;
   setTimeout(() => { if (ta.isConnected) { fit(); ta.focus(); } });

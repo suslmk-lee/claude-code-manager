@@ -250,6 +250,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   works on (`onlyThumb`): `browserctl.js thumb` captures it after a command (PNG, 720 px wide, at most one every 1.5 s, in memory only) and sends
   `browser:thumb` — hovered or focused it shows large with its address and the last three things done, pressed it opens the browser pane.
   Under the box: the folder, 로컬 or the PC, the branch (`onlyAt`).
+- **브라우저 칸에 표시하기** (`src/renderer/mark.js`) — the pen button of the pane's bar puts a layer over the page (the page gets no pointer
+  and Claude's ccm-browser waits): 펜 · 네모 · 글씨, four colours, ⌘Z. 「대화에 추가」 paints the marks on a capture of the page and gives it to
+  the session the pane belongs to — in CCMy 모드 a picture in its box, otherwise a 「표시한 화면」 item of the pane's 선택 목록 (file path, the
+  words written, and a line saying the user marked it), which goes with the next message like a picked element.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

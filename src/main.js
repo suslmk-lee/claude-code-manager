@@ -242,10 +242,11 @@ function saveShot(img, name) {
   fs.writeFileSync(file, img.toPNG());
   return file;
 }
-ipcMain.handle('shots:capture', async (_e, { wcId, rect, name }) => {
+ipcMain.handle('shots:capture', async (_e, { wcId, rect, name, data }) => { // data: the picture itself, unsaved (mark.js paints on it)
   const wc = webContents.fromId(wcId);
   if (!wc) throw new Error('webview not found');
   const img = await wc.capturePage(rect || undefined);
+  if (data) return { data: img.toDataURL(), ...img.getSize() };
   const file = saveShot(img, name);
   const size = img.getSize();
   return { file, thumb: img.resize({ height: 36 }).toDataURL(), width: size.width, height: size.height };

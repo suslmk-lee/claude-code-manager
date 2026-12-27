@@ -369,7 +369,7 @@ async function takeOverFromTerminal(s) {
   TR.delete(s.sessionId); S.tab = 'transcript'; renderDetail();
 }
 
-function onElementPicked(s) { const st = CH.get(s.sessionId); if (st) setStatus(st, '선택한 요소가 다음 메시지에 첨부됩니다'); }
+function onElementPicked(s) { const st = CH.get(s.sessionId); if (st) setStatus(st, '선택한 요소가 다음 메시지에 첨부됩니다'); if (ONLY.on && ONLY.view === s.sessionId) onlyNote('브라우저에서 고른 것이 다음 말에 함께 갑니다 (브라우저 칸 아래 목록).'); }
 
 function chatOnTabClose(sessionId) { const st = CH.get(sessionId); if (st) { api.chatClose(st.key); CH.delete(sessionId); } }
 // 새 세션 창 → 챗: a placeholder tab; the first message creates the session (title = name) and init swaps in the real id.

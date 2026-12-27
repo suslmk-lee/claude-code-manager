@@ -274,6 +274,7 @@ function renderToolbar(b) {
       ib('plus', '확대 (⌘+)', () => zoomTab(t, 1))),
     el('button', { class: 'icon br-pick' + (t.picking ? ' active' : '') + (t.ready ? '' : ' wait'), 'data-tip': t.ready ? '페이지에서 요소를 클릭하면 선택됩니다. Shift+클릭으로 여러 개' : '선택기 준비 중 (페이지가 다 열리면 됩니다)', onclick: () => { t.picking = !t.picking; v.send('pick', t.picking); renderToolbar(b); } },
       svgIcon(ICON.pick), t.picking ? '선택 중 · Esc' : '요소 선택'),
+    ib('pen', t.mark ? '표시 그만하기' : '화면에 표시해서 지시하기 · 펜 · 네모 · 글씨로 짚고 「대화에 추가」', () => markToggle(b), t.mark ? 'active' : ''), // mark.js
     ib('camera', '페이지 스크린샷을 찍어 선택 목록에 추가', () => shotPage(b)),
     el('button', { class: 'icon sq', 'data-tip': t.console.length ? t.console.slice(-8).map((c) => `${c.level === 'error' ? '✖' : '▲'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n') + '\n\n누르면 선택 목록에 추가' : '콘솔 오류·경고 없음', onclick: () => attachConsole(b) },
       svgIcon(ICON.shell), n || w ? el('b', { class: 'n' + (n ? ' bad' : ''), text: String(n || w) }) : null),
@@ -328,6 +329,7 @@ async function ccmBrowserEnsure(sid, what, label, n) {
   const b = brState(s);
   if (b.mode === 'stopped') return { error: '사용자가 이 세션의 브라우저 조작을 멈췄습니다. 조작을 그만두고 사용자에게 물어보세요.' };
   if (b.mode === 'user') return { error: '사용자가 지금 이 브라우저를 직접 조작하고 있습니다. 사용자가 돌려줄 때까지 잠시 기다렸다가 다시 하거나, 다 됐는지 사용자에게 물어보세요.' };
+  if (b.tabs.some((x) => x.mark)) return { error: '사용자가 지금 이 브라우저 화면에 표시를 하고 있습니다. 잠시 기다렸다가 다시 하세요.' }; // mark.js
   ensureTab(b);
   const t = n ? b.tabs[n - 1] : b.cur;
   if (!t) return { error: `${n}번 탭이 없습니다 (탭 ${b.tabs.length}개 · tabs 로 목록을 보세요).` };
@@ -483,6 +485,7 @@ function showLoadError(t, code, desc, url) {
 
 // ---- picked elements → context block ----
 function elementBlock(p) {
+  if (p.kind === 'screenshot' && p.marked) return `[표시한 화면] ${p.url}\n파일: ${p.file}\n사용자가 이 화면 위에 펜 · 네모 · 글씨로 고칠 곳을 표시했습니다. 파일을 열어 표시를 보세요.${p.notes?.length ? `\n적은 글: ${p.notes.map((s) => `"${s}"`).join(' · ')}` : ''}`;
   if (p.kind === 'screenshot') return `[페이지 스크린샷] ${p.url}\n파일: ${p.file}`;
   if (p.kind === 'console') return `[콘솔 오류·경고] ${p.url}\n${p.items.map((c) => `${c.level === 'error' ? 'ERROR' : 'WARN'} ${c.message}${c.source ? ` (${c.source})` : ''}`).join('\n')}`;
   const src = p.source;
@@ -542,7 +545,7 @@ function renderChips(b) {
       el('button', { text: '지우기', onclick: () => { b.picks = []; renderChips(b); } })),
     ...b.picks.map((p, i) => el('div', { class: 'chip', 'data-tip': elementBlock(p) },
       p.thumb ? el('img', { class: 'chip-thumb', src: p.thumb }) : null,
-      p.kind === 'screenshot' ? el('span', { class: 'chip-sel', text: '📷 페이지 스크린샷' })
+      p.kind === 'screenshot' ? el('span', { class: 'chip-sel', text: p.marked ? '✎ 표시한 화면' : '📷 페이지 스크린샷' })
         : p.kind === 'console' ? el('span', { class: 'chip-sel', text: `콘솔 ${p.items.length}건` })
         : el('span', { class: 'chip-sel', text: `${p.tag}${p.id ? '#' + p.id : ''}${p.classes.slice(0, 2).map((c) => '.' + c).join('')}` }),
       p.kind === 'element' && p.source?.chain?.length ? el('span', { class: 'chip-src', text: p.source.chain.slice(-2).join(' > ') + (p.source.loc ? ` · ${p.source.loc.split(/[\\/]/).pop()}` : '') }) : (p.source?.loc ? el('span', { class: 'chip-src', text: p.source.loc.split(/[\\/]/).pop() }) : null),
