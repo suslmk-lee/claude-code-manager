@@ -87,7 +87,7 @@ function ccmyTab() {
 }
 // CCMy's character, picked at once (설정 › CCMy and 처음 설정)
 function ccmyCharPick() {
-  return el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, [name]]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'aria-pressed': String(id === ccmyChar()), 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', String(x === b)); } } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; }));
+  return el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, name]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'aria-pressed': String(id === ccmyChar()), 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', String(x === b)); } } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; }));
 }
 function autoTab() {
   return el('div', {},

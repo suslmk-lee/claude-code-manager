@@ -42,8 +42,6 @@ const FONT_CANDIDATES = ['D2Coding', 'D2CodingLigature', 'NanumGothicCoding', 'J
 
 const FIRST_RUN = (() => { try { return !localStorage.getItem('termLook'); } catch { return false; } })(); // read before applyLook saves one (onboard.js)
 const LOOK = (() => { try { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off', ...JSON.parse(localStorage.getItem('termLook') || '{}') }; } catch { return { app: 'default', theme: 'default', surface: 'glass', font: '', size: 13, alpha: 1, termClicks: 'off' }; } })();
-// once (0.2.13): 빛 물방울, the face CCMy had, gives way to its new one 씨미; picked again in 설정 it stays
-try { if (!localStorage.getItem('seemi')) { localStorage.setItem('seemi', '1'); if (LOOK.ccmyChar === 'glowdrop') { LOOK.ccmyChar = 'seemi'; localStorage.setItem('termLook', JSON.stringify(LOOK)); } } } catch { /* not kept */ }
 api.remoteSet(LOOK.remote === 'on').catch(() => {}); // 폰 원격 (src/remote.js) :: 켜 둔 채 재시작하면 바로 다시 붙는다
 api.ccmsendAutoStop(LOOK.sendAutoStop !== 'off').catch(() => {}); // ccm-send 가 만든 세션이 다른 모델로 넘어가면 멈춤 (기본 켬)
 api.ccmsendPickModels(LOOK.sendPickModels !== 'off').catch(() => {}); // 하위 세션의 모델을 맡긴 세션이 고름 (기본 켬)
