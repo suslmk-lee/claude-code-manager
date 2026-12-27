@@ -1555,7 +1555,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   if (ps.value === 'samanda') { if (WHO_OF[$('#new-mode').value] === 'claude') $('#new-mode').value = 'samanda'; ps.dataset.prev = ''; }
   $('#new-adv-body').hidden = true; $('#new-adv').setAttribute('aria-expanded', 'false'); // 세부 설정은 접어 둔 채로
   api.agyBin().then((b) => { $('#new-who [data-w="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
-  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; SAMCODE_MODELS = (b?.models || []).map((v) => ({ value: v, text: v })); $('#new-who [data-w="samcode"]').hidden = !b; if (!b && $('#new-mode').value === 'samcode') { $('#new-mode').value = 'bg'; teamFields(); } });
+  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; SAMCODE_MODELS = (b?.models || []).map((v) => ({ value: v, text: v })); $('#new-who [data-w="samcode"]').hidden = !b; if ($('#new-mode').value === 'samcode') { if (!b) $('#new-mode').value = 'bg'; teamFields(); } }); // its models may come last: drawn again
   api.codexBin().then(async (b) => { $('#new-who [data-w="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-run [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
