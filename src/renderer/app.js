@@ -1957,7 +1957,8 @@ async function renderProfile() {
   const a = await api.account().catch(() => null);
   S.account = a;
   const btn = $('#btn-profile');
-  if (!a || !a.loggedIn) { btn.classList.add('off'); btn.querySelector('.avatar').textContent = '!'; btn.querySelector('.profile-text').textContent = '로그인 필요'; return; }
+  if (!a || !a.loggedIn) { btn.classList.add('off'); btn.querySelector('.avatar').textContent = '!'; btn.querySelector('.profile-text').textContent = '로그인 필요'; btn.dataset.tip = '누르면 로그인 화면을 엽니다'; return; }
+  delete btn.dataset.tip;
   btn.classList.remove('off');
   const av = btn.querySelector('.avatar'); av.textContent = (a.name || a.email || '?').trim()[0].toUpperCase(); av.style.background = avatarColor(a.email || a.name || '');
   btn.querySelector('.profile-text').textContent = [a.name, a.org].filter(Boolean).join(' · ');
@@ -1996,7 +1997,7 @@ async function renderProfilePop() {
       el('span', { text: u ? `${u.fetchedAt ? fmtAgo(u.fetchedAt) + ' 갱신' : '갱신 시각 모름'} · ${u.source === 'app' ? '앱이 직접 조회' : u.source === 'statusline' ? 'Claude Code 상태줄 캐시' : 'Claude Code가 세션 중에 갱신'}` : '사용량 캐시 없음' }),
       el('button', { 'data-tip': '다시 읽기', 'aria-label': '다시 읽기', onclick: () => { usageCache.at = 0; agyUsageCache.at = 0; renderProfile().then(renderProfilePop); } }, svgIcon(ICON.reload))));
 }
-$('#btn-profile').onclick = () => { pmenu.classList.toggle('open'); if (pmenu.classList.contains('open')) renderProfilePop(); }; // click pins it open
+$('#btn-profile').onclick = () => { if (S.account && !S.account.loggedIn && !$('#dlg-onboard')) return openOnboard(3); /* 로그인 필요: 처음 설정의 준비 확인 (설치 · 로그인 버튼) */ pmenu.classList.toggle('open'); if (pmenu.classList.contains('open')) renderProfilePop(); }; // click pins it open
 pmenu.onmouseenter = () => renderProfilePop(); // the flyout opens on hover (CSS): refresh its contents then, no click needed
 document.addEventListener('mousedown', (e) => { if (!pmenu.contains(e.target)) pmenu.classList.remove('open'); }, true);
 renderProfile().then(renderProfilePop); // filled up front, so the hover flyout is never an empty box

@@ -139,6 +139,24 @@ ipcMain.handle('pins:set', (_e, { id, on, profile }) => data.setPinned(id, on, p
 ipcMain.handle('cli:version', () => data.cliVersion());
 ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
+// 앱 안에서 Claude Code 설치 · 로그인 (src/setup.js, 처음 설정 › 준비 확인). Windows: not yet (its installer and shell differ)
+const setup = require('./setup'), NO_SETUP = process.platform === 'win32';
+ipcMain.handle('setup:install', async () => {
+  if (NO_SETUP) return { ok: false, output: 'Windows 에서는 아직 앱 안에서 설치할 수 없습니다.' };
+  const r = await setup.install({ env: data.env(), onLine: (line) => send('setup:install', line) });
+  data.resetCli(); return r;
+});
+ipcMain.handle('setup:login', () => {
+  if (NO_SETUP) return false;
+  setup.login({ pty, bin: data.findClaude(), env: data.env(), onState: async (s) => {
+    if (s.state !== 'exit') return send('setup:login', s);
+    data.resetCli(); // whatever it said: signed in is what `claude auth status` says now
+    send('setup:login', { state: (await data.account().catch(() => null))?.loggedIn ? 'done' : s.cancelled ? 'cancelled' : 'failed', note: s.note });
+  } });
+  return true;
+});
+ipcMain.handle('setup:loginCode', (_e, c) => setup.code(c));
+ipcMain.handle('setup:loginCancel', () => setup.cancel());
 ipcMain.handle('git:info', (_e, cwd) => data.gitInfo(cwd));
 // folder tree: one level per call; a link counts as a folder when it points at one
 ipcMain.handle('tree:list', async (_e, dir) => Promise.all((await fs.promises.readdir(dir, { withFileTypes: true })).map(async (d) => ({ name: d.name,
@@ -1165,7 +1183,7 @@ app.on('web-contents-created', (_e, contents) => {
   });
   contents.on('will-attach-webview', (e, prefs) => { prefs.nodeIntegration = false; prefs.contextIsolation = true; });
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { setup.cancel(); app.quit(); });
 // node-pty aborts the app ("예기치 않게 종료") when a terminal's exit arrives while Electron is taking Node down: end them all first, then go on.
 // One that ignores the hang-up is killed after 3 s: Node's own teardown would wait for it for as long as it runs
 let ptysEnded = false;

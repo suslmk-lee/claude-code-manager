@@ -240,7 +240,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu.
   The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › CCMy hides it or turns the briefing off.
 - **처음 설정** (`src/renderer/onboard.js`) — on a new install (no saved look yet), once: Command 모드 or CCMy 모드 (below), CCMy's character, a theme, and
-  whether Claude Code is installed and signed in. Closing it halfway by quitting shows it again; 설정 › 앱 › 버전 opens it any time.
+  whether Claude Code is installed and signed in — with 「설치」 and 「로그인」 buttons there (`src/setup.js`, macOS · Linux): Anthropic's own
+  installer after a yes, and `claude auth login` in a hidden pty, which opens the user's browser; CCM waits, offers the address and takes the
+  code the browser may show, and never sees a password or token. A login that ends within a week gets 「다시 로그인」; the account button's
+  「로그인 필요」 opens this step. Closing it halfway by quitting shows it again; 설정 › 앱 › 버전 opens it any time.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

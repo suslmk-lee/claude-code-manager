@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('api', {
   cliVersion: () => ipcRenderer.invoke('cli:version'),
   usage: () => ipcRenderer.invoke('usage:get'),
   account: () => ipcRenderer.invoke('account:get'),
+  claudeInstall: () => ipcRenderer.invoke('setup:install'), onClaudeInstall: on('setup:install'), // 앱 안에서 설치 · 로그인 (src/setup.js)
+  claudeLogin: () => ipcRenderer.invoke('setup:login'), claudeLoginCode: (c) => ipcRenderer.invoke('setup:loginCode', c), claudeLoginCancel: () => ipcRenderer.invoke('setup:loginCancel'), onClaudeLogin: on('setup:login'),
   gitInfo: (cwd) => ipcRenderer.invoke('git:info', cwd),
   treeList: (dir) => ipcRenderer.invoke('tree:list', dir),
   treeReveal: (p) => ipcRenderer.invoke('tree:reveal', p),

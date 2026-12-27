@@ -317,7 +317,7 @@ async function account() {
   return {
     loggedIn: !!(st?.loggedIn ?? a), name: a?.displayName || a?.fullName || st?.email || null, email: a?.emailAddress || st?.email || null,
     org: a?.organizationName || st?.orgName || null, role: a?.organizationRole || null, seatTier: a?.seatTier || null,
-    plan: st?.subscriptionType || null, authMethod: st?.authMethod || null, billing: a?.billingType || null,
+    plan: st?.subscriptionType || null, authMethod: st?.authMethod || null, billing: a?.billingType || null, expires: st?.loginExpiresAt || null,
   };
 }
 const gitCache = new Map(); // cwd → { at, info }
@@ -1156,5 +1156,6 @@ async function newSession(opts) {
 module.exports = {
   IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
-  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
+  repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, resetCli: () => { authCache = { at: 0, v: null }; cliVersionCache = { at: 0, v: null }; }, // after an install or a sign-in (setup.js)
+  deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };
