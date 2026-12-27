@@ -310,10 +310,10 @@ function onlyTick() { // the seconds on that line
   const n = Math.max(0, Math.round((Date.now() - t) / 1000)); e.textContent = n < 60 ? `${n}초` : n < 3600 ? `${Math.floor(n / 60)}분 ${n % 60}초` : `${Math.floor(n / 3600)}시간 ${Math.floor(n % 3600 / 60)}분`;
 }
 // ---------- 할 일 목록 카드 · 브라우저 썸네일 (진행 줄) ----------
-// the session's own plan (data.js transcript → todo), over the progress line: while it works, or while something is left. Folded: one line
+// the session's own plan (data.js transcript → todo), over the progress line, while something of it is left. Folded: one line
 function onlyTodo(s, list) {
   const box = onlyMain.querySelector('.o-todo'); if (!box) return;
-  const done = list.filter((t) => t.status === 'completed').length, show = list.length && (activity(s) === 'working' || done < list.length);
+  const done = list.filter((t) => t.status === 'completed').length, show = done < list.length; // only while something is left: a plan finished long ago is not news
   let fold = false; try { fold = localStorage.getItem('onlyTodoFold') === '1'; } catch { /* open */ }
   const key = JSON.stringify([show && list, fold]); if (box.dataset.key === key) return; box.dataset.key = key;
   if (!show) return box.replaceChildren();
@@ -426,4 +426,5 @@ async function onlyKey(s, key, menuId) { // menuId: only while that very menu is
   if (menuId) { ONLY.menu = null; await loadSessions(); }
   setTimeout(() => { if (ONLY.view === s.sessionId) { ONLY.menu = undefined; onlyLoad(); } }, menuId ? 900 : 300); // read again even if it is the same menu: its buttons come back
 }
+$('#btn-only').onclick = () => onlyOn(); // the toolbar's own way in (also the window icon in CCMy's head and the palette)
 try { if (localStorage.getItem('ccmyOnly')) onlyOn(); } catch { /* starts on CCM */ }
