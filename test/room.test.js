@@ -27,3 +27,32 @@ test('토론: the first round is answered alone, then the PM reads everyone; 「
   room.remove(id); assert.deepEqual(room.list(), []);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('토론 → 구현: nothing is edited before 시작; then one writer, in the folder; reviewers and the PM read what changed', { skip: process.platform === 'win32' }, async () => {
+  const { execFileSync } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-room-b-')), repo = path.join(dir, 'repo'), seen = [], updates = [];
+  fs.mkdirSync(repo); execFileSync('git', ['init', '-q', repo]); fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n');
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '.']); execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'a']);
+  const query = ({ prompt, options }) => (async function* () {
+    const role = /당신의 역할은 (\S+) 입니다/.exec(options.systemPrompt)[1], build = /구현 단계이고/.test(options.systemPrompt); seen.push({ role, build, prompt, tools: options.tools, sandbox: options.sandbox, mode: options.permissionMode });
+    if (build) { fs.appendFileSync(path.join(options.cwd, 'a.txt'), 'two\n'); fs.writeFileSync(path.join(options.cwd, 'b.txt'), 'new\n'); }
+    yield { type: 'result', result: role === 'PM' ? '정리: 좋습니다' : `${role}의 말` };
+  })();
+  room.init(dir, { bins: {}, env: () => process.env, launcher: () => ({ bin: 'claude', env: {} }), query }, (r) => updates.push(r));
+  const stopped = () => new Promise((ok) => { const t = setInterval(() => { if (updates.length && updates.at(-1).state !== 'running') { clearInterval(t); ok(updates.at(-1)); } }, 20); });
+  const id = room.start({ topic: 'a.txt 에 한 줄 더', cwd: repo, team: [{ role: 'pm', cli: 'claude' }, { role: 'dev', cli: 'claude', write: true }, { role: 'qa', cli: 'agy', write: true }, { role: 'plan', cli: 'claude', write: true }] });
+  let r = await stopped();
+  assert.equal(r.state, 'gate'); assert.deepEqual(r.team.map((p) => !!p.write), [false, true, false, false], 'one writer, the first asked for');
+  assert.ok(seen.every((s) => !s.build && !s.tools.includes('Edit')), 'the talk is read-only for everyone'); assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'one\n');
+  updates.length = 0; seen.length = 0; assert.equal(room.build(id), true);
+  r = await stopped();
+  assert.equal(r.state, 'done'); assert.equal(r.phase, 'build');
+  const dev = seen.find((s) => s.build); assert.deepEqual(dev.tools, ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash']); assert.equal(dev.mode, 'acceptEdits'); assert.equal(dev.sandbox.enabled, true);
+  assert.equal(seen.filter((s) => s.build).length, 1, 'only the writer builds'); assert.ok(seen.filter((s) => !s.build).every((s) => !s.tools.includes('Edit')));
+  const built = r.msgs.find((m) => m.diff); assert.deepEqual([built.diff.files, built.diff.add], [2, 2], 'a.txt +1 and the one line of the new file'); assert.match(built.diff.stat, /a\.txt[\s\S]*b\.txt \(새 파일\)/);
+  const pmSaw = seen.find((s) => s.role === 'PM').prompt; assert.ok(pmSaw.includes('+two') && pmSaw.includes('새 파일 b.txt\nnew'), 'the PM is shown what changed, a new file\'s text too');
+  room.start({ topic: 'x', cwd: os.homedir(), team: [{ role: 'pm' }, { role: 'dev', write: true }] }); // it starts, but:
+  const home = room.list().find((x) => x.title === 'x'); assert.equal(room.get(home.id).team.some((p) => p.write), false, 'nobody edits the home folder'); room.stop(home.id); room.remove(home.id);
+  room.remove(id); fs.rmSync(dir, { recursive: true, force: true });
+});
+

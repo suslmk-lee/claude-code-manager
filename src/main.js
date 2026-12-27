@@ -148,6 +148,7 @@ ipcMain.handle('room:get', (_e, id) => room.view(String(id)));
 ipcMain.handle('room:start', (_e, o) => room.start(o || {}));
 ipcMain.handle('room:say', (_e, id, text) => room.say(String(id), text));
 ipcMain.handle('room:more', (_e, id) => room.more(String(id)));
+ipcMain.handle('room:build', (_e, id) => room.build(String(id)));
 ipcMain.handle('room:stop', (_e, id) => room.stop(String(id)));
 ipcMain.handle('room:remove', (_e, id) => room.remove(String(id)));
 // 앱 안에서 Claude Code 설치 · 로그인 (src/setup.js, 처음 설정 › 준비 확인). Windows: not yet (its installer and shell differ)

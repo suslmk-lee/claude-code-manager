@@ -258,9 +258,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   개발자 · 검토자 · 참가자), without sessions: at its turn a model is called once with the talk so far — Claude through the Agent SDK
   (no transcript kept), Codex by `codex exec --ephemeral -s read-only`, agy by `agy -p` — and its answer joins the room
   (`<userData>/rooms/<id>.json`). The first round is answered alone and at once, later rounds in turn; the PM reads everyone and ends with
-  「정리:」; three rounds at most by itself, 「한 바퀴 더」 · 「멈춤」 · the user's own words at any time. Stage 1: read-only — with a folder Claude
-  gets Read · Grep · Glob and Codex its read-only sandbox, agy only the text; nobody edits. A participant that cannot answer (no login,
-  no such model) says so and is left out of that run.
+  「정리:」; three rounds at most by itself, 「한 바퀴 더」 · 「멈춤」 · the user's own words at any time. The talk is read-only — with a folder Claude
+  gets Read · Grep · Glob and Codex its read-only sandbox, agy only the text. A participant that cannot answer (no login, no such model)
+  says so and is left out of that run.
+  구현 (stage 2): one role may be given 「파일 수정」 (one at most, never agy, never the home folder). When the talk stops the room asks
+  「구현을 시작할까요?」; only after 「시작」 does that one participant edit, inside the room's folder — Codex in `-s workspace-write`, Claude with
+  Edit · Write and Bash only inside the SDK sandbox (`permissionMode: acceptEdits`). What changed since the start (`git stash create` as the
+  base in a repository, file dates elsewhere) goes under its answer and, as text, to the 검토자 and the PM, who sends it back or ends with 「정리:」.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

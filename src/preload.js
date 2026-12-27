@@ -45,7 +45,7 @@ contextBridge.exposeInMainWorld('api', {
   usage: () => ipcRenderer.invoke('usage:get'),
   account: () => ipcRenderer.invoke('account:get'),
   roomClis: () => ipcRenderer.invoke('room:clis'), roomList: () => ipcRenderer.invoke('room:list'), roomGet: (id) => ipcRenderer.invoke('room:get', id), roomStart: (o) => ipcRenderer.invoke('room:start', o), // 토론 (src/room.js)
-  roomSay: (id, text) => ipcRenderer.invoke('room:say', id, text), roomMore: (id) => ipcRenderer.invoke('room:more', id), roomStop: (id) => ipcRenderer.invoke('room:stop', id), roomRemove: (id) => ipcRenderer.invoke('room:remove', id), onRoomUpdate: on('room:update'),
+  roomSay: (id, text) => ipcRenderer.invoke('room:say', id, text), roomMore: (id) => ipcRenderer.invoke('room:more', id), roomBuild: (id) => ipcRenderer.invoke('room:build', id), roomStop: (id) => ipcRenderer.invoke('room:stop', id), roomRemove: (id) => ipcRenderer.invoke('room:remove', id), onRoomUpdate: on('room:update'),
   claudeInstall: () => ipcRenderer.invoke('setup:install'), onClaudeInstall: on('setup:install'), // 앱 안에서 설치 · 로그인 (src/setup.js)
   claudeLogin: () => ipcRenderer.invoke('setup:login'), claudeLoginCode: (c) => ipcRenderer.invoke('setup:loginCode', c), claudeLoginCancel: () => ipcRenderer.invoke('setup:loginCancel'), onClaudeLogin: on('setup:login'),
   gitInfo: (cwd) => ipcRenderer.invoke('git:info', cwd),

@@ -1,7 +1,8 @@
 'use strict';
 /* global el, api, S, ONLY, onlyMain, onlyGo, onlyBox, onlyBtn, onlyList, onlyCcmyIt, mdBody, svgIcon, ICON, pickBtn, pickFace, pickMenu, shortPath, baseName, fmtAgo, ccmyIcon, isAway, foreign, showMenu, ctxItem, askConfirm */
 // 토론 (CCMy 모드, src/room.js) :: 왼쪽의 「토론」 과 방 목록, 팀 구성 화면 (역할마다 모델), 그리고 한 방의 대화 — 역할 표시가 붙은 말풍선,
-// 지금 말하는 역할, 끼어들기 · 멈춤 · 한 바퀴 더. 1단계: 모든 역할이 읽기만 한다. view: 'room' (새 토론) · 'room:<id>'
+// 지금 말하는 역할, 끼어들기 · 멈춤 · 한 바퀴 더. 토론은 모두 읽기만; 파일 수정을 맡은 한 역할은 「구현을 시작할까요?」 에 「시작」 을
+// 누른 뒤에만 그 폴더를 고친다 (바뀐 내용이 그 답 아래 카드로). view: 'room' (새 토론) · 'room:<id>'
 const ROOM = { list: [], cur: null, clis: { codex: null, agy: false }, cwd: '', team: null, sig: '' };
 const ROOM_ROLE = { pm: ['PM', '#c9a45c'], plan: ['기획자', '#8fb3e8'], dev: ['개발자', '#6fb79a'], qa: ['검토자', '#c79ad6'], free: ['참가자', '#a8a49c'] };
 const ROOM_CLAUDE = [['fable', 'Fable', '가장 깊게 · 한도가 따로'], ['opus', 'Opus', '대부분의 판단'], ['sonnet', 'Sonnet', '빠르고 가벼움'], ['haiku', 'Haiku', '가장 빠름']];
@@ -31,7 +32,7 @@ const roomSave = () => { try { localStorage.setItem('roomTeam', JSON.stringify(R
 function roomTeam() {
   if (ROOM.team) return ROOM.team;
   try { const t = JSON.parse(localStorage.getItem('roomTeam')); if (Array.isArray(t) && t.length > 1) return (ROOM.team = t); } catch { /* the default */ }
-  return (ROOM.team = [{ role: 'pm', cli: 'claude', model: 'opus' }, { role: 'plan', cli: 'claude', model: 'sonnet' }, ROOM.clis.codex ? { role: 'dev', cli: 'codex', model: '' } : { role: 'dev', cli: 'claude', model: 'sonnet' }, { role: 'qa', cli: 'claude', model: 'sonnet' }]);
+  return (ROOM.team = [{ role: 'pm', cli: 'claude', model: 'opus' }, { role: 'plan', cli: 'claude', model: 'sonnet' }, { role: 'dev', write: true, ...(ROOM.clis.codex ? { cli: 'codex', model: '' } : { cli: 'claude', model: 'sonnet' }) }, { role: 'qa', cli: 'claude', model: 'sonnet' }]);
 }
 async function roomSetup() {
   ROOM.clis = await api.roomClis().catch(() => ROOM.clis);
@@ -43,12 +44,15 @@ async function roomSetup() {
     rows.replaceChildren(...t.map((p, i) => {
       const role = pickBtn('r-pick', '역할', (at) => pickMenu(at, [{ title: '역할' }, ...Object.entries(ROOM_ROLE).map(([k, [name]]) => ({ text: name, on: p.role === k, fn: () => { if (k === 'pm') for (const x of t) if (x.role === 'pm') x.role = 'free'; p.role = k; roomSave(); draw(); } }))])); // one PM
       pickFace(role, roomRole(p.role));
-      const set = (cli, model) => () => { p.cli = cli; p.model = model; roomSave(); draw(); };
+      const set = (cli, model) => () => { p.cli = cli; p.model = model; if (cli === 'agy') p.write = false; roomSave(); draw(); };
       const model = pickBtn('r-pick', '모델', (at) => pickMenu(at, [{ title: 'Claude' }, ...ROOM_CLAUDE.map(([v, text, note]) => ({ text, note, on: p.cli === 'claude' && p.model === v, fn: set('claude', v) })),
         ...(ROOM.clis.codex ? [{ title: 'Codex' }, { text: 'Codex 기본', on: p.cli === 'codex' && !p.model, fn: set('codex', '') }, ...ROOM.clis.codex.slice(0, 6).map((m) => ({ text: m.text, on: p.cli === 'codex' && p.model === m.value, fn: set('codex', m.value) }))] : []),
         ...(ROOM.clis.agy ? [{ title: 'Gemini (agy)' }, { text: 'Gemini 기본', note: '폴더는 읽지 않고 글로만 참여합니다', on: p.cli === 'agy', fn: set('agy', '') }] : [])]));
       pickFace(model, roomLogo(p.cli), el('span', { text: roomModel(p) }));
-      return el('div', { class: 'r-row' }, role, model, el('span', { class: 'r-perm', text: '읽기만' }), t.length > 2 ? el('button', { class: 'r-x', 'aria-label': '이 역할 빼기', 'data-tip': '빼기', onclick: () => { t.splice(i, 1); roomSave(); draw(); } }, svgIcon(ICON.x)) : null);
+      // one role may edit the folder (after the user's 시작); agy never: it cannot be held to a folder
+      const perm = el('button', { class: 'r-perm' + (p.write ? ' w' : ''), 'aria-pressed': String(!!p.write), ...(p.cli === 'agy' ? { disabled: '' } : {}), text: p.write ? '파일 수정' : '읽기만',
+        'data-tip': p.cli === 'agy' ? 'Gemini (agy) 는 읽기만 합니다' : p.write ? '토론 뒤 「시작」 을 누르면 고른 폴더 안의 파일을 고칩니다\n누르면 읽기만' : '누르면 이 역할이 파일을 고칩니다 (한 역할만)', onclick: () => { const on = !p.write; for (const x of t) x.write = false; p.write = on; roomSave(); draw(); } });
+      return el('div', { class: 'r-row' }, role, model, perm, t.length > 2 ? el('button', { class: 'r-x', 'aria-label': '이 역할 빼기', 'data-tip': '빼기', onclick: () => { t.splice(i, 1); roomSave(); draw(); } }, svgIcon(ICON.x)) : null);
     }), t.length < 6 ? el('button', { class: 'r-add', onclick: () => { t.push({ role: 'free', cli: 'claude', model: 'sonnet' }); roomSave(); draw(); } }, svgIcon(ICON.plus), '참가자 추가') : null);
   };
   const dir = pickBtn('p-dir', '참가자가 읽을 폴더', (at) => {
@@ -63,14 +67,14 @@ async function roomSetup() {
   const start = async (text) => { const id = await api.roomStart({ topic: text, cwd: ROOM.cwd, team: roomTeam(), max: 3 }); await roomLoad(); onlyGo(`room:${id}`); return true; };
   onlyMain.replaceChildren(el('div', { class: 'o-top' }), el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-home' }, el('div', { class: 'o-hi' }, ccmyIcon(), el('span', { text: '무엇을 토론할까요?' })),
     onlyBox('토론할 주제를 적어 주세요', start, { left: [dir] }), el('div', { class: 'o-note', role: 'status' }), el('h5', { text: '팀 구성 · 역할마다 모델을 고릅니다' }), rows,
-    el('p', { class: 'r-hint', text: '참가자들이 먼저 각자 의견을 내고, PM이 묶어 정합니다. 최대 3바퀴까지 스스로 이어 가고, 언제든 끼어들거나 멈출 수 있습니다. 지금은 모든 역할이 읽기만 하며 파일을 고치지 않습니다.' }))));
+    el('p', { class: 'r-hint', text: '참가자들이 먼저 각자 의견을 내고, PM이 묶어 정합니다. 최대 3바퀴까지 스스로 이어 가고, 언제든 끼어들거나 멈출 수 있습니다. 토론하는 동안에는 아무도 파일을 고치지 않습니다. 「파일 수정」 역할은 폴더를 골랐을 때만, 토론 뒤 「시작」 을 누른 다음에 그 폴더 안에서 고칩니다.' }))));
 }
 
 // ---------- 한 방의 대화 ----------
 function roomOpen(id) {
   ROOM.cur = null;
   onlyMain.replaceChildren(el('div', { class: 'o-top r-top' }), el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread r-thread' }, el('div', { class: 'o-dim', text: '토론 불러오는 중…' }))),
-    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-prog r-prog' }), el('div', { class: 'o-note', role: 'status' }), onlyBox('끼어들어 말하기', async (text) => !!(await api.roomSay(id, text))))));
+    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'r-gate' }), el('div', { class: 'o-prog r-prog' }), el('div', { class: 'o-note', role: 'status' }), onlyBox('끼어들어 말하기', async (text) => !!(await api.roomSay(id, text))))));
   api.roomGet(id).then((r) => { if (ONLY.view !== `room:${id}`) return; if (!r) return onlyGo('room'); ROOM.cur = r; roomDraw(); });
 }
 function roomDraw() {
@@ -83,11 +87,18 @@ function roomDraw() {
     const stick = !th.dataset.key || box.scrollHeight - box.scrollTop - box.clientHeight < 80; th.dataset.key = key;
     th.replaceChildren(...r.msgs.map((m) => (m.who === 'user' ? el('div', { class: 'ccmy-msg me', text: m.text })
       : el('div', { class: 'r-msg' }, el('div', { class: 'r-av' }, roomLogo(who(m.who).cli)), el('div', { class: 'r-b' }, el('div', { class: 'r-head' }, roomRole(who(m.who).role), el('span', { text: roomModel(who(m.who)) }), m.ms ? el('time', { text: `${Math.round(m.ms / 1000)}초` }) : null),
-        m.error ? el('div', { class: 'r-err', text: `답하지 못했습니다: ${m.error}` }) : el('div', { class: 'ccmy-msg' }, mdBody(m.text)))))));
+        m.error ? el('div', { class: 'r-err', text: `답하지 못했습니다: ${m.error}` }) : el('div', { class: 'ccmy-msg' }, mdBody(m.text)),
+        m.diff ? el('details', { class: 'r-diff' }, el('summary', {}, svgIcon(ICON.pen), el('span', { text: m.diff.files ? `파일 ${m.diff.files}개 바뀜` : '바뀐 파일 없음' }), m.diff.add || m.diff.del ? el('b', { text: `+${m.diff.add} −${m.diff.del}줄` }) : null, m.diff.files ? el('u', { text: '목록 보기' }) : null), el('pre', { text: m.diff.stat })) : null)))));
     if (stick) box.scrollTop = box.scrollHeight;
   }
-  const say = run ? `${r.speaking.map(name).join(' · ') || '다음 참가자'} 말하는 중` : r.state === 'done' ? 'PM이 정리했습니다' : '';
+  const w = r.team.findIndex((p) => p.write), gate = onlyMain.querySelector('.r-gate'), gkey = `${r.id}:${r.state}`;
+  if (gate.dataset.key !== gkey) { // after the talk: nothing is edited until 시작
+    gate.dataset.key = gkey;
+    gate.replaceChildren(...(r.state === 'gate' ? [el('div', { class: 'r-gate-card' }, el('h6', { text: '구현을 시작할까요?' }), el('p', { text: `${name(w)} (${roomModel(r.team[w])}) 가 ${shortPath(r.cwd)} 폴더 안의 파일을 고칩니다. 지금까지는 아무 파일도 바뀌지 않았습니다.` }),
+      el('div', {}, onlyBtn('시작', () => api.roomBuild(r.id), 'p'), onlyBtn('더 토론하기', () => api.roomMore(r.id))))] : []));
+  }
+  const say = run ? `${r.speaking.map(name).join(' · ') || '다음 참가자'} ${r.phase === 'build' && r.speaking.includes(w) ? '구현하는 중' : '말하는 중'}` : r.state === 'done' ? 'PM이 정리했습니다' : r.state === 'gate' ? '' : '';
   const pkey = `${run}:${say}:${r.state}`; if (prog.dataset.key === pkey) return; prog.dataset.key = pkey;
-  prog.replaceChildren(...(run ? [ccmyIcon('work'), el('span', { class: 'o-do', text: say }), onlyBtn('멈춤', () => api.roomStop(r.id))] : [el('span', { text: say || (r.round ? `${r.round}바퀴 돌았습니다` : '') }), onlyBtn('한 바퀴 더', () => api.roomMore(r.id))]));
+  prog.replaceChildren(...(run ? [ccmyIcon('work'), el('span', { class: 'o-do', text: say }), onlyBtn('멈춤', () => api.roomStop(r.id))] : r.state === 'gate' ? [] : [el('span', { text: say || (r.round ? `${r.round}바퀴 돌았습니다` : '') }), onlyBtn(r.phase === 'build' ? '한 번 더 고치기' : '한 바퀴 더', () => api.roomMore(r.id))]));
 }
 roomLoad();
