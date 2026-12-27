@@ -206,13 +206,15 @@ function onlyAt(s) {
 // model · 생각 깊이 · 권한 of a session: what is picked goes on with the next message (its respawn, so the user's own defaults stay as they are)
 function onlyTools(id) {
   const s = onlySess(); if (!s) return {};
-  const now = () => S.sessions.find((x) => x.sessionId === id) || s, ctx = el('span', { class: 'o-ctx' });
-  if (foreign(s) || (s.live && s.kind !== 'background') || !(s.profile === 'default' || /^@[^/]+$/.test(s.profile))) return { right: [ctx, el('span', { class: 'o-ctx', text: modelLabel(s.lastModel || '') })], skills: foreign(s) ? null : () => ({ cwd: s.cwd, profile: s.profile }) };
+  const now = () => S.sessions.find((x) => x.sessionId === id) || s, ctx = el('span', { class: 'o-meter', role: 'meter', 'aria-label': '컨텍스트 사용량', 'aria-valuemin': '0', 'aria-valuemax': '100', hidden: '' }, el('i')); // how full the conversation is: a small track, the numbers in its tip
+  if (foreign(s) || (s.live && s.kind !== 'background') || !(s.profile === 'default' || /^@[^/]+$/.test(s.profile))) return { right: [el('span', { class: 'o-ctx', text: modelLabel(s.lastModel || '') }), ctx], skills: foreign(s) ? null : () => ({ cwd: s.cwd, profile: s.profile }) };
   const get = () => { const w = ONLY.opt.get(id) || {}; return { last: now().lastModel || (ONLY.first?.id === id && ONLY.first.model) || '', model: w.model || '', effort: w.effort || now().job?.effort || '', permissionMode: w.permissionMode || now().permissionMode || '' }; };
   const o = pickOpts(get, (part) => { ONLY.opt.set(id, { ...ONLY.opt.get(id), ...part }); onlyNote('다음 말을 보낼 때 이 세션을 다시 켜서 적용합니다.'); }, '이 세션에만, 다음 말부터 적용됩니다');
-  ONLY.tools = { id, draw: () => { o.draw(); const x = now(), win = x.ctxWindow || (/haiku-4/.test(x.lastModel || '') ? 200000 : 1000000), pct = x.lastContext ? Math.round(x.lastContext / win * 100) : 0; ctx.textContent = pct ? `맥락 ${pct}%` : ''; ctx.classList.toggle('warn', pct >= 80); ctx.dataset.tip = '이 대화가 차지한 길이입니다. 가득 차면 Claude 가 앞부분을 요약합니다.'; } };
+  ONLY.tools = { id, draw: () => { o.draw(); const x = now(), win = x.ctxWindow || (/haiku-4/.test(x.lastModel || '') ? 200000 : 1000000), pct = x.lastContext ? Math.round(x.lastContext / win * 100) : 0; const man = (n) => (n >= 10000 ? `${Math.round(n / 10000)}만` : `${Math.max(1, Math.round(n / 1000))}천`);
+    ctx.hidden = !pct; ctx.classList.toggle('warn', pct >= 80); ctx.setAttribute('aria-valuenow', String(pct)); ctx.firstChild.style.width = `${Math.min(100, pct)}%`;
+    ctx.dataset.tip = `컨텍스트 ${man(x.lastContext || 0)} / ${man(win)} (${pct}%)\n${pct >= 80 ? '곧 가득 찹니다. ' : ''}가득 차면 Claude 가 앞부분을 요약하고 이어 갑니다.`; } };
   ONLY.tools.draw();
-  return { right: [ctx, o.model, o.perm], skills: () => ({ cwd: s.cwd, profile: s.profile }) };
+  return { right: [o.model, ctx, o.perm], skills: () => ({ cwd: s.cwd, profile: s.profile }) };
 }
 async function onlyLoad() {
   const id = ONLY.view, s = onlySess(); if (!s || !ONLY.on || ONLY.loading === id) return;
