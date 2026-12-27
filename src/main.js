@@ -721,7 +721,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.name && (s.provider === 'codex' || s.provider === 'agy')) s.name = e.name; /* Codex · agy name a session by its first prompt: the name it was made with */ if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 24). 회신한 것은 보관, 회신 없이 꺼진 것은 만든 세션에 물음

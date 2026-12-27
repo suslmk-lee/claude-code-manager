@@ -77,15 +77,17 @@ function onlyRender() { // on every refresh of the session list
     onlyUse.replaceChildren(...[['5시간', u?.fiveHour], ['7일', u?.sevenDay]].filter(([, w]) => typeof w?.pct === 'number').map(([t, w]) => el('div', { 'data-tip': `Claude 사용량 ${t} 창${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}` }, el('span', { text: t }), el('i', { class: w.pct >= 90 ? 'bad' : w.pct >= 70 ? 'warn' : '' }, el('b', { style: `width:${Math.min(100, w.pct)}%` })), el('span', { text: `${Math.round(w.pct)}%` })))); });
   const pcs = [...new Set(S.sessions.filter(isAway).map((s) => s.machine).filter(Boolean))];
   if (ONLY.pc && ONLY.pc !== '-' && !pcs.includes(ONLY.pc)) { ONLY.pc = ''; return onlyRender(); }
-  const sig = JSON.stringify([ONLY.view, ONLY.pc, pcs, ...[now, past].map((l) => l.map((s) => [s.sessionId, s.name, s.profile, s.cwd, onlyDot(s), s.live || fmtAgo(s.lastActivity)]))]);
+  const sig = JSON.stringify([ONLY.view, ONLY.pc, pcs, ...[now, past].map((l) => l.map((s) => [s.sessionId, s.name, s.madeById, s.profile, s.cwd, onlyDot(s), s.live || fmtAgo(s.lastActivity)]))]);
   if (sig !== ONLY.sig) { // rebuilt only when it changes: the poll must not swallow a click
     ONLY.sig = sig;
-    const row = (s) => { const d = onlyDot(s); return el('button', { class: 'o-it o-s' + (s.live ? ' two' : '') + (s.sessionId === ONLY.view ? ' on' : ''), 'data-tip': [pickWho(s).alt, isAway(s) ? `원격 PC ${s.machine}` : '이 PC', shortPath(s.cwd)].join(' · '), onclick: () => onlyOpen(s.sessionId), oncontextmenu: (e) => onlyCtx(e, s) },
-      pickWho(s), el('span', { class: 'o-n' }, el('span', { text: s.name }), s.live ? el('small', {}, pickPc(s), el('span', { text: baseName(s.cwd) })) : null), s.live ? null : pickPc(s),
+    // a session another one made (ccm-send new · 포크) sits right under its maker, set in, when the maker is in the same group
+    const nest = (l) => { const ids = new Set(l.map((s) => s.sessionId)), kid = (s) => s.madeById && s.madeById !== s.sessionId && ids.has(s.madeById), out = []; const put = (s, sub) => { if (out.includes(s)) return; s.__sub = sub; out.push(s); for (const c of l) if (c.madeById === s.sessionId && c !== s) put(c, true); }; for (const s of l) if (!kid(s)) put(s, false); for (const s of l) put(s, false); return out; };
+    const row = (s) => { const d = onlyDot(s); return el('button', { class: 'o-it o-s' + (s.__sub ? ' sub' : '') + (s.live ? ' two' : '') + (s.sessionId === ONLY.view ? ' on' : ''), 'data-tip': [s.__sub ? (s.fork ? '포크' : `${s.madeBy || '다른 세션'} 의 하위 세션`) : '', pickWho(s).alt, isAway(s) ? `원격 PC ${s.machine}` : '이 PC', shortPath(s.cwd)].filter(Boolean).join(' · '), onclick: () => onlyOpen(s.sessionId), oncontextmenu: (e) => onlyCtx(e, s) },
+      s.__sub ? el('i', { class: 'o-sub', 'aria-hidden': 'true' }) : null, pickWho(s), el('span', { class: 'o-n' }, el('span', { text: s.name }), s.live ? el('small', {}, pickPc(s), el('span', { text: baseName(s.cwd) })) : null), s.live ? null : pickPc(s),
       d ? el('i', { class: 'o-d ' + d, role: 'img', 'aria-label': ONLY_DOT[d] }) : s.live ? null : el('time', { text: fmtAgo(s.lastActivity).replace(' 전', '') })); };
     const top = onlyList.scrollTop, pick = (v, t) => el('button', { class: ONLY.pc === v ? 'on' : '', 'aria-pressed': String(ONLY.pc === v), text: t, onclick: () => { ONLY.pc = v; onlyRender(); } });
     onlyList.replaceChildren(...(pcs.length ? [el('div', { class: 'o-pcs', role: 'group', 'aria-label': 'PC' }, pick('', '전체'), pick('-', '이 PC'), ...pcs.map((p) => pick(p, p)))] : []),
-      ...(now.length ? [el('h5', { text: '진행 중' }), ...now.map(row)] : []), ...(past.length ? [el('h5', { text: '지난 일' }), ...past.map(row)] : []));
+      ...(now.length ? [el('h5', { text: '진행 중' }), ...nest(now).map(row)] : []), ...(past.length ? [el('h5', { text: '지난 일' }), ...nest(past).map(row)] : []));
     onlyList.scrollTop = top;
   }
   if (ONLY.view === 'new') onlyNow(); else if (ONLY.view !== 'ccmy') onlyState();
@@ -172,6 +174,13 @@ async function onlyStart(text, pics) {
 }
 
 // ---------- one session's conversation ----------
+// what another session or CCM itself put into this conversation (ccm-send: 「[보낸 세션 (id) → 이 세션] …」, CCM's 「(알림) [CCM → …] …」):
+// the user did not type it, so it is no bubble of theirs → { from, kind: 알림 | 회신 | 메시지, text } (the how-to-reply line left out)
+function onlyFrom(text) {
+  const m = /^(\(알림\)\s*)?\[(.+?)(?: \([0-9a-f]{8}\))? → [^\]]+\]\s*([\s\S]*)$/.exec(text); if (!m) return null;
+  const body = m[3].replace(/\n?\(결과를 돌려줄 때는 ccm-send 스킬로[^\n]*\)\s*$/, '').trim(), kind = m[1] || /^\(알림\)/.test(body) ? '알림' : /^\(회신\)/.test(body) ? '회신' : '메시지';
+  return { from: m[2], kind, text: body.replace(/^\((알림|회신)\)\s*/, '') };
+}
 const ONLY_SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
 const ONLY_TOOL = { Bash: '명령', Read: '파일 읽기', Edit: '파일 고치기', MultiEdit: '파일 고치기', Write: '파일 고치기', Grep: '찾기', Glob: '찾기', WebSearch: '웹 찾기', WebFetch: '웹 읽기', Agent: '도우미', Task: '도우미' };
 const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').trim(); // a path pasted into the terminal becomes [Image #1]
@@ -196,7 +205,8 @@ function onlyBlocks(turns) {
   for (const t of turns) {
     if (t.kind === 'compact') { out.push({ i: t.i, note: '대화가 길어져 여기서 앞부분을 요약하고 이어 갑니다' }); continue; }
     if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text, uuid: t.uuid });
-    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (text || t.images) out.push({ i: t.i, ts: t.ts, pics: (ONLY_PIC.exec(text)?.[1] || '').trim().split('\n').filter(Boolean), me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
+    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (onlyFrom(text)) out.push({ i: t.i, from: onlyFrom(text) });
+      else if (text || t.images) out.push({ i: t.i, ts: t.ts, pics: (ONLY_PIC.exec(text)?.[1] || '').trim().split('\n').filter(Boolean), me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
   }
   return out;
 }
@@ -248,7 +258,7 @@ async function onlyLoad() {
     const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
-    const rows = blocks.map((b) => b.me ? onlyMe(b) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
+    const rows = blocks.map((b) => b.from ? el('div', { class: 'o-from' }, el('div', { class: 'o-from-head' }, svgIcon(b.from.kind === '알림' ? ICON.bell : ICON.tab), b.from.kind === '알림' ? `${b.from.from} 알림` : `${b.from.from} 세션이 보낸 ${b.from.kind}`), el('div', { class: 'o-from-body', tabindex: '0', text: b.from.text })) : b.me ? onlyMe(b) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
       : el('details', { class: 'o-acts', 'data-i': String(b.i), ...(open.has(String(b.i)) ? { open: '' } : {}) }, el('summary', { text: onlyActs(b.acts) }), ...b.acts.map((t) => el('div', { text: `${t.name} · ${t.text}` }))));
     if (ONLY.pend) rows.push(...onlyPend()); else if (got) rows.push(onlySent('세션이 받음'));
     th.replaceChildren(...(rows.length ? rows : [el('div', { class: 'o-dim', text: '아직 대화가 없습니다' })]));

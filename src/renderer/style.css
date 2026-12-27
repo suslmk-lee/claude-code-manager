@@ -1814,4 +1814,8 @@ html #only .r-row button.r-perm { margin-left:auto; height:24px; padding:0 10px;
 /* CCMy 모드 :: 보낸 사진의 작은 미리보기 (only.js onlyMe) */
 .o-thumbs { display:flex; flex-wrap:wrap; gap:6px; } .o-thumbs:empty, .o-thumb-no:empty { display:none; } .ccmy-msg.me > div + .o-thumbs { margin-top:7px; }
 html #only .o-thumbs button { all:unset; display:block; width:104px; height:74px; border-radius:10px; overflow:hidden; background:color-mix(in srgb, var(--fg) 8%, transparent); cursor:zoom-in; } html #only .o-thumbs button:focus-visible { outline:2px solid var(--acc); outline-offset:2px; } .o-thumbs img { display:block; width:100%; height:100%; object-fit:cover; object-position:top left; }
+/* CCMy 모드 :: 다른 세션 · CCM 이 넣은 말 (only.js onlyFrom) — 사용자의 말풍선이 아닌 작은 카드 */
+.o-from { align-self:stretch; padding:9px 14px 10px; border:1px dashed var(--line); border-radius:12px; font-size:13px; color:var(--dim); } .o-from-head { display:flex; align-items:center; gap:7px; margin-bottom:3px; font-size:12px; font-weight:600; } .o-from-head svg { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.o-from-body { max-height:7.5em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; } .o-from-body:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+html #only .o-it.sub { padding-left:14px; } .o-sub { flex:none; width:10px; height:14px; margin:-12px -4px 0 0; border-left:1.5px solid color-mix(in srgb, var(--dim) 60%, transparent); border-bottom:1.5px solid color-mix(in srgb, var(--dim) 60%, transparent); border-bottom-left-radius:6px; }
 
