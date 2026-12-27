@@ -1763,4 +1763,7 @@ html #sess-search { border-radius:12px; padding:8px 14px; }
 /* 처음 설정 › 준비 확인의 설치 · 로그인 (onboard.js) */
 html .ob-row button { margin-left:auto; padding:5px 16px; font-size:13px; white-space:nowrap; } .ob-row button + a { margin-left:12px; } .ob-row span { min-width:0; }
 .ob-login { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; padding:14px 16px; border-radius:14px; background:var(--field); } .ob-login > span { flex:1 1 100%; } .ob-login input { flex:1; min-width:220px; } html .ob-login button { margin:0; padding:5px 14px; font-size:13px; } .ob-login [hidden] { display:none; }
+/* CCMy 모드 :: 입력 칸 아래 한 줄 — 폴더 · 어느 PC · 브랜치 (only.js onlyAt) */
+.o-at { display:flex; align-items:center; gap:6px; min-width:0; padding:8px 6px 0; font-size:12.5px; color:var(--dim); } .o-at .o-where { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; white-space:nowrap; } .o-at svg { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.o-at .o-branch { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 8px; font:11.5px ui-monospace, Menlo, Consolas, monospace; color:var(--link); }
 

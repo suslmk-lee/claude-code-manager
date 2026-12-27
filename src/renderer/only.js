@@ -184,10 +184,20 @@ function onlyBlocks(turns) {
 const onlyActs = (acts) => { const n = new Map(); for (const t of acts) { const k = ONLY_TOOL[t.name] || '도구'; n.set(k, (n.get(k) || 0) + 1); } return [...n].map(([k, v]) => `${k} ${v}번`).join(', '); };
 function onlyWork() {
   const s = onlySess(), id = ONLY.view;
-  onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), s ? pickPc(s) : null, el('span', { class: 'o-path', text: s ? shortPath(s.cwd) : '' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) && !brOn(onlySess()).mini ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
+  onlyMain.replaceChildren(el('div', { class: 'o-top' }, s ? pickWho(s) : null, el('b', { text: s?.name || '세션' }), el('span', { class: 'o-gap' }), el('button', { class: 'o-link o-brb', 'data-tip': '이 세션의 브라우저 칸을 엽니다', onclick: () => (brOn(onlySess()) && !brOn(onlySess()).mini ? onlyBrowserOff() : onlyBrowser()) }, svgIcon(ICON.globe), '브라우저'), el('button', { class: 'o-link', 'data-tip': '원래 화면의 이 세션 탭으로 갑니다', onclick: () => onlyOff(id) }, svgIcon(ICON.tab), 'CCM에서 열기')),
     el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-thread' }, el('div', { class: 'o-dim', text: '대화 불러오는 중…' })), el('div', { class: 'o-col o-result' })),
-    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)))));
+    el('div', { class: 'o-dock' }, el('div', { class: 'o-col' }, el('div', { class: 'o-ask' }), el('div', { class: 'o-prog' }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-reply', role: 'group', 'aria-label': '바로 답하기' }), onlyBox('이어서 할 말을 적어 주세요', (text, pics) => onlySend(id, text, pics), onlyTools(id)), s ? onlyAt(s) : null)));
   onlyLoad();
+}
+// under the box: where this session works — its folder (the project's name; a worktree's folder is in the tip), which PC, the branch
+function onlyAt(s) {
+  const dir = sessionDir(s) || s.cwd || '', here = !isAway(s);
+  const folder = el('button', { class: 'o-link', 'data-tip': `${shortPath(dir)}\n누르면 경로 복사 · 폴더 열기`, onclick: (e) => pickMenu(e.currentTarget, [{ title: shortPath(dir) },
+    { icon: svgIcon(ICON.copy), text: '경로 복사', fn: () => navigator.clipboard.writeText(dir).then(() => onlyNote('폴더 경로를 복사했습니다.')) },
+    here ? { icon: svgIcon(ICON.folder), text: isMac ? 'Finder에서 열기' : '탐색기에서 열기', fn: () => api.treeReveal(dir) } : null,
+    here ? { icon: svgIcon(ICON.tab), text: '워크스페이스에서 보기', note: 'Command 모드로 갑니다', fn: () => { onlyOff(); showProject(sessionHome(s)); } } : null]) }, svgIcon(ICON.folder), projName(s) || baseName(dir) || '폴더 없음');
+  return el('div', { class: 'o-at' }, folder, el('span', { class: 'o-where', 'data-tip': here ? '이 PC 에서 도는 세션' : `원격 PC ${s.machine || s.profile.slice(1)} 에서 도는 세션` }, svgIcon(ICON.pc), here ? '로컬' : s.machine || s.profile.slice(1).split('/')[0]),
+    brName(s) ? el('span', { class: 'o-branch', text: brName(s), 'data-tip': '이 세션이 일하는 git 브랜치' }) : null);
 }
 // model · 생각 깊이 · 권한 of a session: what is picked goes on with the next message (its respawn, so the user's own defaults stay as they are)
 function onlyTools(id) {
