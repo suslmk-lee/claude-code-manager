@@ -316,10 +316,18 @@ function onlyPane(open) {
 const onlySent = (text) => el('div', { class: 'o-sent', text });
 const onlyPend = () => [el('div', { class: 'ccmy-msg me o-pend', text: ONLY.pend.text }), onlySent(ONLY.pend.sending ? '보내는 중…' : '전달함')];
 // what the session is at, from the end of its conversation
+// what the working line says, always in Korean: a tool call's own description is mostly English, so it is used only when it is Korean;
+// a command is told by what it runs (first match, the weightier ones first)
+const ONLY_CMD = [[/\b(npm|yarn|pnpm|bun) (run )?(release|deploy|publish)|gh release (create|upload)|vercel\b.*--prod/, '배포하는 중'], [/\bgit push/, '원격 저장소에 올리는 중'], [/\bgit commit/, '커밋하는 중'],
+  [/(npm|yarn|pnpm|bun|uv|pip3?|brew|cargo) (install|add|sync|ci)\b/, '필요한 것을 설치하는 중'], [/\bbuild\b|\btsc\b|xcodebuild|electron-builder|\bmake\b/, '빌드하는 중'], [/ccm-show/, '화면에 띄우는 중'], [/ccm-send/, '다른 세션에 전하는 중'], [/ccm-browser/, '브라우저를 조작하는 중'],
+  [/\bgh (pr|run|issue|api|release)/, 'GitHub 확인하는 중'], [/\bgit /, '변경 내용 확인하는 중'], [/\b(curl|wget)\b/, '웹에서 받아 오는 중'], [/^\s*(cd [^;&]+[;&]+\s*)?(grep|rg|find|ls|cat|head|tail|sed -n|wc)\b/, '파일을 살펴보는 중'], [/\b(python3?|node|npx|ruby|go run)\b/, '스크립트를 돌리는 중']];
 function onlyDoing(b) {
   const t = b?.acts?.[b.acts.length - 1]; if (!t) return '생각하는 중';
+  if (/[가-힣]/.test(t.desc || '')) return t.desc;
   const f = baseName(String(t.text || '').split('\n')[0]);
-  return t.desc || { Read: `${f} 읽는 중`, Edit: `${f} 고치는 중`, MultiEdit: `${f} 고치는 중`, Write: `${f} 쓰는 중`, Grep: '코드에서 찾는 중', Glob: '파일 찾는 중', WebSearch: '웹에서 찾는 중', WebFetch: '웹 페이지 읽는 중', Agent: '도우미가 일하는 중', Task: '도우미가 일하는 중' }[t.name] || '명령 실행 중';
+  if (t.name === 'Bash') return t.test ? '테스트를 돌리는 중' : ONLY_CMD.find(([re]) => re.test(t.text || ''))?.[1] || '명령을 실행하는 중';
+  return { Read: `${f} 읽는 중`, Edit: `${f} 고치는 중`, MultiEdit: `${f} 고치는 중`, Write: `${f} 쓰는 중`, NotebookEdit: `${f} 고치는 중`, Grep: '코드에서 찾는 중', Glob: '파일 찾는 중', WebSearch: '웹에서 찾는 중', WebFetch: '웹 페이지 읽는 중', Agent: '도우미가 일하는 중', Task: '도우미가 일하는 중', Skill: '스킬을 불러오는 중', AskUserQuestion: '질문을 준비하는 중' }[t.name]
+    || (/^(Task|Todo)/.test(t.name || '') ? '할 일을 정리하는 중' : '도구를 쓰는 중');
 }
 // answers to what it asked last, one click each (src/replies.js picks them); only where typed text could be sent now
 async function onlyReplies(s, end, menu) {
