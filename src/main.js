@@ -265,6 +265,19 @@ ipcMain.handle('shots:capture', async (_e, { wcId, rect, name, data }) => { // d
   const size = img.getSize();
   return { file, thumb: img.resize({ height: 36 }).toDataURL(), width: size.width, height: size.height };
 });
+// a sent picture, small, for its bubble (only.js onlyMe): only a file of this app's own shots folder. 320 px wide at most (a few tens
+// of KB instead of the decoded original), kept for the last 200 so a redraw costs nothing
+const thumbs = new Map();
+ipcMain.handle('shots:thumb', (_e, file) => {
+  const dir = path.join(app.getPath('userData'), 'shots') + path.sep, f = path.resolve(String(file || ''));
+  if (!f.startsWith(dir) || !/\.(png|jpe?g|webp|gif)$/i.test(f)) return null;
+  let st; try { st = fs.statSync(f); } catch { return null; }
+  const key = `${f}:${st.mtimeMs}`; if (thumbs.has(key)) return thumbs.get(key);
+  const img = nativeImage.createFromPath(f); if (img.isEmpty()) return null;
+  const { width, height } = img.getSize(), t = { url: `data:image/jpeg;base64,${(width > 320 ? img.resize({ width: 320 }) : img).toJPEG(78).toString('base64')}`, width, height };
+  thumbs.set(key, t); if (thumbs.size > 200) thumbs.delete(thumbs.keys().next().value);
+  return t;
+});
 // pasted / dropped images for terminal sessions: saved as files whose paths go into the message. A 원격 PC's session reads
 // that PC's disk, not this one's: its file goes there (host putShot) and the path there comes back (12/5)
 function putShot(buf, ext, name, profile) {

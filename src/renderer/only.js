@@ -175,13 +175,28 @@ async function onlyStart(text, pics) {
 const ONLY_SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
 const ONLY_TOOL = { Bash: '명령', Read: '파일 읽기', Edit: '파일 고치기', MultiEdit: '파일 고치기', Write: '파일 고치기', Grep: '찾기', Glob: '찾기', WebSearch: '웹 찾기', WebFetch: '웹 읽기', Agent: '도우미', Task: '도우미' };
 const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').trim(); // a path pasted into the terminal becomes [Image #1]
+// what the user said: its pictures small under the words (main.js shots:thumb — files of this PC's own shots folder; one on another PC
+// or gone stays the count 「(사진 n장)」). A slot has its size before the picture comes, so nothing moves. Pressed: large, in the browser pane
+const ONLY_TH = new Map(); // path → Promise<{ url, width, height } | null>
+function onlyMe(b) {
+  if (!b.pics?.length) return el('div', { class: 'ccmy-msg me', text: b.me });
+  const say = b.me.replace(/\n?\(사진 \d+장\)$/, ''), box = el('div', { class: 'o-thumbs' }), no = el('div', { class: 'o-thumb-no' });
+  let gone = 0;
+  for (const f of b.pics) {
+    const slot = el('button', { type: 'button', 'aria-label': '보낸 사진 · 크게 보기', 'data-tip': '누르면 브라우저 칸에 크게 엽니다', onclick: () => onlyBrowser('file://' + f.split('/').map(encodeURIComponent).join('/')) });
+    box.append(slot);
+    if (!ONLY_TH.has(f)) ONLY_TH.set(f, api.shotThumb(f).catch(() => null));
+    ONLY_TH.get(f).then((t) => { if (t) slot.append(el('img', { src: t.url, alt: '' })); else { slot.remove(); no.textContent = `(사진 ${++gone}장)`; } });
+  }
+  return el('div', { class: 'ccmy-msg me' }, say ? el('div', { text: say }) : null, box, no);
+}
 // turns → [{ me | say | note: text } | { acts: [turn…] }]: tool calls in a row become one folded line
 function onlyBlocks(turns) {
   const out = [];
   for (const t of turns) {
     if (t.kind === 'compact') { out.push({ i: t.i, note: '대화가 길어져 여기서 앞부분을 요약하고 이어 갑니다' }); continue; }
     if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text, uuid: t.uuid });
-    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (text || t.images) out.push({ i: t.i, ts: t.ts, me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
+    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (text || t.images) out.push({ i: t.i, ts: t.ts, pics: (ONLY_PIC.exec(text)?.[1] || '').trim().split('\n').filter(Boolean), me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
   }
   return out;
 }
@@ -233,7 +248,7 @@ async function onlyLoad() {
     const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
-    const rows = blocks.map((b) => b.me ? el('div', { class: 'ccmy-msg me', text: b.me }) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
+    const rows = blocks.map((b) => b.me ? onlyMe(b) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
       : el('details', { class: 'o-acts', 'data-i': String(b.i), ...(open.has(String(b.i)) ? { open: '' } : {}) }, el('summary', { text: onlyActs(b.acts) }), ...b.acts.map((t) => el('div', { text: `${t.name} · ${t.text}` }))));
     if (ONLY.pend) rows.push(...onlyPend()); else if (got) rows.push(onlySent('세션이 받음'));
     th.replaceChildren(...(rows.length ? rows : [el('div', { class: 'o-dim', text: '아직 대화가 없습니다' })]));
