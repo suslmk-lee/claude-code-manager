@@ -105,16 +105,22 @@ async function ask(room, p, { blind, mode, diff } = {}, deps, signal) {
 const git = (cwd, args) => new Promise((res) => execFile('git', ['-C', cwd, '-c', 'core.quotePath=false', ...args], { timeout: 15000, maxBuffer: 8 << 20, windowsHide: true }, (e, out) => res(e ? null : String(out))));
 // the folder as it is before a build: in a git repository a snapshot of the working tree (git stash create makes a commit and touches
 // nothing; none when it is clean → HEAD), else the time — what changed is then told from the files' dates
+// the words of a Word or PowerPoint file (its XML without the tags), so a reviewer is shown what a made document says.
+// shortcut: needs `unzip` (macOS · Linux); elsewhere the reviewer reads the file itself
+const docText = (file) => new Promise((res) => {
+  const part = /\.docx$/i.test(file) ? 'word/document.xml' : /\.pptx$/i.test(file) ? 'ppt/slides/slide*.xml' : null; if (!part) return res(null);
+  execFile('unzip', ['-p', file, part], { timeout: 10000, maxBuffer: 16 << 20 }, (e, out) => res(e && !out ? null : String(out).replace(/<\/(w:p|a:p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim() || null));
+});
 async function snap(cwd) { const head = (await git(cwd, ['rev-parse', 'HEAD']))?.trim(); return head ? { base: (await git(cwd, ['stash', 'create']))?.trim() || head } : { since: Date.now() }; }
 async function changes(cwd, s) {
   if (s?.base) {
     const stat = (await git(cwd, ['diff', '--stat', s.base])) || '', fresh = ((await git(cwd, ['status', '--porcelain'])) || '').split('\n').filter((l) => l.startsWith('??')).map((l) => l.slice(3));
     const n = (re) => Number(re.exec(stat)?.[1] || 0), files = n(/(\d+) files? changed/) + fresh.length, list = [...((await git(cwd, ['diff', '--name-only', s.base])) || '').split('\n').filter(Boolean), ...fresh].slice(0, 30);
     // a new file is in no diff: its own text (small text files only), so a reviewer without the folder still sees it
-    const made = fresh.slice(0, 20).map((f) => { try { const p = path.join(cwd, f), st = fs.statSync(p); if (!st.isFile() || st.size > 200000) return [f, null]; const t = fs.readFileSync(p, 'utf8'); return [f, t.includes('\0') ? null : t]; } catch { return [f, null]; } });
-    const lines = made.reduce((a, [, t]) => a + (t ? t.split('\n').filter((l, i, all) => i < all.length - 1 || l).length : 0), 0);
+    const made = await Promise.all(fresh.slice(0, 20).map(async (f) => { try { const p = path.join(cwd, f), st = fs.statSync(p); if (!st.isFile()) return [f, null]; const doc = await docText(p); if (doc) return [f, doc, true]; if (st.size > 200000) return [f, null]; const t = fs.readFileSync(p, 'utf8'); return [f, t.includes('\0') ? null : t]; } catch { return [f, null]; } }));
+    const lines = made.reduce((a, [, t, doc]) => a + (t && !doc ? t.split('\n').filter((l, i, all) => i < all.length - 1 || l).length : 0), 0);
     return { files, list, add: n(/(\d+) insertions?\(\+\)/) + lines, del: n(/(\d+) deletions?\(-\)/), stat: clip([stat.trim(), ...fresh.map((f) => ` ${f} (새 파일)`)].filter(Boolean).join('\n'), 4000),
-      text: clip((await git(cwd, ['diff', s.base])) || '', 60000) + made.map(([f, t]) => `\n--- 새 파일 ${f}\n${t == null ? '(내용 생략)' : clip(t, 8000)}`).join('') };
+      text: clip((await git(cwd, ['diff', s.base])) || '', 60000) + made.map(([f, t, doc]) => `\n--- 새 파일 ${f}${doc ? ' (문서의 글만)' : ''}\n${t == null ? '(내용 생략 — 폴더에서 직접 읽어 확인하세요)' : clip(t, 8000)}`).join('') };
   }
   const out = [], walk = (d, depth) => { if (depth > 5 || out.length >= 200) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f, depth + 1); else if (fs.statSync(f).mtimeMs >= (s?.since || 0)) out.push(path.relative(cwd, f)); } };
   try { walk(cwd, 0); } catch { /* unreadable: nothing to list */ }
