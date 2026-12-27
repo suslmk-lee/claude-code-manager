@@ -60,6 +60,12 @@ async function listSessions() {
     lastActivity: Date.parse(i.updated) || i.mtime,
   }));
 }
+// 새 세션 창의 모델 목록 :: samanda-code 에 모델 목록 명령이 없어 config.json 의 model 과 지난 대화의 모델에서 모은다 (Claude 모델 이름을 넘기면 「쓸 수 없는 모델」)
+async function models() {
+  let cfg = null; try { cfg = JSON.parse(await fsp.readFile(path.join(HOME, 'config.json'), 'utf8')).model; } catch { /* 없으면 대화에서만 */ }
+  const seen = (await listSessions().catch(() => [])).map((s) => s.lastModel);
+  return [...new Set([cfg, ...seen].filter((m) => typeof m === 'string' && /^[\w.-]{1,64}$/.test(m)))];
+}
 const find = async (id) => { if (!ID.test(String(id))) return null; const f = path.join(SESSIONS, `${id}.json`); return (await fsp.stat(f).catch(() => null)) ? f : null; };
 
 // ---------- 대화 (data.js ingestTurn 과 같은 차례 모양) :: text 는 파일 통째. ctx.n 까지는 이미 낸 메시지 ----------
@@ -102,4 +108,4 @@ async function remove(id) {
   await fsp.rm(f);
   return true;
 }
-module.exports = { HOME, SESSIONS, RUN, bin, promptArg, isSamcode, listSessions, find, remove, ingestTurn, ingest, short };
+module.exports = { HOME, SESSIONS, RUN, bin, promptArg, models, isSamcode, listSessions, find, remove, ingestTurn, ingest, short };

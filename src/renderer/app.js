@@ -1459,6 +1459,7 @@ const PERSONAS = {
   pm: { name: 'PM', text: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.' },
 };
 let CODEX_MODELS = []; // 새 세션 창을 열 때 받아 둠 (api.codexModels)
+let SAMCODE_MODELS = []; // samanda-code 모델 (api.samcodeBin · config.json 과 지난 대화에서)
 function teamFields() {
   const form = $('#dlg-new form'), inp = $('#new-model'), tb = $('#new-run [data-m="team"]');
   let m = $('#new-mode').value || 'bg';
@@ -1482,11 +1483,11 @@ function teamFields() {
   $('#new-model').closest('label').hidden = m === 'agy'; // agy 모델은 그 TUI 의 /model 로
   for (const x of form.querySelectorAll('.codex-only')) x.hidden = m !== 'codex' && m !== 'agy' && m !== 'samcode'; // 권한 (YOLO) :: Codex · agy · samanda-code (-auto)
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
-  const cx = m === 'codex', codexIds = CODEX_MODELS.map((o) => o.value);
+  const sc = m === 'samcode', cx = m === 'codex' || sc, own = sc ? SAMCODE_MODELS : CODEX_MODELS, codexIds = own.map((o) => o.value); // samanda-code 도 Codex 처럼 자기 목록만 (Claude 이름 → 「쓸 수 없는 모델」)
   drawProfiles(who);
-  if (cx) { inp.__opts = CODEX_MODELS; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
-  else { if (codexIds.includes(inp.value)) inp.value = ''; applyModelOptions(); }
-  if (cx) inp.placeholder = 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내 (SAMANDA-V3 …)
+  if (cx) { inp.__opts = own; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
+  else { if ([...CODEX_MODELS, ...SAMCODE_MODELS].some((o) => o.value === inp.value)) inp.value = ''; applyModelOptions(); }
+  if (cx) inp.placeholder = sc ? 'samanda-code 기본값 (~/.samanda-code/config.json)' : 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내 (SAMANDA-V3 …)
   if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-profile').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
@@ -1554,7 +1555,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   if (ps.value === 'samanda') { if (WHO_OF[$('#new-mode').value] === 'claude') $('#new-mode').value = 'samanda'; ps.dataset.prev = ''; }
   $('#new-adv-body').hidden = true; $('#new-adv').setAttribute('aria-expanded', 'false'); // 세부 설정은 접어 둔 채로
   api.agyBin().then((b) => { $('#new-who [data-w="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
-  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; $('#new-who [data-w="samcode"]').hidden = !b; if (!b && $('#new-mode').value === 'samcode') { $('#new-mode').value = 'bg'; teamFields(); } });
+  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; SAMCODE_MODELS = (b?.models || []).map((v) => ({ value: v, text: v })); $('#new-who [data-w="samcode"]').hidden = !b; if (!b && $('#new-mode').value === 'samcode') { $('#new-mode').value = 'bg'; teamFields(); } });
   api.codexBin().then(async (b) => { $('#new-who [data-w="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-run [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
@@ -2198,6 +2199,7 @@ loadSessions().then(() => {
   if (q.get('tip')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 })), 500);
   if (q.get('ctx')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 140 })), 500);
   if (q.get('new')) setTimeout(() => $('#btn-new').click(), 300);
+  if (q.get('new') === 'samcode') setTimeout(() => $('#new-who [data-w="samcode"]')?.click(), 1500);
   if (q.get('cleanup')) setTimeout(() => { openCleanup(); for (const g of cleanupFind()) CL.open.add(g.key); renderCleanup(); }, 2500); // #cleanup=1 :: 정리 창 (묶음 펼침)
   if (q.get('profile')) setTimeout(() => $('#btn-profile').click(), 800);
   if (q.get('look')) setTimeout(() => openLook(q.get('look')), 500); // #look=plugins :: 설정의 그 페이지

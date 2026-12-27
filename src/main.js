@@ -90,7 +90,7 @@ ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
-ipcMain.handle('samcode:bin', async () => { const b = samcode.bin(); return b && { bin: b, prompt: await samcode.promptArg() }; }); // prompt :: 첫 프롬프트를 -i 로 받는 버전 (v0.1.7~)
+ipcMain.handle('samcode:bin', async () => { const b = samcode.bin(); return b && { bin: b, prompt: await samcode.promptArg(), models: await samcode.models() }; }); // prompt :: 첫 프롬프트를 -i 로 받는 버전 (v0.1.7~)
 ipcMain.handle('cli:delete', (_e, kind, id) => (kind === 'samcode' ? samcode.remove(String(id)) : kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
 ipcMain.handle('agy:usage', () => agy.usage());
 // 계정 창 :: 설치된 CLI (Codex · agy) 만 · 버전은 10분 캐시 (실행 파일을 띄워야 알 수 있음)
