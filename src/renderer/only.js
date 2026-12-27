@@ -38,6 +38,7 @@ function onlyGo(view) {
   CCMY.open = ccmy; $('.ccmy-panel').hidden = !ccmy; document.documentElement.classList.toggle('only-ccmy', ccmy);
   onlyMain.replaceChildren(); syncBrowserPane();
   if (ccmy) { CCMY.view = 'chat'; CCMY.stick = true; CCMY.newFrom = null; ccmyPlace(); ccmyRender(); ccmyThreadRender(); ccmyInput.focus(); }
+  else if (String(view).startsWith('room')) roomGo(view); // 토론 (room.js)
   else if (view === 'new') onlyHome();
   else { onlyWork(); let n = 0; ONLY.timer = setInterval(() => { onlyTick(); if (++n % 2 === 0) onlyLoad(); }, 1000); }
   onlyRender();
@@ -69,6 +70,7 @@ const ONLY_DOT = { w: '답을 기다림', r: '작업 중', d: '방금 끝남' };
 function onlyRender() { // on every refresh of the session list
   if (!ONLY.on) return;
   const [now, past] = onlyWorks(), unread = CCMY.msgs.length && CCMY.msgs[CCMY.msgs.length - 1] !== CCMY.lastSeen && ONLY.view !== 'ccmy';
+  if (typeof roomSide === 'function') roomSide();
   onlyNewIt.classList.toggle('on', ONLY.view === 'new'); onlyCcmyIt.classList.toggle('on', ONLY.view === 'ccmy'); onlyCcmyIt.lastChild.className = unread ? 'o-d w' : '';
   onlyUpd.hidden = $('#btn-update').hidden;
   getUsage().then((u) => { const say = JSON.stringify([u?.fiveHour, u?.sevenDay]); if (onlyUse.dataset.say === say) return; onlyUse.dataset.say = say;

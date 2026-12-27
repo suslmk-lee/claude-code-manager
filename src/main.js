@@ -139,6 +139,17 @@ ipcMain.handle('pins:set', (_e, { id, on, profile }) => data.setPinned(id, on, p
 ipcMain.handle('cli:version', () => data.cliVersion());
 ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
+// 토론 (src/room.js, CCMy 모드) :: 여러 모델이 역할을 나눠 토론 — 세션 없이 한 번씩 불러 답을 받는다
+const room = require('./room');
+room.init(app.getPath('userData'), { bins: { get codex() { return codex.bin(); }, get agy() { return agy.bin(); } }, env: data.env, launcher: () => data.launcher(undefined, { launch: true }), query: (o) => require('@anthropic-ai/claude-agent-sdk').query(o) }, (r) => send('room:update', r));
+ipcMain.handle('room:clis', async () => ({ codex: codex.bin() ? await codex.models() : null, agy: !!agy.bin() }));
+ipcMain.handle('room:list', () => room.list());
+ipcMain.handle('room:get', (_e, id) => room.view(String(id)));
+ipcMain.handle('room:start', (_e, o) => room.start(o || {}));
+ipcMain.handle('room:say', (_e, id, text) => room.say(String(id), text));
+ipcMain.handle('room:more', (_e, id) => room.more(String(id)));
+ipcMain.handle('room:stop', (_e, id) => room.stop(String(id)));
+ipcMain.handle('room:remove', (_e, id) => room.remove(String(id)));
 // 앱 안에서 Claude Code 설치 · 로그인 (src/setup.js, 처음 설정 › 준비 확인). Windows: not yet (its installer and shell differ)
 const setup = require('./setup'), NO_SETUP = process.platform === 'win32';
 ipcMain.handle('setup:install', async () => {

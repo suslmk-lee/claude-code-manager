@@ -254,6 +254,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   and Claude's ccm-browser waits): 펜 · 네모 · 글씨, four colours, ⌘Z. 「대화에 추가」 paints the marks on a capture of the page and gives it to
   the session the pane belongs to — in CCMy 모드 a picture in its box, otherwise a 「표시한 화면」 item of the pane's 선택 목록 (file path, the
   words written, and a line saying the user marked it), which goes with the next message like a picked element.
+- **토론** (`src/room.js`, `src/renderer/room.js`, CCMy 모드) — several models discuss one topic in one conversation, each in a role (PM · 기획자 ·
+  개발자 · 검토자 · 참가자), without sessions: at its turn a model is called once with the talk so far — Claude through the Agent SDK
+  (no transcript kept), Codex by `codex exec --ephemeral -s read-only`, agy by `agy -p` — and its answer joins the room
+  (`<userData>/rooms/<id>.json`). The first round is answered alone and at once, later rounds in turn; the PM reads everyone and ends with
+  「정리:」; three rounds at most by itself, 「한 바퀴 더」 · 「멈춤」 · the user's own words at any time. Stage 1: read-only — with a folder Claude
+  gets Read · Grep · Glob and Codex its read-only sandbox, agy only the text; nobody edits. A participant that cannot answer (no login,
+  no such model) says so and is left out of that run.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's
