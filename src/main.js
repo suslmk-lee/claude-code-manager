@@ -141,7 +141,7 @@ ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
 // 토론 (src/room.js, CCMy 모드) :: 여러 모델이 역할을 나눠 토론 — 세션 없이 한 번씩 불러 답을 받는다
 const room = require('./room');
-room.init(app.getPath('userData'), { bins: { get codex() { return codex.bin(); }, get agy() { return agy.bin(); } }, env: data.env, launcher: () => data.launcher(undefined, { launch: true }), query: (o) => require('@anthropic-ai/claude-agent-sdk').query(o) }, (r) => send('room:update', r));
+room.init(app.getPath('userData'), { bins: { get codex() { return codex.bin(); }, get agy() { return agy.bin(); } }, env: data.env, skills: () => room.docSkills(data.HOME), launcher: () => data.launcher(undefined, { launch: true }), query: (o) => require('@anthropic-ai/claude-agent-sdk').query(o) }, (r) => send('room:update', r));
 ipcMain.handle('room:clis', async () => ({ codex: codex.bin() ? await codex.models() : null, agy: !!agy.bin() }));
 ipcMain.handle('room:list', () => room.list());
 ipcMain.handle('room:get', (_e, id) => room.view(String(id)));
@@ -149,6 +149,8 @@ ipcMain.handle('room:start', (_e, o) => room.start(o || {}));
 ipcMain.handle('room:say', (_e, id, text) => room.say(String(id), text));
 ipcMain.handle('room:more', (_e, id) => room.more(String(id)));
 ipcMain.handle('room:build', (_e, id) => room.build(String(id)));
+ipcMain.handle('room:skills', () => room.docSkills(data.HOME)); // 이 PC 의 문서 스킬 (설치된 플러그인 · 내 스킬)
+ipcMain.handle('room:open', async (_e, id, rel) => { const f = room.fileOfRoom(String(id), rel); return f ? !(await shell.openPath(f)) : false; });
 ipcMain.handle('room:stop', (_e, id) => room.stop(String(id)));
 ipcMain.handle('room:remove', (_e, id) => room.remove(String(id)));
 // 앱 안에서 Claude Code 설치 · 로그인 (src/setup.js, 처음 설정 › 준비 확인). Windows: not yet (its installer and shell differ)

@@ -265,6 +265,11 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   「구현을 시작할까요?」; only after 「시작」 does that one participant edit, inside the room's folder — Codex in `-s workspace-write`, Claude with
   Edit · Write and Bash only inside the SDK sandbox (`permissionMode: acceptEdits`). What changed since the start (`git stash create` as the
   base in a repository, file dates elsewhere) goes under its answer and, as text, to the 검토자 and the PM, who sends it back or ends with 「정리:」.
+  문서 (stage 3): roles 리서처 (a Claude one may search the web, read-only) · 분석가 · 작성자 and a 「문서 팀」 preset beside 「개발 팀」. Several
+  roles may hold 「파일 수정」: they build one after another in the team's order, never at once. A Claude writer runs with the user's plugins
+  and skills loaded and the Skill tool, and is told this PC's document skills (`docSkills`: installed plugins' and the user's own, by name —
+  a company's quantum-docx · quantum-pptx before the generic ones); the setup screen lists them and points to 설정 › 플러그인 when there is
+  none. The files a build made are listed under its answer, each with 「열기」 (its own app, only inside the room's folder).
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

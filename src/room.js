@@ -12,23 +12,37 @@ const ROLES = {
   plan: ['기획자', '무엇을 왜 만드는지, 요구사항과 쓰는 사람의 흐름을 정리합니다. 빠진 조건과 애매한 점을 찾아 묻습니다.'],
   dev: ['개발자', '어떻게 만들지 (구조 · 기술 · 순서) 와 걸리는 점, 위험을 구체적으로 말합니다. 이 단계에서는 설계와 판단만 하고 코드를 고치지 않습니다.'],
   qa: ['검토자', '제안의 빈틈 · 위험 · 놓친 경우를 찾습니다. 문제마다 왜 문제인지와 고칠 방향을 적습니다.'],
+  research: ['리서처', '주제에 필요한 사실 · 자료 · 사례를 찾아 근거 (출처) 와 함께 정리합니다. 확인하지 못한 것은 그렇다고 말합니다.'],
+  analyst: ['분석가', '자료에서 의미와 선택지를 뽑고, 선택지마다 장단점 · 위험 · 숫자를 따집니다.'],
+  writer: ['작성자', '합의한 목차와 핵심 메시지로 문서를 씁니다. 읽는 사람이 한 번에 이해하도록 짧고 분명하게 씁니다.'],
   free: ['참가자', '주제에 대한 자기 판단과 근거를 말합니다.'],
 };
 const CLIS = { claude: 'Claude', codex: 'Codex', agy: 'Gemini' };
 const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ' …(줄임)' : s; };
 const nameOf = (p) => `${ROLES[p.role]?.[0] || '참가자'} (${CLIS[p.cli] || p.cli}${p.model ? ' ' + p.model : ''})`;
+// 문서 스킬 (12/27 3단계) :: what this PC's Claude can make documents with — the skills of installed plugins (installed_plugins.json: the
+// version in use; e.g. a company's quantum-docx · quantum-pptx) and the user's own (skills · skills/synced). → [{ name, desc, from }]
+const DOC = /docx|pptx|xlsx|pdf|word|powerpoint|excel|^docs$|문서|서식|발표|보고서|슬라이드/i; // by its name: descriptions mention documents too often
+function docSkills(claudeDir) {
+  const out = new Map(), desc = (f) => { try { const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(f, 'utf8'))?.[1] || ''; return [/^name:[ \t]*(.+)$/m.exec(fm)?.[1]?.trim().replace(/^["']|["']$/g, ''), (/^description:[ \t]*(.*)$/m.exec(fm)?.[1] || '').trim().replace(/^["']|["']$/g, '')]; } catch { return []; } };
+  const take = (dir, from) => { let names = []; try { names = fs.readdirSync(dir); } catch { return; } for (const n of names) { const [name, d] = desc(path.join(dir, n, 'SKILL.md')); if (name && DOC.test(name) && !out.has(name)) out.set(name, { name, desc: clip(d, 120), from }); } };
+  try { for (const [id, l] of Object.entries(JSON.parse(fs.readFileSync(path.join(claudeDir, 'plugins', 'installed_plugins.json'), 'utf8')).plugins || {})) for (const p of l || []) if (p.installPath) take(path.join(p.installPath, 'skills'), id.split('@')[0]); } catch { /* no plugins */ }
+  take(path.join(claudeDir, 'skills'), '내 스킬');
+  try { for (const a of fs.readdirSync(path.join(claudeDir, 'skills', 'synced'))) take(path.join(claudeDir, 'skills', 'synced', a), 'Claude 기본'); } catch { /* none synced */ }
+  return [...out.values()];
+}
 const isWrap = (text) => /^\s*정리\s*[:：]/.test(String(text || ''));
 
 // what one participant is told: its role and the rules, then the talk so far. blind: the first round — everyone answers the topic
 // alone, so nobody leans on whoever spoke first
-function system(room, p, mode) {
+function system(room, p, mode, skills = []) {
   const [name, duty] = ROLES[p.role] || ROLES.free;
   return `여러 AI 모델이 역할을 나눠 한 주제를 토론하는 자리입니다. 당신의 역할은 ${name} 입니다: ${duty}
 참가자: ${room.team.map(nameOf).join(', ')}. 사용자는 이 토론을 지켜보며 가끔 끼어듭니다.
 규칙:
 - 한국어로, 자기 역할의 관점에서, 짧고 구체적으로 답합니다 (보통 5~12줄, 필요하면 목록).
 - 다른 참가자가 한 말은 되풀이하지 않습니다. 동의하면 한 줄로 밝히고 덧붙일 것만, 동의하지 않으면 이유와 대안을 씁니다.
-- ${mode === 'build' && p.write ? `지금은 구현 단계이고, 파일을 고칠 수 있는 참가자는 당신뿐입니다. 폴더 ${room.cwd} 안에서만 만들고 고칩니다. 폴더 밖은 건드리지 않고, 파일을 지우거나 커밋 · 푸시 · 배포 · 패키지 설치는 하지 않습니다.` : `파일을 만들거나 고치지 않고, 무엇을 바꾸는 명령도 실행하지 않습니다. ${room.cwd && p.cli !== 'agy' ? `폴더 ${room.cwd} 의 파일은 읽어도 됩니다.` : '도구를 쓰지 말고 답만 합니다.'}`}
+- ${mode === 'build' && p.write ? `지금은 구현 단계이고, 파일을 고칠 수 있는 참가자는 당신뿐입니다. 폴더 ${room.cwd} 안에서만 만들고 고칩니다. 폴더 밖은 건드리지 않고, 파일을 지우거나 커밋 · 푸시 · 배포 · 패키지 설치는 하지 않습니다.${p.cli === 'claude' ? ` 문서 (보고서 · 발표 자료 · 표) 를 만들 때는 이 PC 의 문서 스킬을 씁니다${skills.length ? `: ${skills.map((s) => s.name).join(' · ')} — 회사 서식 스킬이 있으면 그것을 먼저 씁니다` : ''}. 쓸 수 있는 문서 스킬이 없거나 실행되지 않으면 마크다운 파일로 쓰고 그렇게 했다고 말합니다.` : ''}` : `파일을 만들거나 고치지 않고, 무엇을 바꾸는 명령도 실행하지 않습니다. ${room.cwd && p.cli !== 'agy' ? `폴더 ${room.cwd} 의 파일은 읽어도 됩니다.` : '도구를 쓰지 말고 답만 합니다.'}`}
 - 인사 · 자기 소개 · 맺음말 없이 바로 내용을 씁니다. 답 앞에 역할 이름을 붙이지 않습니다.`;
 }
 const TASK = {
@@ -54,13 +68,14 @@ const run = (bin, args, { cwd, env, signal, timeout = 300000, stop }) => new Pro
   p.on('close', (code) => { clearTimeout(t); res({ code, out, err }); });
 });
 async function ask(room, p, { blind, mode, diff } = {}, deps, signal) {
-  const write = mode === 'build' && !!p.write && !!room.cwd, sys = system(room, p, mode), text = prompt(room, p, blind, mode, diff), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-room-'));
+  const write = mode === 'build' && !!p.write && !!room.cwd, sys = system(room, p, mode, write && p.cli === 'claude' ? deps.skills?.() || [] : []), text = prompt(room, p, blind, mode, diff), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-room-'));
   try {
     if (p.cli === 'claude') {
       const L = deps.launcher(), ac = new AbortController(); signal?.addEventListener('abort', () => ac.abort());
-      const tools = room.cwd ? ['Read', 'Grep', 'Glob', ...(write ? ['Edit', 'Write', 'Bash'] : [])] : [];
+      // write: + Skill, with the user's own plugins and skills loaded (settingSources) — the document skills. 리서처: the web, read-only
+      const tools = [...(room.cwd ? ['Read', 'Grep', 'Glob', ...(write ? ['Edit', 'Write', 'Bash', 'Skill'] : [])] : []), ...(p.role === 'research' && !write ? ['WebSearch', 'WebFetch'] : [])];
       let out = '', bad = '';
-      for await (const m of deps.query({ prompt: text, options: { cwd: room.cwd || tmp, model: p.model || 'sonnet', systemPrompt: sys, tools, allowedTools: tools, mcpServers: {}, strictMcpConfig: true, settingSources: [], persistSession: false, maxTurns: write ? 80 : room.cwd ? 16 : 1, pathToClaudeCodeExecutable: L.bin, env: L.env, abortController: ac, stderr: () => {},
+      for await (const m of deps.query({ prompt: text, options: { cwd: room.cwd || tmp, model: p.model || 'sonnet', systemPrompt: sys, tools, allowedTools: tools, mcpServers: {}, strictMcpConfig: true, settingSources: write ? ['user'] : [], persistSession: false, maxTurns: write ? 80 : tools.length ? 16 : 1, pathToClaudeCodeExecutable: L.bin, env: L.env, abortController: ac, stderr: () => {},
         ...(write ? { permissionMode: 'acceptEdits', sandbox: { enabled: true, autoAllowBashIfSandboxed: true, failIfUnavailable: true } } : {}) } })) { // write: edits in the folder, commands only inside the sandbox
         if (m.type === 'result') { if (m.is_error) bad = String(m.result || m.subtype || '오류'); else out = m.result; }
       }
@@ -94,16 +109,16 @@ async function snap(cwd) { const head = (await git(cwd, ['rev-parse', 'HEAD']))?
 async function changes(cwd, s) {
   if (s?.base) {
     const stat = (await git(cwd, ['diff', '--stat', s.base])) || '', fresh = ((await git(cwd, ['status', '--porcelain'])) || '').split('\n').filter((l) => l.startsWith('??')).map((l) => l.slice(3));
-    const n = (re) => Number(re.exec(stat)?.[1] || 0), files = n(/(\d+) files? changed/) + fresh.length;
+    const n = (re) => Number(re.exec(stat)?.[1] || 0), files = n(/(\d+) files? changed/) + fresh.length, list = [...((await git(cwd, ['diff', '--name-only', s.base])) || '').split('\n').filter(Boolean), ...fresh].slice(0, 30);
     // a new file is in no diff: its own text (small text files only), so a reviewer without the folder still sees it
     const made = fresh.slice(0, 20).map((f) => { try { const p = path.join(cwd, f), st = fs.statSync(p); if (!st.isFile() || st.size > 200000) return [f, null]; const t = fs.readFileSync(p, 'utf8'); return [f, t.includes('\0') ? null : t]; } catch { return [f, null]; } });
     const lines = made.reduce((a, [, t]) => a + (t ? t.split('\n').filter((l, i, all) => i < all.length - 1 || l).length : 0), 0);
-    return { files, add: n(/(\d+) insertions?\(\+\)/) + lines, del: n(/(\d+) deletions?\(-\)/), stat: clip([stat.trim(), ...fresh.map((f) => ` ${f} (새 파일)`)].filter(Boolean).join('\n'), 4000),
+    return { files, list, add: n(/(\d+) insertions?\(\+\)/) + lines, del: n(/(\d+) deletions?\(-\)/), stat: clip([stat.trim(), ...fresh.map((f) => ` ${f} (새 파일)`)].filter(Boolean).join('\n'), 4000),
       text: clip((await git(cwd, ['diff', s.base])) || '', 60000) + made.map(([f, t]) => `\n--- 새 파일 ${f}\n${t == null ? '(내용 생략)' : clip(t, 8000)}`).join('') };
   }
   const out = [], walk = (d, depth) => { if (depth > 5 || out.length >= 200) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f, depth + 1); else if (fs.statSync(f).mtimeMs >= (s?.since || 0)) out.push(path.relative(cwd, f)); } };
   try { walk(cwd, 0); } catch { /* unreadable: nothing to list */ }
-  return { files: out.length, add: 0, del: 0, stat: out.join('\n'), text: out.length ? `바뀐 파일: ${out.join(', ')}` : '' };
+  return { files: out.length, list: out.slice(0, 30), add: 0, del: 0, stat: out.join('\n'), text: out.length ? `바뀐 파일: ${out.join(', ')}` : '' };
 }
 
 // ---------- rooms ----------
@@ -123,7 +138,7 @@ async function turn(l, i, o = {}) { // o: { blind } · { mode: build | review | 
   const room = l.room, p = room.team[i], t0 = Date.now();
   l.speaking = [...(l.speaking || []), i]; tell(room);
   let m;
-  try { m = { who: i, text: await ask(room, p, o, deps, l.ac.signal), at: Date.now(), ms: Date.now() - t0 }; if (o.mode === 'build') { const c = await changes(room.cwd, room.snap); l.diff = c.text; m.diff = { files: c.files, add: c.add, del: c.del, stat: c.stat }; } } catch (e) { m = { who: i, error: l.ac.signal.aborted ? '멈췄습니다' : clip(String(e.message || e).replace(/^Claude Code returned an error result: /, ''), 400), at: Date.now() }; l.out.add(i); } // out: not asked again this time (no login, no such model)
+  try { m = { who: i, text: await ask(room, p, o, deps, l.ac.signal), at: Date.now(), ms: Date.now() - t0 }; if (o.mode === 'build') { const c = await changes(room.cwd, room.snap); l.diff = c.text; m.diff = { files: c.files, add: c.add, del: c.del, stat: c.stat, list: c.list }; } } catch (e) { m = { who: i, error: l.ac.signal.aborted ? '멈췄습니다' : clip(String(e.message || e).replace(/^Claude Code returned an error result: /, ''), 400), at: Date.now() }; l.out.add(i); } // out: not asked again this time (no login, no such model)
   l.speaking = l.speaking.filter((x) => x !== i);
   if (!(l.ac.signal.aborted && m.error)) room.msgs.push(m);
   save(room); tell(room);
@@ -151,17 +166,19 @@ async function talk(room) {
     room.state = l.ac.signal.aborted ? 'idle' : room.team.some((p) => p.write) ? 'gate' : isWrap(room.msgs.at(-1)?.text) ? 'done' : 'idle'; save(room); tell(room);
   }
 }
-// 구현 :: the one writer builds, the reviewers (검토자, else everyone else but the PM) read what changed, the PM sends it back or wraps up
+// 구현 :: the writers build one after another, in the team's order (작성자, then whoever lays it out) — never two at once; the 검토자 read
+// what changed, the PM sends it back or wraps up
 async function make(room) {
   if (live.has(room.id)) return;
   const l = { room, ac: new AbortController(), speaking: [], out: new Set() }; live.set(room.id, l);
-  const w = room.team.findIndex((p) => p.write), pm = room.team.findIndex((p) => p.role === 'pm');
-  const qa = room.team.map((_, i) => i).filter((i) => i !== w && i !== pm && room.team[i].role === 'qa');
+  const ws = room.team.map((_, i) => i).filter((i) => room.team[i].write), pm = room.team.findIndex((p) => p.role === 'pm');
+  const qa = room.team.map((_, i) => i).filter((i) => !ws.includes(i) && i !== pm && room.team[i].role === 'qa');
   try {
     room.phase = 'build'; room.snap ||= await snap(room.cwd);
     for (let n = 0; n < room.max && !l.ac.signal.aborted; n++) {
-      const built = await turn(l, w, { mode: 'build' });
-      if (!built.text || l.ac.signal.aborted) break;
+      let built = null;
+      for (const w of ws) { if (l.ac.signal.aborted || l.out.has(w)) continue; const m = await turn(l, w, { mode: 'build' }); if (m.text) built = m; }
+      if (!built || l.ac.signal.aborted) break;
       for (const i of qa) { if (l.ac.signal.aborted || l.out.has(i)) break; await turn(l, i, { mode: 'review', diff: l.diff }); }
       const last = pm >= 0 && !l.out.has(pm) && !l.ac.signal.aborted ? await turn(l, pm, { mode: 'judge', diff: l.diff }) : null;
       room.round = (room.round || 0) + 1;
@@ -180,9 +197,10 @@ function start({ topic, cwd, team, max }) {
   team = (Array.isArray(team) ? team : []).slice(0, 6).map((p) => ({ role: ROLES[p.role] ? p.role : 'free', cli: CLIS[p.cli] ? p.cli : 'claude', model: String(p.model || '').replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 60), write: !!p.write }));
   if (team.length < 2) throw new Error('참가자가 둘 이상 필요합니다');
   if (cwd && !(path.isAbsolute(cwd) && fs.existsSync(cwd))) throw new Error('폴더를 찾지 못했습니다');
-  // one writer at most, never agy (it has no way to be held to a folder), and only in a folder of its own — not the home folder or a disk's root
-  const safe = !!cwd && ![os.homedir(), path.parse(path.resolve(cwd)).root].includes(path.resolve(cwd)), first = team.findIndex((p) => p.write && p.cli !== 'agy');
-  team.forEach((p, i) => { p.write = safe && i === first; });
+  // who may edit: never agy (it has no way to be held to a folder), and only in a folder of its own — not the home folder or a disk's root.
+  // Several may: they take turns in the team's order (make), never at once
+  const safe = !!cwd && ![os.homedir(), path.parse(path.resolve(cwd)).root].includes(path.resolve(cwd));
+  for (const p of team) p.write = safe && p.write && p.cli !== 'agy';
   const room = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: topic.split('\n')[0].slice(0, 40), topic, cwd: cwd || '', team, max: Math.min(6, Math.max(1, Number(max) || 3)), round: 0, state: 'idle', phase: 'talk', at: Date.now(), msgs: [{ who: 'user', text: topic, at: Date.now() }] };
   save(room); go(room);
   return room.id;
@@ -198,5 +216,7 @@ function more(id) { const room = get(id); if (room && !live.has(id)) go(room); r
 function stop(id) { live.get(id)?.ac.abort(); return true; }
 function remove(id) { stop(id); live.delete(id); fs.rmSync(fileOf(id), { force: true }); return true; }
 const view = (id) => { const r = get(id); return r && { ...r, state: live.has(id) ? 'running' : r.state, speaking: live.get(id)?.speaking || [] }; };
+// a file a build made, opened with its own app: only one inside the room's folder
+function fileOfRoom(id, rel) { const room = get(id), f = room?.cwd && path.resolve(room.cwd, String(rel || '')); return f && f.startsWith(path.resolve(room.cwd) + path.sep) && fs.existsSync(f) ? f : null; }
 function init(userData, d, send) { dir = path.join(userData, 'rooms'); deps = d; emit = send; }
-module.exports = { ROLES, CLIS, init, list, get, view, start, say, more, build, stop, remove, changes, snap, system, prompt, isWrap, nameOf, ask };
+module.exports = { ROLES, CLIS, init, list, get, view, start, say, more, build, stop, remove, changes, snap, docSkills, fileOfRoom, system, prompt, isWrap, nameOf, ask };
