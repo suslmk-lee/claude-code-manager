@@ -658,14 +658,15 @@ body.dragging { cursor:col-resize; user-select:none; }
 body.dragging webview { pointer-events:none; } body.dragging.rows { cursor:row-resize; }
 /* the pane's tabs (browser.js renderBrTabs): shaped like the top tabs, per card style; the chosen one joins the bar below,
    its 나란히 partner is underlined */
-#br-tabs { display:flex; align-items:flex-end; min-width:0; height:36px; padding:0 8px 0 12px; background:var(--chrome); }
+#br-tabs { display:flex; align-items:flex-end; min-width:0; height:36px; padding:0 8px 0 12px; background:var(--chrome); box-shadow:var(--tab-floor); }
 html #br-tabs .btab { position:relative; flex:0 1 200px; min-width:60px; height:30px; display:flex; align-items:center; gap:7px; padding:0 6px 0 10px; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; font-size:12px; color:var(--dim); white-space:nowrap; cursor:pointer; }
 html #br-tabs .btab:hover { background:color-mix(in srgb, var(--fg) 6%, transparent); color:var(--fg); }
-html #br-tabs .btab.on { background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); color:var(--fg); }
+html #br-tabs .btab.on { background-color:transparent; background-image:var(--tab-on, linear-gradient(var(--bar), var(--bar))), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; box-shadow:var(--tab-edge, none); color:var(--fg); }
 html #br-tabs .btab.sp { color:var(--fg); box-shadow:inset 0 -2px 0 color-mix(in srgb, var(--acc) 60%, transparent); } /* also on screen (나란히), not the bar's */
 #br-tabs .btab::before, #br-tabs .btab::after { content:''; display:none; position:absolute; bottom:0; width:10px; height:10px; pointer-events:none; }
-#br-tabs .btab.on::before { display:block; left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
-#br-tabs .btab.on::after { display:block; right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
+#br-tabs .btab.on::before, #br-tabs .btab.on::after { display:block; width:calc(10px + var(--tab-lw)); height:calc(10px + var(--tab-lw)); background:radial-gradient(circle at var(--at), transparent 9.5px, var(--tab-line) 10px calc(9.5px + var(--tab-lw)), transparent calc(10px + var(--tab-lw))), linear-gradient(var(--bar), var(--bar)), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; -webkit-mask:radial-gradient(circle at var(--at), transparent 9.5px, #000 10px); }
+#br-tabs .btab.on::before { left:-10px; --at:0 0; }
+#br-tabs .btab.on::after { right:-10px; --at:100% 0; }
 #br-tabs .btab:not(.on):not(.sp):not(:hover) + .btab:not(.on):not(.sp):not(:hover)::before { display:block; left:0; top:8px; bottom:8px; width:1px; height:auto; background:var(--line); }
 html[data-surface="brutal"] #br-tabs .btab.on::before, html[data-surface="brutal"] #br-tabs .btab.on::after { display:none; }
 #br-tabs .fav { flex:none; width:15px; height:15px; border-radius:4px; background:color-mix(in srgb, var(--fg) 22%, transparent); color:#fff; font:700 9.5px/15px system-ui, sans-serif; font-style:normal; text-align:center; }
@@ -1120,17 +1121,22 @@ html #ccmy .ccmy-bulk { all:unset; align-self:stretch; text-align:center; margin
 
 /* ---- browser-style chrome: the tab strip on top, under it a tool row whose long pill is the shown session ---- */
 :root { --chrome:color-mix(in srgb, var(--bg) 72%, #000); --bar:var(--panel); }
-header { align-items:flex-end; padding:6px 12px 0; min-height:42px; border-bottom:none; background:var(--chrome); }
+/* the outline of the chosen tab goes on as the strip's floor (--tab-floor) and opens only under that tab. A card style that draws
+   an outline sets --tab-line and --tab-lw; --tab-under is what lies behind the tab, so the floor never shows through it */
+:root { --tab-line:transparent; --tab-lw:0px; --tab-under:linear-gradient(var(--bar), var(--bar)); }
+header, #br-tabs { --tab-floor:inset 0 calc(-1 * var(--tab-lw)) 0 var(--tab-line); }
+header { align-items:flex-end; padding:6px 12px 0; min-height:42px; border-bottom:none; background:var(--chrome); box-shadow:var(--tab-floor); }
 header > * { margin-bottom:6px; }
 header > :is(#profile-menu, #ver-chip, #btn-update, .dev-pill) { align-self:center; }
 header > #tabs { flex:0 1 auto; margin-bottom:0; gap:0; padding:0 10px; height:34px; align-items:flex-end; }
 header > .tab-arrow { margin-bottom:5px; }
 html #tabs .tab.tab { position:relative; height:34px; padding:0 8px 0 12px; border:none; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; overflow:visible; isolation:auto; transition:none; transform:none; color:var(--dim); min-width:110px; max-width:220px; flex:0 1 200px; }
 html #tabs .tab.tab:hover { background:color-mix(in srgb, var(--fg) 6%, transparent); color:var(--fg); }
-html #tabs .tab.tab.active { background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); color:var(--fg); } html #tabs .tab.tab.active .label { color:var(--fg); }
+html #tabs .tab.tab.active { background-color:transparent; background-image:var(--tab-on, linear-gradient(var(--bar), var(--bar))), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; box-shadow:var(--tab-edge, none); color:var(--fg); } html #tabs .tab.tab.active .label { color:var(--fg); }
 html #tabs .tab.tab::before, html #tabs .tab.tab::after { content:''; display:none; position:absolute; inset:auto; bottom:0; width:10px; height:10px; padding:0; border-radius:0; opacity:1; z-index:0; -webkit-mask:none; mask:none; background:none; transition:none; pointer-events:none; }
-html #tabs .tab.tab.active::before { display:block; left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
-html #tabs .tab.tab.active::after { display:block; right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
+html #tabs .tab.tab.active::before, html #tabs .tab.tab.active::after { display:block; width:calc(10px + var(--tab-lw)); height:calc(10px + var(--tab-lw)); background:radial-gradient(circle at var(--at), transparent 9.5px, var(--tab-line) 10px calc(9.5px + var(--tab-lw)), transparent calc(10px + var(--tab-lw))), linear-gradient(var(--bar), var(--bar)), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; -webkit-mask:radial-gradient(circle at var(--at), transparent 9.5px, #000 10px); }
+html #tabs .tab.tab.active::before { left:-10px; --at:0 0; }
+html #tabs .tab.tab.active::after { right:-10px; --at:100% 0; }
 html #tabs .tab.tab:not(.active):not(:hover) + .tab.tab:not(.active):not(:hover)::before { display:block; left:0; top:9px; bottom:9px; width:1px; height:auto; background:var(--line); } /* a hairline between two resting tabs */
 html #tabs .tab.tab.drop-before { box-shadow:-3px 0 0 var(--acc); } html #tabs .tab.tab.drop-after { box-shadow:3px 0 0 var(--acc); }
 html header #btn-new { border-color:transparent; background:transparent; box-shadow:none; border-radius:50%; color:var(--dim); margin-bottom:4px; } html header #btn-new:hover { background:color-mix(in srgb, var(--fg) 9%, transparent); color:var(--fg); }
@@ -1149,7 +1155,8 @@ html #addr:hover:not(:disabled), html #br-toolbar .br-url:hover:not(:disabled) {
 html.mac #toolbar { -webkit-app-region:no-drag; }
 
 /* ---- 스모크드 글래스 app themes: colour clouds on the page, dark see-through panels over them ---- */
-html.smoked { --chrome:transparent; --bar:color-mix(in srgb, var(--panel) 52%, transparent); --line:rgb(255 255 255 / .1); }
+html.smoked { --chrome:transparent; --bar:color-mix(in srgb, var(--panel) 52%, transparent); --line:rgb(255 255 255 / .1); --tab-under:var(--page-bg), linear-gradient(var(--bg), var(--bg)); }
+html.smoked #br-tabs { --tab-under:linear-gradient(color-mix(in srgb, var(--panel) 46%, transparent), color-mix(in srgb, var(--panel) 46%, transparent)), var(--page-bg), linear-gradient(var(--bg), var(--bg)); }
 html.smoked body { background:var(--page-bg), var(--bg); background-attachment:fixed; }
 html.smoked :is(#view-sessions, #session-detail, .view) { background:transparent; }
 html.smoked #tree-pane, html.smoked #browser-pane { background:color-mix(in srgb, var(--panel) 46%, transparent); }
@@ -1166,14 +1173,14 @@ html #addr.swap > * { animation:addr-in .2s var(--ease-out); } @keyframes addr-i
 
 /* ---- the card style still shapes the chosen tab: each one lends its own edge, tint and corner to the browser-tab shape.
    The tab always ends in the tool row's colour (--bar) at the bottom, so the two stay one piece. ---- */
-html[data-surface="glass"], html[data-surface="glass"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--fg) 11%, var(--bar)), var(--bar) 75%); --tab-edge:inset 0 1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07); }
-html[data-surface="mono"], html[data-surface="mono"] #tabs .tgroup.team { --tab-r:7px; --tab-edge:inset 0 1px 0 var(--line2), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+html[data-surface="glass"], html[data-surface="glass"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--fg) 11%, var(--bar)), var(--bar) 75%); --tab-lw:1px; --tab-line:color-mix(in srgb, var(--fg) 20%, transparent); --tab-edge:inset 0 var(--tab-lw) 0 var(--tab-line), inset var(--tab-lw) 0 0 var(--tab-line), inset calc(-1 * var(--tab-lw)) 0 0 var(--tab-line); }
+html[data-surface="mono"], html[data-surface="mono"] #tabs .tgroup.team { --tab-r:7px; --tab-lw:1px; --tab-line:var(--line2); --tab-edge:inset 0 var(--tab-lw) 0 var(--tab-line), inset var(--tab-lw) 0 0 var(--tab-line), inset calc(-1 * var(--tab-lw)) 0 0 var(--tab-line); }
 html[data-surface="tonal"], html[data-surface="tonal"] #tabs .tgroup.team { --tab-r:16px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 26%, var(--bar)), var(--bar) 90%); }
 html[data-surface="neo"], html[data-surface="neo"] #tabs .tgroup.team { --tab-edge:-3px -3px 7px color-mix(in srgb, var(--fg) 6%, transparent), 3px -3px 7px rgba(0,0,0,.5); }
 html[data-surface="paper"], html[data-surface="paper"] #tabs .tgroup.team { --tab-r:8px; --tab-edge:inset 0 2px 0 color-mix(in srgb, var(--acc) 65%, var(--panel)), 0 -3px 8px rgba(0,0,0,.35); }
-html[data-surface="glow"], html[data-surface="glow"] #tabs .tgroup.team { --tab-r:7px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 14%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 var(--acc), inset 1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), inset -1px 0 0 color-mix(in srgb, var(--acc) 45%, transparent), 0 -5px 14px -5px var(--acc); }
-html[data-surface="aurora"], html[data-surface="aurora"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, var(--bar)), var(--bar)); --tab-edge:inset 0 1px 0 color-mix(in srgb, var(--acc) 50%, transparent), inset 1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent), inset -1px 0 0 color-mix(in srgb, var(--fg) 9%, transparent); }
-html[data-surface="brutal"], html[data-surface="brutal"] #tabs .tgroup.team { --tab-r:0px; --tab-edge:inset 0 2px 0 var(--fg), inset 2px 0 0 var(--fg), inset -2px 0 0 var(--fg); }
+html[data-surface="glow"], html[data-surface="glow"] #tabs .tgroup.team { --tab-r:7px; --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 14%, var(--bar)), var(--bar)); --tab-lw:1px; --tab-line:color-mix(in srgb, var(--acc) 60%, transparent); --tab-edge:inset 0 var(--tab-lw) 0 var(--tab-line), inset var(--tab-lw) 0 0 var(--tab-line), inset calc(-1 * var(--tab-lw)) 0 0 var(--tab-line), 0 -5px 14px -5px var(--acc); }
+html[data-surface="aurora"], html[data-surface="aurora"] #tabs .tgroup.team { --tab-on:linear-gradient(180deg, color-mix(in srgb, var(--acc) 24%, var(--bar)), var(--bar)); --tab-lw:1px; --tab-line:color-mix(in srgb, var(--acc) 40%, transparent); --tab-edge:inset 0 var(--tab-lw) 0 var(--tab-line), inset var(--tab-lw) 0 0 var(--tab-line), inset calc(-1 * var(--tab-lw)) 0 0 var(--tab-line); }
+html[data-surface="brutal"], html[data-surface="brutal"] #tabs .tgroup.team { --tab-r:0px; --tab-lw:2px; --tab-line:var(--fg); --tab-edge:inset 0 var(--tab-lw) 0 var(--tab-line), inset var(--tab-lw) 0 0 var(--tab-line), inset calc(-1 * var(--tab-lw)) 0 0 var(--tab-line); }
 html[data-surface="brutal"] #tabs .tab.tab.active::before, html[data-surface="brutal"] #tabs .tab.tab.active::after { display:none; } html[data-surface="brutal"] #tabs .tab.tab.active .label { font-weight:700; }
 
 /* ---- the card style on the tool row too: the address pill and the lit icon button ---- */
@@ -1275,10 +1282,10 @@ html #tabs .tgroup .tab.tab.active::before, html #tabs .tgroup .tab.tab.active::
 /* 나란히 보기 묶음도 카드 스타일을 따른다: 고른 묶음은 고른 탭과 같은 모양(도구 줄로 이어지는 브라우저 탭), 쉬는 묶음은 그 스타일의 칩.
    묶음 안에서 지금 창의 탭은 그 스타일의 '눌린/고른' 모양. 변수는 .tgroup 에서 풀려서 협업 묶음(--acc = --team)도 제 색을 쓴다 */
 html[data-surface] #tabs .tgroup { position:relative; border:none; border-radius:var(--tab-r, 10px); background:var(--tg-rest-bg, transparent); box-shadow:var(--tg-rest, none); }
-html[data-surface] #tabs .tgroup.on { height:34px; margin-bottom:0; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; background:var(--tab-on, var(--bar)); box-shadow:var(--tab-edge, none); }
-html[data-surface] #tabs .tgroup.on::before, html[data-surface] #tabs .tgroup.on::after { content:''; position:absolute; bottom:0; width:10px; height:10px; pointer-events:none; }
-html[data-surface] #tabs .tgroup.on::before { left:-10px; background:radial-gradient(circle at 0 0, transparent 9.5px, var(--bar) 10px); }
-html[data-surface] #tabs .tgroup.on::after { right:-10px; background:radial-gradient(circle at 100% 0, transparent 9.5px, var(--bar) 10px); }
+html[data-surface] #tabs .tgroup.on { height:34px; margin-bottom:0; border-radius:var(--tab-r, 10px) var(--tab-r, 10px) 0 0; background-color:transparent; background-image:var(--tab-on, linear-gradient(var(--bar), var(--bar))), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; box-shadow:var(--tab-edge, none); }
+html[data-surface] #tabs .tgroup.on::before, html[data-surface] #tabs .tgroup.on::after { content:''; position:absolute; bottom:0; width:calc(10px + var(--tab-lw)); height:calc(10px + var(--tab-lw)); pointer-events:none; background:radial-gradient(circle at var(--at), transparent 9.5px, var(--tab-line) 10px calc(9.5px + var(--tab-lw)), transparent calc(10px + var(--tab-lw))), linear-gradient(var(--bar), var(--bar)), var(--tab-under); background-attachment:scroll, fixed, fixed, fixed, fixed, fixed, fixed, fixed; -webkit-mask:radial-gradient(circle at var(--at), transparent 9.5px, #000 10px); }
+html[data-surface] #tabs .tgroup.on::before { left:-10px; --at:0 0; }
+html[data-surface] #tabs .tgroup.on::after { right:-10px; --at:100% 0; }
 html[data-surface] #tabs .tgroup .tab.tab.active { background:var(--tg-sel, color-mix(in srgb, var(--acc) 24%, transparent)); box-shadow:var(--tg-sel-edge, none); border-radius:var(--tg-sel-r, 7px); }
 /* 고른 창의 탭 밑줄 (app.js renderTabs): 탭을 옮기면 옛 자리에서 미끄러져 온다 */
 #tabs .tgroup .tg-ink { position:absolute; left:0; top:0; height:3px; width:0; border-radius:3px; background:var(--acc); box-shadow:0 0 8px var(--acc); opacity:0; pointer-events:none;
