@@ -139,6 +139,10 @@ test('renameSession updates job record + respawn flags + custom-title.json', asy
   assert.deepEqual(job.respawnFlags, ['--agent', 'claude', '--name', '새 이름']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(projA, sid, 'custom-title.json'), 'utf8')), { customTitle: '새 이름' });
   assert.equal((await data.listSessions())[0].job.state, 'done');
+  const id = '33333333-aaaa-bbbb-cccc-000000000001', f = path.join(projB, `${id}.jsonl`); // no job record: the list reads the transcript
+  fs.writeFileSync(f, line({ type: 'custom-title', customTitle: 'old', sessionId: id }) + line({ type: 'user', timestamp: '2026-10-07T00:00:01.000Z', message: { role: 'user', content: 'hi' } }));
+  try { await data.renameSession({ sessionId: id, projectDir: '-tmp-b', name: '바뀐 이름' }); assert.equal((await data.listSessions()).find((s) => s.sessionId === id).name, '바뀐 이름'); }
+  finally { fs.rmSync(f); fs.rmSync(path.join(projB, id), { recursive: true }); }
   await assert.rejects(data.renameSession({ sessionId: '../x', projectDir: '-tmp-a', name: 'x' }));
 });
 

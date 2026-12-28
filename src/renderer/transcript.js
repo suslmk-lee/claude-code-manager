@@ -34,6 +34,13 @@ let forking = false;
 async function forkFrom(s, uuid, worktree) {
   if (await forkOnce(s, uuid, worktree) === 'norepo' && await askConfirm(`이 세션의 폴더는 git 저장소가 아니라 코드 사본 (별도 작업 폴더) 을 만들 수 없습니다.\n${shortPath(s.cwd)}\n\n대신 원래 세션이 일하던 이 폴더에서 새 세션을 열까요?\n대화만 복사되고 파일은 두 세션이 함께 씁니다. 두 세션이 같은 파일을 동시에 고치면 서로 덮어쓸 수 있습니다.`, { title: '포크', ok: '이 폴더에서 열기', danger: false })) forkOnce(s, uuid, false);
 }
+// 포크의 탭은 원본 (과 그 뒤의 하위 세션 · 먼저 만든 포크) 바로 뒤에
+function besideSource(id, from) {
+  const near = (x) => x === from || S.sessions.find((y) => y.sessionId === x)?.madeById === from;
+  let i = S.tabs.indexOf(from); if (i < 0 || S.tabs.includes(id)) return;
+  while (i + 1 < S.tabs.length && near(S.tabs[i + 1])) i++;
+  S.tabs.splice(i + 1, 0, id);
+}
 async function forkOnce(s, uuid, worktree) {
   if (forking) return;
   forking = true; document.body.classList.add('forking');
@@ -43,7 +50,7 @@ async function forkOnce(s, uuid, worktree) {
     const r = await api.forkSession({ sessionId: s.sessionId, uuid, cwd: s.cwd, name, model: s.lastModel, effort: s.job?.effort, permissionMode: s.permissionMode, worktree }).catch((e) => ({ ok: false, output: e.message }));
     if (!r.ok && r.notRepo) return 'norepo';
     if (!r.ok) return alert(r.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더라 포크하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.\n${s.cwd}` : `포크하지 못했습니다.\n${r.output || ''}`);
-    for (let i = 0; i < 8; i++) { await loadSessions(); if (S.sessions.some((x) => x.sessionId === r.sessionId)) return openSession(r.sessionId); await new Promise((ok) => setTimeout(ok, 700)); }
+    for (let i = 0; i < 8; i++) { await loadSessions(); if (S.sessions.some((x) => x.sessionId === r.sessionId)) { besideSource(r.sessionId, s.sessionId); return openSession(r.sessionId); } await new Promise((ok) => setTimeout(ok, 700)); }
     alert(`포크는 만들었지만 목록에 아직 나오지 않습니다: ${name}`);
   } finally { forking = false; document.body.classList.remove('forking'); }
 }

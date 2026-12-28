@@ -1072,6 +1072,9 @@ async function renameSession({ sessionId, projectDir, profile: profileId, name }
     const dir = pdir(p, 'projects', projectDir, sessionId);
     await fsp.mkdir(dir, { recursive: true });
     await writeAtomic(path.join(dir, 'custom-title.json'), JSON.stringify({ customTitle: name }));
+    // no job record: the lists read the name from the transcript's own title line, the one /rename writes
+    const file = pdir(p, 'projects', projectDir, `${sessionId}.jsonl`);
+    if (!job && fs.existsSync(file)) await fsp.appendFile(file, `${JSON.stringify({ type: 'custom-title', customTitle: name, sessionId })}\n`);
     done.push('title');
   }
   return { done };

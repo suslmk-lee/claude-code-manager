@@ -288,12 +288,13 @@ function renderTabs() {
   // a tab dragged onto a group joins it (협업 모드: no drag-in, a session needs the team's tools)
   const takes = (g) => !groupTeam(g) && S.dragTab && !g.ids.includes(S.dragTab) && g.ids.length < SPLIT_MAX;
   const open = curG() || (S.groups.includes(S.gLast) ? S.gLast : S.groups[0]); S.gLast = open; // the group shown, else the last one: unfolded
+  const folded = new Set([...fam.values()].flat()), forkName = forkLabels(shown.filter((s) => !folded.has(s.sessionId)).map((s) => ({ id: s.sessionId, name: s.name, from: s.fork && s.madeById })));
   const els = shown.map((s) => {
     const st = activity(s), g = gOf(s.sessionId);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : '') + (forkName.has(s.sessionId) ? ' fk' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
       // a cut-off name drifts to show the rest while hovered
-      onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
+      onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${forkName.has(s.sessionId) ? `${s.name}\n` : ''}${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
       // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
       ondragstart: (e) => { S.dragTab = s.sessionId; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.sessionId); setTimeout(() => t.classList.add('dragging')); },
       ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId || (g && takes(g))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
@@ -302,7 +303,7 @@ function renderTabs() {
       ondragend: () => { S.dragTab = null; renderTabs(); } },
       subTwig(s),
       tabIcon(s, st, n),
-      el('span', { class: 'label' }, el('span', { class: 'txt', text: s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
+      el('span', { class: 'label' }, el('span', { class: 'txt', text: forkName.get(s.sessionId) || s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // Claude 의 다른 프로필은 그 이름도 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(brSeen(s.sessionId) && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
@@ -362,10 +363,11 @@ function renderTabs() {
 }
 let tgInk = null; // [x, y, width, group] of the group's underline as last drawn (another group's: no slide from there)
 // 탭 가족 :: ccm-send new 로 만든 세션의 탭은 만든 세션 탭 바로 뒤로 모이고 (S.tabs 의 순서도), 평소엔 만든 세션 탭 하나로 접힌다 — 상태 고리 ·
-// 뒤에 겹친 카드. 하위 세션을 보면 그 탭이 「만든 › 하위」 (펼치지 않음: 하위 사이는 아래 편대 카드로). 손자는 맨 위 만든 세션의 가족. 나란히 보기 묶음의 탭은 빼고
+// 뒤에 겹친 카드. 하위 세션을 보면 그 탭이 「만든 › 하위」 (펼치지 않음: 하위 사이는 아래 편대 카드로). 손자는 맨 위 만든 세션의 가족. 나란히 보기 묶음의 탭은 빼고.
+// 포크는 접지 않는다: 맡긴 일이 아니라 사용자가 이어 가는 대화 (편대 카드에도 없어 접히면 돌아갈 길이 없었다) — 원본 옆의 자기 탭
 function tabFamilies() {
   const byId = new Map([...S.local, ...S.sessions].map((s) => [s.sessionId, s]));
-  const { fam, tabs } = familyOrder(S.tabs, (id) => byId.get(id)?.madeById, new Set(S.tabs.filter((id) => !gOf(id)))); // family.js
+  const { fam, tabs } = familyOrder(S.tabs, (id) => { const s = byId.get(id); return s?.fork && !s.madeBy ? null : s?.madeById; }, new Set(S.tabs.filter((id) => !gOf(id)))); // family.js
   S.tabs = tabs;
   return fam;
 }
@@ -1728,6 +1730,7 @@ function showCtx(e, s) {
       el('div', { class: 'sub' }, ctxSec('어느 묶음에'), ...into.map((g) => ctxItem(el('span', { class: 'gdot', style: `background:${g.color || 'var(--acc)'}` }), gName(g), () => addSplit(id, g), `${g.ids.length} / ${SPLIT_MAX}`)))) : null]);
   const lead = s.soloFrom && S.sessions.find((x) => x.sessionId === s.soloFrom);
   const kin = s.madeBy ? ctxItem(ICON.solo, '단독 세션으로 분리', () => setSolo(s, true), '묶음에서 나와 일반 탭으로') : lead ? ctxItem(ICON.twig, '다시 묶기', () => setSolo(s, false), `「${lead.name.length > 16 ? lead.name.slice(0, 15) + '…' : lead.name}」 밑으로`) : null;
+  const free = s.fork && !s.madeBy ? ctxItem(ICON.solo, '새 세션으로 독립…', () => renameFlow(s, true), '기억은 그대로') : null;
   const items = foreign(s) ? [ // Codex · agy 세션 :: 이어가기는 codex resume · agy --conversation, 이름 변경 · 삭제 · 백그라운드는 Claude 경로라 뺀다
     ...head, ...open,
     t?.ptyId ? ctxItem(ICON.stop, '끝내기', () => api.ptyKill(t.ptyId), `이 탭의 ${cliName(s)} · 기록은 그대로`)
@@ -1743,7 +1746,7 @@ function showCtx(e, s) {
     ...(teamOf(id) ? (() => { const t = teamOf(id), m = teamMember(t, id); return ctxSection('협업', [m.lead ? null : ctxItem(ICON.x, '팀에서 빼기', () => api.teamRemove(t.id, m.short), '세션은 그대로'), ctxItem(ICON.list, '팀 기록 열기', () => api.teamLog(t.id)), ctxItem(ICON.team, '협업 끝내기', () => endTeam(t), '세션은 그대로')]); })() : group),
     ctxSep(),
     s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
-    forkItem(s),
+    forkItem(s), free,
     bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(id) ? ctxItem(ICON.spark, 'CCMy 이어서 진행 끄기', () => ccmyAutoOff(id, '사용자가 껐습니다')) : ctxItem(ICON.spark, 'CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
     needsInput(s) ? ctxItem(ICON.bell, '입력 대기 해제', () => setNeedsOff([id]), '답할 필요 없음') : id in needsOff ? ctxItem(ICON.bell, '입력 대기 다시 표시', () => setNeedsOff([id], false)) : null,
     s.job ? ctxItem(ICON.pin, s.pinned ? '핀 해제' : '핀 고정', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions), s.pinned ? null : '맨 위로') : null,
@@ -1782,15 +1785,22 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideCtx();
 window.addEventListener('blur', () => ctx.classList.add('hidden')); // app lost focus: drop the menu, leave the list as is
 
 const dlgRename = $('#dlg-rename');
-function renameFlow(s) {
-  $('#rename-name').value = s.name;
-  $('#rename-hint').textContent = s.live
+// free: 포크를 원본과 상관없는 세션으로 (새 이름을 정하고, main.js 의 포크 기록만 지운다 — 대화 · 폴더는 그대로)
+function renameFlow(s, free) {
+  const inp = $('#rename-name'), oks = dlgRename.querySelectorAll('button[value="ok"]');
+  inp.value = free ? '' : s.name; inp.placeholder = free ? '이 세션에서 할 일' : '';
+  inp.oninput = () => { for (const b of oks) b.disabled = !inp.value.trim(); }; inp.oninput(); // the hidden one too: Enter
+  dlgRename.querySelector('h3').textContent = free ? '새 세션으로 독립' : '이름 변경'; oks[1].textContent = free ? '독립' : '변경';
+  dlgRename.returnValue = '';
+  $('#rename-hint').textContent = free ? '지금까지의 대화와 작업 폴더는 그대로 두고, 원본과의 연결만 끊습니다. 목록에서도 원본 밑이 아니라 따로 나옵니다. 다시 포크로 되돌릴 수는 없습니다.' : s.live
     ? '실행 중인 세션: 붙어 있는 터미널에 /rename 을 보내고, 기록 파일(job · custom-title)도 함께 갱신합니다.'
     : '기록 파일(job 이름 · respawn 플래그 · custom-title.json)을 갱신합니다.';
   dlgRename.onclose = async () => {
-    const name = $('#rename-name').value.trim();
-    if (dlgRename.returnValue !== 'ok' || !name || name === s.name) return;
-    await api.renameSession({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile, name }).catch((e) => alert(e.message));
+    const name = inp.value.trim(), fail = (e) => { alert(String(e.message).replace(/^.*?Error: /, '')); return true; };
+    if (dlgRename.returnValue !== 'ok' || !name || (name === s.name && !free)) return;
+    const no = await api.renameSession({ sessionId: s.sessionId, projectDir: s.projectDir, profile: s.profile, name }).then(() => false, fail);
+    if (free && (no || await api.unfork(s.sessionId).then(() => false, fail))) return loadSessions();
+    if (free && S.tabs.includes(s.sessionId) && !gOf(s.sessionId)) { S.tabs = S.tabs.filter((id) => id !== s.sessionId); besideSource(s.sessionId, s.madeById); if (!S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId); } // behind the forks that stay
     if (s.live) {
       const t = S.terms.get(s.sessionId);
       if (t?.ptyId) api.ptyWrite(t.ptyId, `/rename ${name}\r`);
@@ -1803,7 +1813,7 @@ function renameFlow(s) {
     setTimeout(async () => { await loadSessions(); if (S.view === 'workspace' && typeof renderWorkspace === 'function' && WS.data) renderWorkspace({ still: true }); }, 800); // the card line follows the new name
   };
   dlgRename.showModal();
-  $('#rename-name').select();
+  inp.select();
 }
 // in-app confirm: native confirm() looks foreign and can leave the window without keyboard focus on macOS. 취소 is the first
 // (default) button, so Enter never confirms by accident; only the 확인 button resolves true (Esc, 취소, backdrop → false)

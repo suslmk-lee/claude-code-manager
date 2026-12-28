@@ -197,6 +197,7 @@ ipcMain.handle('session:rename', (_e, req) => data.renameSession(req));
 ipcMain.handle('session:deleteTranscript', (_e, req) => data.deleteTranscript(req));
 ipcMain.handle('session:new', (_e, req) => data.newSession(req));
 ipcMain.handle('session:opts', (_e, req) => data.sessionOpts(req));
+ipcMain.handle('session:unfork', (_e, id) => { const { [String(id)]: _, ...rest } = forks(); fs.writeFileSync(FORKS, JSON.stringify(rest), { mode: 0o600 }); FORK = rest; });
 ipcMain.handle('session:fork', async (_e, req) => {
   const r = await data.forkSession(req);
   if (r.ok) { forks()[r.sessionId] = req.sessionId; try { fs.writeFileSync(FORKS, JSON.stringify(forks()), { mode: 0o600 }); } catch { /* it is only not grouped after a restart */ } }

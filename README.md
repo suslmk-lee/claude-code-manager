@@ -284,7 +284,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's
-  default profile. A fork is not a 하위 세션: its source cannot stop, close or archive it (`forks.json`, apart from ccm-send's records).
+  default profile. Its tab stands beside its source's
+  (never folded into it) and reads 「포크」 · 「포크 2」 while it is there with the name it was given (`forkLabels`), its full name anywhere else.
+  Right-click › 「새 세션으로 독립…」 asks for a name and drops the fork record (`session:unfork`): the conversation and folder stay, the tie to the source goes.
+  A fork is not a 하위 세션: its source cannot stop, close or archive it (`forks.json`, apart from ccm-send's records).
 - **CCMy 모드** (`src/renderer/only.js`) — the window icon in CCMy's head, or the command palette: the same window with CCM's
   own screens covered (kept alive underneath, so terminals and polling go on); kept over a restart, 「Command 모드」 goes back. Left:
   the sessions as a work list. Right: 새 일 (pick a folder and it starts a session with that text; otherwise CCMy picks and asks),

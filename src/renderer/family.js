@@ -11,6 +11,16 @@ function familyOrder(tabs, makerOf, free) {
   const kid = new Set([...fam.values()].flat());
   return { fam, tabs: fam.size ? tabs.flatMap((id) => (kid.has(id) ? [] : [id, ...(fam.get(id) || [])])) : tabs };
 }
-const out = { familyOrder };
+// 포크 탭의 짧은 이름 :: 원본 탭 바로 뒤 (또는 그렇게 짧아진 같은 원본의 포크 뒤) 에 있고 이름을 바꾸지 않은 동안만 「포크」 · 「포크 2」. tabs: 보이는 탭 [{ id, name, from }]
+function forkLabels(tabs) {
+  const out = new Map(); let prev = null, base = null; // base: prev 가 짧아진 포크면 그 원래 이름
+  for (const t of tabs) {
+    const m = t.from && /^(.*) \(fork(?: (\d+))?\)$/s.exec(t.name), near = m && prev && (prev.id === t.from || base === m[1]);
+    if (near) out.set(t.id, m[2] ? `포크 ${m[2]}` : '포크');
+    prev = t; base = near ? m[1] : null;
+  }
+  return out;
+}
+const out = { familyOrder, forkLabels };
 if (typeof module !== 'undefined') module.exports = out; else Object.assign(globalThis, out);
 })();

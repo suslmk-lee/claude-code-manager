@@ -1532,6 +1532,7 @@ svg.twig { width:13px; height:13px; flex:none; fill:none; stroke:var(--sub); str
 /* ---- 탭 가족 (app.js tabFamilies · famRing): 만든 세션 탭 + 그 하위 세션 탭. 접히면 뒤에 겹친 카드, 펼치면 위쪽 선 하나로 이어짐 ---- */
 html #tabs .tfam { position:relative; display:flex; align-items:flex-end; flex:none; height:34px; -webkit-app-region:no-drag; }
 html #tabs .tfam .tab > .tic { z-index:2; } /* in front of the logos tucked behind it */
+html #tabs .tab.tab.fk { flex:none; min-width:0; } /* 원본 옆의 「포크」 */
 html #tabs .tab.tab.crumb { flex:none; max-width:340px; } /* 접힌 가족의 하위 세션을 보는 중: 「만든 › 하위」 */
 #tabs .tab.crumb .par { flex:none; color:var(--dim); font-size:12px; } #tabs .tab.crumb .par:hover { color:var(--fg); text-decoration:underline; }
 #tabs .tab.crumb .sep { flex:none; color:var(--dim); opacity:.55; margin:0 -2px; } #tabs .tab.crumb .label .txt { font-weight:600; }
