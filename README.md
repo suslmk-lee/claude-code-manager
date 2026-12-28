@@ -270,6 +270,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   and skills loaded and the Skill tool, and is told this PC's document skills (`docSkills`: installed plugins' and the user's own, by name —
   a company's quantum-docx · quantum-pptx before the generic ones); the setup screen lists them and points to 설정 › 플러그인 when there is
   none. The files a build made are listed under its answer, each with 「열기」 (its own app, only inside the room's folder).
+- **문서 보기** (`src/mdview.js`, `src/renderer/mdview.js`) — a `.md` opens in the browser pane as a page: 목차, tables, check lists, 문서 / 원문, in the
+  app's colours. From 「문서 보기」 on the result card (CCMy 모드), 「문서로 보기」 in the 폴더 트리 menu, or a session's ccm-show. Select a phrase and
+  a box comes up under it (더 짧게 · 쉽게 · 표로 · 질문하기 or own words): it goes straight to the pane's session as file · line · phrase, with the
+  words to save the change (or, for a question, not to). Every block carries its line (`data-l`); the file is watched and the page redrawn in
+  place, what changed lit for a moment. The page runs no script (CSP), raw HTML is cut to plain formatting, and only pages made here take
+  part (`md:info`). A document from another PC is a copy: it can be asked about, but does not follow the file. A background session in a git
+  repository edits in a worktree of its own, so its change shows in that copy, not in the original.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

@@ -98,3 +98,53 @@ document.addEventListener('click', (e) => { if (e.target.closest && e.target.clo
 ipcRenderer.on('pick', (_e, on) => setPicking(!!on));
 ipcRenderer.on('ping', () => ipcRenderer.sendToHost('ready'));
 ipcRenderer.sendToHost('ready');
+
+// ---------- 문서 보기 (src/mdview.js 가 만든 쪽, body.ccm-md) :: the page runs no script, so its 목차 · 문서/원문 · updates are done here, and a
+// phrase selected in it goes to the host with its lines. The host acts only on pages the app made (api.mdInfo): any page can carry the class
+const $m = (q) => document.querySelector(q);
+const isMd = () => !!document.body?.classList.contains('ccm-md');
+function mdLine(node, offset) {
+  const el = (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-l]'); if (!el) return 0;
+  const l = Number(el.dataset.l), tr = el.tagName === 'TABLE' && (node.nodeType === 1 ? node : node.parentElement).closest('tr');
+  if (tr) return l + (tr.rowIndex ? tr.rowIndex + 1 : 0); // the line of dashes under the head
+  if (!/^(P|PRE|LI)$/.test(el.tagName)) return l;
+  const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, offset);
+  return l + (el.dataset.code === '1' ? 1 : 0) + (r.toString().match(/\n/g) || []).length;
+}
+let mdHad = false;
+function mdSel() {
+  const s = getSelection(), text = s && !s.isCollapsed ? s.toString().trim() : '', main = $m('main');
+  if (!text || !main.contains(s.anchorNode) || !main.contains(s.focusNode)) { if (mdHad) { mdHad = false; ipcRenderer.sendToHost('mdsel', null); } return; }
+  const r = s.getRangeAt(0); let end = r.endContainer, off = r.endOffset;
+  if (off === 0) { // a triple click ends at the start of the next block
+    const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT); let last = null;
+    for (let n = w.nextNode(); n && n !== end && !(end.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING); n = w.nextNode()) if (n.data.trim()) last = n;
+    if (last) { end = last; off = last.data.trimEnd().length; }
+  }
+  const a = mdLine(r.startContainer, r.startOffset), b = Math.max(a, mdLine(end, off)), q = r.getBoundingClientRect();
+  mdHad = true; ipcRenderer.sendToHost('mdsel', { text: text.slice(0, 4000), a, b, rect: { x: q.x, y: q.y, w: q.width, h: q.height } });
+}
+const mdUnits = () => [...document.querySelectorAll('#doc :is(h1,h2,h3,h4,h5,h6,p,li,tr,pre)')].filter((e) => !e.querySelector('p,li,pre'));
+function mdSpy() { const hs = [...document.querySelectorAll('#toc button')], on = hs.findLast((x) => (document.getElementById(x.dataset.to)?.getBoundingClientRect().top ?? 1e9) < 90) || hs[0]; for (const x of hs) x.classList.toggle('on', x === on); }
+addEventListener('DOMContentLoaded', () => {
+  if (!isMd()) return;
+  document.addEventListener('mouseup', () => setTimeout(mdSel, 10)); document.addEventListener('keyup', (e) => { if (e.shiftKey || /^(Arrow|Escape)/.test(e.key)) mdSel(); });
+  document.addEventListener('mousedown', () => { if (mdHad) { mdHad = false; ipcRenderer.sendToHost('mdsel', null); } });
+  let tick = 0; addEventListener('scroll', () => { if (mdHad) { mdHad = false; ipcRenderer.sendToHost('mdsel', null); } if (!tick) tick = requestAnimationFrame(() => { tick = 0; mdSpy(); }); }, { passive: true });
+  document.addEventListener('click', (e) => {
+    const to = e.target.closest('[data-to]'), view = e.target.closest('[data-view]'), a = e.target.closest('a[href^="#"]');
+    if (a) e.preventDefault(); // <base> would send it to the folder
+    const id = to ? to.dataset.to : a ? decodeURIComponent(a.getAttribute('href').slice(1)) : null;
+    if (id != null) { $m('#raw').hidden || $m('[data-view=doc]').click(); document.getElementById(id)?.scrollIntoView(); }
+    if (view) { const raw = view.dataset.view === 'raw'; $m('#raw').hidden = !raw; $m('#doc').hidden = raw; for (const x of document.querySelectorAll('[data-view]')) x.setAttribute('aria-pressed', String(x === view)); }
+  });
+  mdSpy();
+});
+ipcRenderer.on('md', (_e, m) => { // the file changed: drawn again where it was, what is new lit for a moment
+  if (!isMd()) return;
+  const was = new Set(mdUnits().map((e) => e.textContent)), y = scrollY, fresh = [];
+  $m('#doc').innerHTML = m.body; $m('#toc').innerHTML = m.toc; $m('#raw').textContent = m.raw; $m('#info').textContent = m.info;
+  for (const e of mdUnits()) if (!was.has(e.textContent)) { e.classList.add('new'); fresh.push(e); }
+  scrollTo({ top: y, behavior: 'instant' }); mdSpy();
+  if (fresh.length && !fresh.some((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; })) fresh[0].scrollIntoView({ block: 'center' }); // it changed out of sight
+});

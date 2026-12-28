@@ -187,7 +187,11 @@ const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim
 // what the user said: its pictures small under the words (main.js shots:thumb — files of this PC's own shots folder; one on another PC
 // or gone stays the count 「(사진 n장)」). A slot has its size before the picture comes, so nothing moves. Pressed: large, in the browser pane
 const ONLY_TH = new Map(); // path → Promise<{ url, width, height } | null>
+// a phrase picked in a document (mdview.js): shown as a quote with its place, the request under it
+const ONLY_DOC = /^\[문서에서 고른 부분\] (.+) · (\d+(?:~\d+)?번째 줄)\n((?:>.*\n?)+)\n([\s\S]*)$/;
 function onlyMe(b) {
+  const q = ONLY_DOC.exec(b.me || '');
+  if (q) return el('div', { class: 'ccmy-msg me' }, el('div', { class: 'o-quote' }, el('small', { text: `${baseName(q[1])} · ${q[2]}`, 'data-tip': q[1] }), el('div', { text: q[3].replace(/^> ?/gm, '').trim() })), el('div', { text: q[4].replace(/\n\((?:이 파일에서 고른|질문입니다\.)[^\n]*\)\s*$/, '').trim() }));
   if (!b.pics?.length) return el('div', { class: 'ccmy-msg me', text: b.me });
   const say = b.me.replace(/\n?\(사진 \d+장\)$/, ''), box = el('div', { class: 'o-thumbs' }), no = el('div', { class: 'o-thumb-no' });
   let gone = 0;
@@ -199,13 +203,14 @@ function onlyMe(b) {
   }
   return el('div', { class: 'ccmy-msg me' }, say ? el('div', { text: say }) : null, box, no);
 }
+// (<pasted_content>: the marks Claude Code puts round a long paste)
 // turns → [{ me | say | note: text } | { acts: [turn…] }]: tool calls in a row become one folded line
 function onlyBlocks(turns) {
   const out = [];
   for (const t of turns) {
     if (t.kind === 'compact') { out.push({ i: t.i, note: '대화가 길어져 여기서 앞부분을 요약하고 이어 갑니다' }); continue; }
     if (t.role === 'tool') { const last = out[out.length - 1]; if (last?.acts) last.acts.push(t); else out.push({ i: t.i, acts: [t] }); } else if (t.role === 'assistant') out.push({ i: t.i, say: t.text, uuid: t.uuid });
-    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (onlyFrom(text)) out.push({ i: t.i, from: onlyFrom(text) });
+    else if (t.role === 'user') { const text = String(t.text || '').replace(ONLY_SYS, '').replace(/<\/?pasted_content id="[^"]*">\n?/g, '').trim(); if (/^\[Request interrupted/.test(text)) out.push({ i: t.i, note: '중지했습니다' }); else if (onlyFrom(text)) out.push({ i: t.i, from: onlyFrom(text) });
       else if (text || t.images) out.push({ i: t.i, ts: t.ts, pics: (ONLY_PIC.exec(text)?.[1] || '').trim().split('\n').filter(Boolean), me: [onlyShown(text), t.images ? `(사진 ${t.images}장)` : ''].filter(Boolean).join('\n') }); }
   }
   return out;
@@ -279,10 +284,13 @@ async function onlyResult(s, turns, total, menu) {
   mine.diff = await api.onlyDiff({ cwd: s.cwd, since, until, profile: s.profile }).catch(() => null);
   if (ONLY.res !== mine) return;
   const row = (icon, text, more, onclick, cls = '') => el('button', { class: 'o-rr ' + cls, onclick }, svgIcon(ICON[icon]), el('span', { text }), el('em', { text: more }));
+  // the documents it wrote (its own Write · Edit, and what git saw): one row each, opened as a page (mdview.js)
+  const docs = s.machine ? [] : [...new Set([...last.filter((x) => x.role === 'tool' && /^(Write|Edit|MultiEdit)$/.test(x.name)).map((x) => String(x.text)), ...(mine.diff?.files || []).filter((f) => !f.gone && mine.diff.top).map((f) => `${mine.diff.top}/${f.path}`)])].filter((f) => /^(\/|[A-Za-z]:)[^\n]*\.(md|markdown|mdx)$/i.test(f)).slice(0, 4);
   const d = mine.diff, t = mine.test, unit = t?.unit || '개', page = BR.get(s.sessionId)?.tabs.length;
   const rows = [
     d?.count ? row('code', `바뀐 파일 ${d.count}개`, `${d.add}줄 추가, ${d.del}줄 삭제`, () => onlyPaneShow('diff')) : null,
     t ? row(t.fail ? 'x' : 'check', t.fail ? `테스트 ${t.fail}${unit} 실패, ${t.pass}${unit} 통과` : `테스트 ${t.pass}${unit} 통과`, '출력 보기', () => onlyPaneShow('test'), t.fail ? 'bad' : '') : null,
+    ...docs.map((f) => row('doc', baseName(f), '문서 보기', () => mdShow(s.sessionId, f))),
     mine.url || page ? row('eye', mine.url ? `${mine.url.replace(/^https?:\/\//, '').slice(0, 60)} 미리보기` : '브라우저 칸에 띄운 화면', '열기', () => onlyBrowser(mine.url)) : null].filter(Boolean);
   const sc = onlyMain.querySelector('.o-scroll'), stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
   box.replaceChildren(...(rows.length ? [el('div', { class: 'o-card' }, ...rows)] : []),
@@ -314,7 +322,7 @@ function onlyPane(open) {
   document.documentElement.classList.toggle('only-br', open); if (open) onlySide.hidden = true; if (stick) sc.scrollTop = sc.scrollHeight;
   onlyMain.querySelector('.o-brb')?.classList.toggle('on', open); }
 const onlySent = (text) => el('div', { class: 'o-sent', text });
-const onlyPend = () => [el('div', { class: 'ccmy-msg me o-pend', text: ONLY.pend.text }), onlySent(ONLY.pend.sending ? '보내는 중…' : '전달함')];
+const onlyPend = () => [((m) => { m.classList.add('o-pend'); return m; })(onlyMe({ me: ONLY.pend.text })), onlySent(ONLY.pend.sending ? '보내는 중…' : '전달함')];
 // what the session is at, from the end of its conversation
 // what the working line says, always in Korean: a tool call's own description is mostly English, so it is used only when it is Korean;
 // a command is told by what it runs (first match, the weightier ones first)

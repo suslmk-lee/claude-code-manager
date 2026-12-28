@@ -370,7 +370,7 @@ async function repoDiff(cwd, since, until, profileId) {
   const loose = new Set([...list(dirty), ...add]), all = files.length, plus = files.reduce((n, f) => n + f.add, 0), minus = files.reduce((n, f) => n + f.del, 0);
   let room = DIFF_ALL;
   const out = files.slice(0, DIFF_FILES).map((f) => { const text = f.text.slice(0, Math.min(DIFF_ONE, room)); room -= text.length; return { ...f, text, ...(text.length < f.text.length ? { cut: true } : {}) }; });
-  return { files: out, count: all, add: plus, del: minus, open: files.filter((f) => loose.has(f.path)).length };
+  return { top, files: out, count: all, add: plus, del: minus, open: files.filter((f) => loose.has(f.path)).length };
 }
 
 const pinsFile = (p) => pdir(p, 'jobs', 'pins.json'); // fleet view pins: a plain array of short ids

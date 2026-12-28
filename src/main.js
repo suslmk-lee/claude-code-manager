@@ -1029,6 +1029,11 @@ machines.init(app.getPath('userData'), {
 const SHOWN = path.join(app.getPath('userData'), 'shown');
 shown.init(path.join(app.getPath('userData'), 'shown.json'));
 fs.rmSync(SHOWN, { recursive: true, force: true });
+// 문서 보기 (src/mdview.js) :: a .md as a page of the browser pane, made again when the file changes
+const mdview = require('./mdview');
+mdview.init({ dir: SHOWN, send });
+ipcMain.handle('md:open', (_e, file) => { try { const f = String(file || ''); if (!path.isAbsolute(f) || !mdview.MD.test(f)) throw new Error('md 파일이 아닙니다'); return { url: pathToFileURL(mdview.open(f)).href, name: path.basename(f) }; } catch (e) { return { error: e.code === 'ENOENT' ? '파일이 없습니다 (옮겼거나 지웠습니다)' : e.message }; } });
+ipcMain.handle('md:info', (_e, url) => mdview.info(url));
 async function showFromPc({ sessionId, files }) {
   try {
     const dir = path.join(SHOWN, String(Date.now()));

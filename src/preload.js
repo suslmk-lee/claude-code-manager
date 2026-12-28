@@ -95,6 +95,7 @@ contextBridge.exposeInMainWorld('api', {
   onPtyExit: on('pty:exit'),
   onSessionsChanged: on('sessions:changed'),
   onRest: on('win:rest'),
+  mdOpen: (file) => ipcRenderer.invoke('md:open', file), mdInfo: (url) => ipcRenderer.invoke('md:info', url), onMdChanged: on('md:changed'), // 문서 보기 (src/mdview.js)
   onBrowserThumb: on('browser:thumb'), // the page a session's ccm-browser works on, small (browserctl.js thumb)
   onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
   onPlanShow: on('plan:show'), // a session's 편성안 for the 편성표 (squad.js · main.js planFromSession)

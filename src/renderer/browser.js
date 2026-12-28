@@ -141,6 +141,7 @@ function brNewTab(b, url, bg) {
     else if (e.channel === 'ready') { t.ready = true; bar(); }
     else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
     else if (e.channel === 'cred') offerSave(t, e.args[0]);
+    else if (e.channel === 'mdsel') mdAsk(t, e.args[0]); // 문서 보기 (mdview.js)
   });
   v.addEventListener('focus', () => { t.w.querySelector('.br-keys:not(.busy)')?.remove(); if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
   v.addEventListener('did-navigate', (e) => {
@@ -153,7 +154,7 @@ function brNewTab(b, url, bg) {
   v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame !== false && e.errorCode !== -3) showLoadError(t, e.errorCode, e.errorDescription, e.validatedURL); });
   v.addEventListener('did-start-loading', () => { clearError(); if (t === b.cur && shown(b)) $('#br-status').textContent = '로딩…'; });
   v.addEventListener('did-stop-loading', () => { if (t === b.cur && shown(b) && !t.error) $('#br-status').textContent = ''; });
-  v.addEventListener('dom-ready', () => { t.domReady = true; v.setVisualZoomLevelLimits(1, 4); if (t.pendingUrl) { const u = t.pendingUrl; t.pendingUrl = null; v.loadURL(u); } }); // 1–4: trackpad pinch
+  v.addEventListener('dom-ready', () => { mdAsk(t, null); mdTheme(t); t.domReady = true; v.setVisualZoomLevelLimits(1, 4); if (t.pendingUrl) { const u = t.pendingUrl; t.pendingUrl = null; v.loadURL(u); } }); // 1–4: trackpad pinch
   v.addEventListener('did-finish-load', () => { if ((t.zoom || 1) !== 1) applyZoom(t); }); // a new page (or a slide preview made anew) keeps the tab's zoom
   v.addEventListener('console-message', (e) => { // Electron levels: 0 verbose, 1 info, 2 warning, 3 error
     if (e.level < 2 || /^%cElectron Security Warning/.test(e.message)) return;
