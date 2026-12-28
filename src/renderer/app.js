@@ -1569,15 +1569,18 @@ function newAddDirs(list) {
 // list offers that profile's models — the default profile's aliases (the datalist in index.html) or the other profile's
 // settings.json model — plus the models its sessions have actually used (from the stats, fetched once per profile).
 const seenModels = new Map(); // profile id → models seen in its transcripts, most used first
-function applyModelOptions() {
-  const id = $('#new-profile').value || 'default', inp = $('#new-model'), p = S.profiles.find((x) => x.id === id);
+function modelChoices(id, later) { // later: called once when the profile's used models have come in
+  const inp = $('#new-model'), p = S.profiles.find((x) => x.id === id);
   if (!inp.__aliases) inp.__aliases = (inp.__opts || []).map((o) => o.value); // what select.js read from the datalist
   if (!seenModels.has(id)) {
     seenModels.set(id, []);
-    api.globalStats({ profile: id }).then((g) => { seenModels.set(id, Object.entries(g.byModel || {}).filter(([m]) => m !== '<synthetic>').sort((a, b) => b[1].output - a[1].output).map(([m]) => m)); if (($('#new-profile').value || 'default') === id) applyModelOptions(); }).catch(() => {});
+    api.globalStats({ profile: id }).then((g) => { seenModels.set(id, Object.entries(g.byModel || {}).filter(([m]) => m !== '<synthetic>').sort((a, b) => b[1].output - a[1].output).map(([m]) => m)); later(); }).catch(() => {});
   }
-  const base = baseProfile(id) === 'default' ? inp.__aliases : [p?.model].filter(Boolean);
-  inp.__opts = [...new Set([...base, ...seenModels.get(id)])].map((v) => ({ value: v, text: v }));
+  return [...new Set([...(baseProfile(id) === 'default' ? inp.__aliases : [p?.model].filter(Boolean)), ...seenModels.get(id)])];
+}
+function applyModelOptions() {
+  const id = $('#new-profile').value || 'default';
+  $('#new-model').__opts = modelChoices(id, () => { if (($('#new-profile').value || 'default') === id) applyModelOptions(); }).map((v) => ({ value: v, text: v }));
 }
 const isAnthropicModel = (m) => !!m && (/^claude-/.test(m) || ($('#new-model').__aliases || []).includes(m));
 const baseProfile = (id) => id.replace(/^@[^/]+\/?/, '') || 'default'; // '@pc' = 그 PC 의 기본 프로필, '@pc/x' = 그 PC 의 x

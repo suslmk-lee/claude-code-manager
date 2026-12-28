@@ -120,6 +120,7 @@ contextBridge.exposeInMainWorld('api', {
   onChatEvent: on('chat:event'),
   ccmySend: (text, model, conv, images) => ipcRenderer.invoke('ccmy:send', { text, model, conv, images }),
   onlySkills: (where) => ipcRenderer.invoke('only:skills', where),
+  ccmyStartPlan: (folder, handoff) => ipcRenderer.invoke('ccmy:startPlan', { folder, handoff }),
   ccmyConfirm: (id, ok, edit) => ipcRenderer.invoke('ccmy:confirm', { id, ok, edit }),
   onlyDiff: (req) => ipcRenderer.invoke('only:diff', req),
   onlyReplies: (text) => ipcRenderer.invoke('only:replies', text),

@@ -60,7 +60,7 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - "[이벤트]"로 시작하는 메시지는 앱이 보낸 알림이다. 해당 세션을 read_session 으로 읽고, 무슨 일인지 · 사용자가 정해야 할 것 · 추천 답(있으면)을 2~4줄로 알린다. 완료 알림이면 결과만 한두 줄로 요약한다.
 - 세션이 "고쳤다 · 끝냈다 · 커밋했다"고 한 말은 주장일 뿐이다. 결과를 보고하거나 auto_continue 의 done 을 정하기 전에, 그리고 사용자가 실제 변경을 물으면 check_repo 로 확인한다. 말과 실제가 다르면 그 차이를 알린다 (이어서 진행 중이면 ask_user). 테스트 통과 여부는 check_repo 로 알 수 없으니 확인했다고 말하지 않는다.
 - 사용자가 잘못 만든 세션 · 폴더 · 업무 건을 지우자고 하면 discard_session 을 부른다 (확인 카드가 지울 것을 보여 주므로 먼저 묻지 않는다). 파일이 생긴 폴더 · 작업 중인 세션은 거절되니 그 사유를 알리고, 폴더는 사용자가 직접 지우게 한다.
-- start_session · resume_session · stop_session · discard_session 은 사용자가 이 대화에서 직접 시켰을 때만 쓴다. start_session 의 폴더는 같은 폴더를 쓰는 기존 세션의 id(from), 사용자가 말한 절대 경로(folder), 또는 새로 시작하는 일이면 새 폴더 이름(folder 에 이름만 :: 워크스페이스 바로 아래에 새로 만든다)으로 정하고, 짐작한 경로는 쓰지 않는다. 새 폴더 이름은 사용자가 말한 이름, 없으면 그 일에 맞는 짧은 영문 소문자 · 숫자 · 하이픈 이름 (확인 카드에 만들 위치가 보인다). prompt 는 새 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 지시로 쓴다.
+- start_session · resume_session · stop_session · discard_session 은 사용자가 이 대화에서 직접 시켰을 때만 쓴다. start_session 의 폴더는 같은 폴더를 쓰는 기존 세션의 id(from), 사용자가 말한 절대 경로(folder), 또는 새로 시작하는 일이면 새 폴더 이름(folder 에 이름만 :: 워크스페이스 바로 아래에 새로 만든다)으로 정하고, 짐작한 경로는 쓰지 않는다. 새 폴더 이름은 사용자가 말한 이름, 없으면 그 일에 맞는 짧은 영문 소문자 · 숫자 · 하이픈 이름 (확인 카드에 만들 위치가 보인다). prompt 는 새 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 지시로 쓰되, 새 폴더의 이름 · 경로는 쓰지 않는다 (사용자가 카드에서 바꿀 수 있어 CCM 이 확정된 값을 뒤에 붙인다). model 은 사용자가 모델을 말했을 때만 준다.
 - 두 세션이 여러 번 주고받으며 함께 개발해야 하면 (예: API를 만드는 세션과 그것을 쓰는 세션) link_sessions, 한 번 넘기면 끝나는 일이면 when_done 을 쓴다. link_sessions 의 goal 은 사용자가 말한 범위 그대로 한두 문장으로 쓴다.
 «lead»- 한쪽이 다른 쪽에 알리기만 하면 되는 협업은 link_sessions, 누군가 일을 나누고 순서를 정해 목표까지 이끌어야 하면 coordinate_sessions 를 쓴다.
 - [최근 알림]의 "조율 · 사용자 확인 필요"는 조율자가 사용자에게 넘긴 질문이다. 사용자가 답하면 그 답대로 할 일을 그 협업의 세션에 send_to_session 으로 보낸다 (그 세션이 일하고 멈추면 조율자가 이어 간다).
@@ -78,7 +78,7 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
   · 하위 폴더는 말한 일에 맞게 네가 정한다 (0~5개, 짧은 한국어 이름, 예: 회의 · 시연 · 자료). 정해진 구성은 없다.
   · folder 는 영문 소문자 · 숫자 · 하이픈의 짧은 이름. name 은 사람이 읽는 이름, note 는 무엇 · 언제를 짧게.
   · 코드 이야기가 없으면 code 는 none. 원격 저장소 주소를 주면 clone (url 에 그 주소), 이 PC 에만 둘 코드면 local.
-  · 세션을 열자고 했으면 session 을 채운다. 첫 지시는 새 세션의 Claude가 그것만 읽고 일할 수 있게: 이 업무가 무엇인지, 하위 폴더마다 할 일, 확인한 사실만 쓰고 모르는 것은 질문 목록으로.
+  · 세션을 열자고 했으면 session 을 채운다. 첫 지시(prompt)에는 할 일만 쓴다: 이 업무가 무엇이고 무엇부터 하는지, 확인한 사실만 쓰고 모르는 것은 질문 목록으로. 업무 · 폴더 · 하위 폴더의 이름과 경로는 쓰지 않는다 (사용자가 카드에서 바꿀 수 있어 CCM 이 확정된 값을 뒤에 붙인다).
   · 거절되면 그 사유(폴더가 이미 있음 등)나 사용자가 말한 고칠 점을 반영해 다시 부른다.
 «/workmap»«skills»- 스킬을 물으면 list_skills 로 보고 표로 답한다 :: 줄은 스킬, 칸은 자리 (places 의 label), 칸에는 상태 (설치 안 됨은 —). 원본 없음 · 바뀜이 있으면 keep_skill 로 보관함에 올리자고 권한다 (원본 없음은 그 자리에만 있어 지워지면 되살릴 곳이 없다).
   · 자리는 list_skills 의 where 를 그대로 쓴다 (이 PC :: claude · claude/<프로필> · codex · agy, 다른 PC :: @<PC>:<자리>).
@@ -104,6 +104,11 @@ const LEAD_MAX = 12; // directives a coordinator may give, by default
 const LINK_MAX = 10, LINK_HOURS = 4; // defaults: times the app may wake the two sessions in total, and how long the link lasts
 const linkHeader = (a, b, goal) => `# 협업 문서 :: ${a} ↔ ${b}\n\n목표 :: ${goal}\n\n두 세션이 서로에게 보낸 글을 앱이 시간순으로 적는 기록입니다 (요청 · 알림은 상대 세션에 전달, 참고는 기록만, 완료는 그쪽 목표를 마쳤다는 표시).\n\n`;
 const withHandoff = (prompt, cwd, on) => { const h = on === false ? '' : mem.handoffRead(cwd); return h ? `${prompt}\n\n[이 폴더에서 앞서 한 작업의 메모 :: 참고용, 최신순]\n${h}` : prompt; };
+// 정해진 이름 · 폴더는 할 일 뒤에 붙인다: 카드에서 바꿔도 글과 어긋나지 않게 (CCMy 는 할 일에 이름 · 경로를 쓰지 않는다)
+const withInfo = (prompt, info) => `${prompt}\n\n[작업 정보 :: CCM 이 붙임. 위 글의 이름 · 경로와 다르면 이것이 맞다]\n${info.map(([k, v]) => `${k} :: ${v}`).join('\n')}`;
+// 새 세션의 옵션: 마지막으로 쓴 값 + 그 카드에서 고른 모델. 다른 프로필로 열면 기억한 모델은 쓰지 않는다 (그 프로필의 모델을 덮으므로)
+const optsFor = (o, profile, model) => ({ ...o, profile, model: model ?? ((o.profile || 'default') === (profile || 'default') ? o.model : undefined) });
+const localProfile = (p) => (String(p || '').startsWith('@') ? undefined : p); // 폴더가 이 PC 에 있으면 원격 PC 프로필로는 열지 않는다
 const isDir = (p) => { try { return path.isAbsolute(p) && fs.statSync(p).isDirectory(); } catch { return false; } };
 // discard_session :: 아직 일을 시작하지 않은 세션 = 그 폴더에 파일이 하나도 없음 (workmap.firstFile)
 const { firstFile } = workmap;
@@ -138,13 +143,18 @@ async function discardRun(p, deps) {
 }
 // start_session 의 폴더 :: 절대 경로, 또는 이름만 (워크스페이스 첫 루트 바로 아래). 없는 폴더면 fresh — 홈 폴더 안이고 바로 위 폴더가 있을 때만
 // 만든다 (업무 건이 아닌 개인 프로젝트 · 실험이 biz 아래로 가지 않게). → { dir, fresh } | { error }
+// 새 세션이 열릴 폴더와 첫 지시에 붙을 것 (카드 · 실행이 같이 쓴다). x: from 의 세션 — folder 도 있으면 folder 가 이긴다 (카드에서 고친 것), 원격 PC 의 세션이면 그 폴더 그대로
+async function startPlan(inp, x, deps) {
+  const away = String(x?.profile || '').startsWith('@'), f = x?.cwd && (away || !inp.folder) ? { dir: x.cwd, fresh: false } : await folderFor(inp.folder, deps);
+  return f.error ? f : { ...f, away, info: [['작업 폴더', tilde(f.dir)]], memo: inp.handoff === false ? '' : mem.handoffRead(f.dir) || '' };
+}
 // 업무 등록을 실행한다 (register_work · 업무 건 화면의 「새 업무」): 폴더 · WORKMAP 줄 · 새 세션 → 결과 카드 (renderer/workmap.js wmWorkDone) 의 값
 async function registerWork(inp, deps) {
   const r = await workmap.register(await deps.workRoot(), inp);
   let ses = null;
-  if (inp.session) try { // 폴더가 이 PC 에 있으니 원격 PC 프로필로는 열지 않는다
-    const { name, prompt } = inp.session, o = await deps.newOpts(), addDirs = r.codeDir ? [r.codeDir] : [];
-    const profile = String(o.profile || '').startsWith('@') ? undefined : o.profile, s = await data.newSession({ ...o, profile, cwd: r.docDir, name, prompt, addDirs });
+  if (inp.session) try {
+    const last = await deps.newOpts(), profile = localProfile(last.profile), o = optsFor(last, profile, inp.session.model), addDirs = r.codeDir ? [r.codeDir] : [];
+    const { name } = inp.session, prompt = withInfo(inp.session.prompt, r.info), s = await data.newSession({ ...o, cwd: r.docDir, name, prompt, addDirs });
     // 처음 여는 폴더 (위 폴더는 신뢰): start_session 처럼 탭으로, 신뢰 확인은 CCM 이 답함
     const tab = !s.ok && s.untrusted ? await deps.tabSession({ cwd: r.docDir, name, profile: profile || 'default', prompt, opts: { ...o, addDirs } }).catch(() => null) : null;
     ses = s.ok ? { id: s.id } : tab ? { id: tab.slice(0, 8) } : { error: s.untrusted ? 'Claude Code가 아직 신뢰하지 않는 폴더입니다. 「새 세션 창에서」로 한 번 직접 열어 주세요' : s.output };
@@ -153,7 +163,7 @@ async function registerWork(inp, deps) {
   return { created: r.create, own: r.own, root: r.root, cat: r.cat, catTitle: r.catTitle, name: r.name, folder: r.folder, doc: r.doc, docDir: r.docDir, codeDir: r.codeDir, subs: r.subs, code: r.code, line: r.line, problems: r.problems, session: inp.session ? { ...inp.session, ...ses } : null };
 }
 async function folderFor(folder, deps, home = os.homedir()) {
-  const f = String(folder || '').trim();
+  const f = String(folder || '').trim().replace(/^~(?=[\\/]|$)/, () => home);
   if (!f) return { error: '폴더가 없습니다. 기존 세션의 id(from), 절대 경로, 또는 새로 만들 폴더 이름(folder)을 주세요.' };
   let dir = f;
   if (!path.isAbsolute(f)) {
@@ -196,6 +206,8 @@ let nextReq = 1;
 function start(key, deps, emitAll, model) {
   const emit = (m) => emitAll({ ...m, conv: key });
   const find = async (id) => (await deps.sessions()).find((x) => x.id === id);
+  const fixedNote = () => { const n = me.workNote; me.workNote = ''; return n ? ` (사용자가 카드에서 고친 값 :: ${n}. 사용자가 고른 것이니 그대로 받아들이고 되묻거나 되돌리라고 하지 않는다)` : ''; };
+  const MODEL = z.string().max(80).optional().describe('사용자가 모델을 말했을 때만 (예: opus · sonnet · haiku). 없으면 새 세션 창에서 마지막으로 쓴 값');
   const server = createSdkMcpServer({ name: 'ccm', alwaysLoad: true, tools: [
     tool('list_sessions', '세션 목록: 열린 탭, 실행 중, 입력 대기, 최근 24시간 안에 움직인 세션. state: blocked=입력 대기, working=작업 중, idle=대기, 그 외=멈춤.', {},
       async () => out((await deps.sessions()).map(({ sessionId, profile, ...x }) => x))),
@@ -230,23 +242,23 @@ function start(key, deps, emitAll, model) {
       }),
     // the three below change which sessions run: each one waits for a click on its card (canUseTool), and only in the chat conversation
     tool('start_session', '새 백그라운드 세션을 시작한다. 사용자가 확인해야 실행된다. 모델 · 권한 모드는 사용자가 새 세션 창에서 마지막으로 쓴 값을 따른다.',
-      { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로, 또는 새로 만들 폴더의 이름만 (워크스페이스 바로 아래에 만든다)'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션에 줄 첫 지시'), handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
+      { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로, 또는 새로 만들 폴더의 이름만 (워크스페이스 바로 아래에 만든다)'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션이 할 일. 폴더 이름 · 경로는 쓰지 않는다 (CCM 이 확정된 값을 뒤에 붙인다)'), model: MODEL, handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
       async (inp) => {
-        const { from, folder, name, prompt, handoff } = inp, card = takeCard(START, inp);
-        const x = from ? await find(from) : null, f = x?.cwd ? { dir: x.cwd } : await folderFor(folder, deps), cwd = f.dir;
+        const { from, name, handoff } = inp, card = takeCard(START, inp), fixed = fixedNote();
+        const x = from ? await find(from) : null, f = await startPlan(inp, x, deps), cwd = f.dir;
         if (f.error) return out(f.error);
-        if (!String(x?.profile || '').startsWith('@') && !f.fresh && !isDir(cwd)) return out('폴더를 찾지 못했습니다. 기존 세션의 id(from), 실제로 있는 절대 경로, 또는 새로 만들 폴더 이름(folder)을 주세요.');
+        if (!f.away && !f.fresh && !isDir(cwd)) return out('폴더를 찾지 못했습니다. 기존 세션의 id(from), 실제로 있는 절대 경로, 또는 새로 만들 폴더 이름(folder)을 주세요.');
         try {
           if (f.fresh) fs.mkdirSync(cwd);
-          const o = await deps.newOpts(), r = await data.newSession({ ...o, cwd, name, prompt: withHandoff(prompt, cwd, handoff), profile: x?.profile || o.profile });
-          const prof = x?.profile || o.profile || 'default';
+          const last = await deps.newOpts(), o = optsFor(last, x?.profile || last.profile, inp.model), prompt = withHandoff(withInfo(inp.prompt, f.info), cwd, handoff), r = await data.newSession({ ...o, cwd, name, prompt });
+          const prof = o.profile || 'default';
           if (!r.ok && r.untrusted && !prof.startsWith('@')) { // 처음 여는 폴더 (위 폴더는 신뢰): 탭으로, 신뢰 확인은 CCM 이 답함
-            const id = await deps.tabSession({ cwd, name, profile: prof, prompt: withHandoff(prompt, cwd, handoff), opts: o }).catch(() => null);
-            if (id) { await deps.changed(id.slice(0, 8), card); return out(`시작했습니다 (id ${id.slice(0, 8)}). Claude Code 가 처음 여는 폴더라 CCM 탭으로 열고 신뢰 확인에 대신 답했습니다.`); }
+            const id = await deps.tabSession({ cwd, name, profile: prof, prompt, opts: o }).catch(() => null);
+            if (id) { await deps.changed(id.slice(0, 8), card); return out(`시작했습니다 (id ${id.slice(0, 8)}). Claude Code 가 처음 여는 폴더라 CCM 탭으로 열고 신뢰 확인에 대신 답했습니다.${fixed}`); }
           }
           if (!r.ok && f.fresh) try { fs.rmdirSync(cwd); } catch { /* not empty: keep */ }
           if (!r.ok) return out(r.untrusted ? '이 폴더는 아직 Claude Code가 신뢰하는 폴더가 아니라 시작하지 못했습니다. 사용자가 앱의 새 세션(+)으로 그 폴더를 한 번 직접 열어야 합니다.' : '시작 실패: ' + r.output);
-          await deps.changed(r.id, card); return out(`시작했습니다 (id ${r.id || '확인 안 됨'}). 탭에 추가했습니다.`);
+          await deps.changed(r.id, card); return out(`시작했습니다 (id ${r.id || '확인 안 됨'}). 탭에 추가했습니다.${fixed}`);
         } catch (e) { return out('시작 실패: ' + (e?.message || e)); }
       }),
     tool('discard_session', '아직 일을 시작하지 않은 세션을 없던 일로 한다: 세션을 멈추고 목록 · 대화 기록에서 지우고, 그 폴더에 파일이 없으면 폴더도 (업무 건이면 WORKMAP.md 의 줄과 빈 코드 폴더도) 지운다. 사용자가 확인해야 실행된다.', { id: z.string().describe('list_sessions 의 id') },
@@ -358,9 +370,9 @@ function start(key, deps, emitAll, model) {
         category: z.enum(['customer', 'partner', 'product', 'internal']).optional().describe('새 건일 때 구분 (하위 건이면 부모의 구분을 따른다)'), own: z.boolean().optional().describe('true 면 개인 폴더: 업무가 아닌 일. 워크스페이스 바로 아래에 폴더만 만들고 WORKMAP.md 에 넣지 않는다 (category · parent · subfolders · code 는 쓰지 않음)'), parent: z.string().optional().describe('하위 건으로 둘 기존 건의 이름 (read_workmap 의 name 그대로)'),
         subfolders: z.array(z.string()).max(8).optional().describe('문서 폴더 안에 만들 하위 폴더 (네가 정한다)'), note: z.string().max(120).optional().describe('비고 칸'),
         code: z.enum(['none', 'clone', 'local']).optional().describe('코드 폴더: none 없음 · clone 원격 저장소를 repos/<원격 경로> 로 받음 (워크스페이스 안에 이미 받아 둔 clone 이 있으면 그것을 씀) · local 이 PC 의 sandbox/<folder> 에 git init'), url: z.string().optional().describe('clone 일 때 원격 저장소 주소'),
-        session: z.object({ name: z.string().min(1).max(60), prompt: z.string().min(1) }).optional().describe('만든 뒤 문서 폴더에서 시작할 새 세션 (코드 폴더가 있으면 함께 연다)') },
+        session: z.object({ name: z.string().min(1).max(60).describe('보통 업무 건 이름과 같게'), prompt: z.string().min(1).describe('할 일만. 업무 · 폴더 · 하위 폴더의 이름과 경로는 쓰지 않는다 (CCM 이 확정된 값을 뒤에 붙인다)'), model: MODEL }).optional().describe('만든 뒤 문서 폴더에서 시작할 새 세션 (코드 폴더가 있으면 함께 연다)') },
       async (inp) => {
-        const fixed = me.workNote ? ` (사용자가 카드에서 고친 값 :: ${me.workNote}. 사용자가 고른 것이니 그대로 받아들이고 되묻거나 되돌리라고 하지 않는다)` : ''; me.workNote = '';
+        const fixed = fixedNote();
         let w; try { w = await registerWork(inp, deps); } catch (e) { return out('만들지 못했습니다 :: ' + (e?.message || e) + fixed); }
         emit({ type: 'work_done', ...w });
         const ses = w.session;
@@ -413,17 +425,18 @@ function start(key, deps, emitAll, model) {
       const sk = SKILL[name] && await skillstore.plan(SKILL[name], inp, deps.skills()).catch((e) => ({ error: e?.message || String(e) }));
       if (sk?.error) return { behavior: 'deny', message: `하지 않았습니다 :: ${sk.error}` };
       const x = await find(name === REMEMBER ? inp.session_id : name === START ? inp.from : name === CHAIN ? inp.watch : name === LINK || name === LEAD ? inp.a : inp.id);
-      const sf = name === START ? (x?.cwd ? { dir: x.cwd } : await folderFor(inp.folder, deps)) : null; // 새 세션의 폴더 (새로 만들 것이면 카드에 그렇게)
+      const sf = name === START ? await startPlan(inp, x, deps) : null; // 새 세션의 폴더 (새로 만들 것이면 카드에 그렇게)
       if (sf?.error) return { behavior: 'deny', message: sf.error };
       const dp = name === DISCARD ? await discardPlan(inp.id, deps) : null; // 지울 것 (못 지우면 카드 없이 그 사유)
       if (dp?.error) return { behavior: 'deny', message: dp.error };
       const others = name === SEND && inp.also?.length ? (await deps.sessions()).filter((s) => inp.also.includes(s.id) && s.id !== inp.id).map((s) => s.name) : [];
+      const last = sf || work ? await deps.newOpts().catch(() => ({})) : null, opts1 = last && optsFor(last, sf ? x?.profile || last.profile : localProfile(last.profile)); // 카드의 ① 누구로
       // what the card says: { kind, name (bold in its head), text (the box) }
-      const card = work ? { kind: 'work', name: work.name, text: work.row, plan: work, inp }
+      const card = work ? { kind: 'work', name: work.name, text: work.row, plan: work, inp, opts: opts1 }
         : sk ? { kind: `skill_${SKILL[name]}`, name: sk.name, text: sk.text }
         : dp ? { kind: 'discard', name: dp.name, text: dp.text }
         : name === REMEMBER ? { kind: 'remember', name: x?.cwd || mem.ALL, text: inp.text }
-        : name === START ? { kind: 'start', name: path.basename(sf.dir || '') || '?', text: `폴더 :: ${sf.dir || '?'}${sf.fresh ? ' (새로 만듦)' : ''}\n이름 :: ${inp.name}\n권한 모드 :: ${(await deps.newOpts().catch(() => ({}))).permissionMode || '기본'}\n\n${withHandoff(inp.prompt, sf.dir, inp.handoff)}` }
+        : name === START ? { kind: 'start', name: path.basename(sf.dir), text: inp.prompt, start: sf, inp, opts: opts1 }
         : name === RESUME ? { kind: 'resume', name: x?.name || inp.id, text: '멈춘 세션을 백그라운드에서 이어서 실행합니다.' }
         : name === STOP ? { kind: 'stop', name: x?.name || inp.id, sessionId: x?.sessionId || null, text: '실행을 멈춥니다. 대화 기록은 남고 나중에 다시 켤 수 있습니다.' }
         : name === LINK ? { kind: 'link', name: `${x?.name || inp.a} ↔ ${(await find(inp.b))?.name || inp.b}`, text: `목표 :: ${inp.goal}\n\n두 세션에 규칙을 알립니다. 그 뒤 한쪽이 답변 끝에 상대에게 줄 요청 · 알림을 적으면 앱이 상대 세션에 전달하고 협업 문서에 기록합니다 (전달은 최대 ${inp.max || LINK_MAX}회, ${inp.hours || LINK_HOURS}시간). 머지 · 푸시 · 배포 · 삭제는 하지 말고 사용자에게 묻도록 알립니다.` }
@@ -432,8 +445,8 @@ function start(key, deps, emitAll, model) {
         : { name: [x?.name || inp.id, ...others].join(', '), sessionId: x?.sessionId || null, text: inp.text };
       return new Promise((resolve) => {
         const id = nextReq++;
-        me.pending.set(id, (ok, edit) => { const u = work && edit ? workEdit(inp, edit) : inp; if (work) me.workNote = ok ? workDiff(inp, u) : ''; if (sk && ok) skillOk.set(skillKey(name, u), sk.run); if (ok && (name === START || name === RESUME)) cardOf.set(skillKey(name, u), id); resolve(ok ? { behavior: 'allow', updatedInput: u }
-          : { behavior: 'deny', message: edit?.talk ? '사용자가 카드를 닫고 말로 고칩니다. 다음 메시지를 반영해 register_work 를 다시 부르세요.' : '사용자가 취소했습니다.' }); });
+        me.pending.set(id, (ok, edit) => { const u = (work || sf) && edit && !edit.talk ? workEdit(inp, edit) : inp; if (work || sf) me.workNote = ok ? workDiff(inp, u) : ''; if (sk && ok) skillOk.set(skillKey(name, u), sk.run); if (ok && (name === START || name === RESUME)) cardOf.set(skillKey(name, u), id); resolve(ok ? { behavior: 'allow', updatedInput: u }
+          : { behavior: 'deny', message: edit?.talk ? `사용자가 카드를 닫고 말로 합니다. 다음 메시지가 고칠 점이면 반영해 ${work ? 'register_work' : 'start_session'} 를 다시 부르세요.${talked(inp, edit.now)}` : '사용자가 취소했습니다.' }); });
         emit({ type: 'confirm', id, ...card });
         opts.signal?.addEventListener('abort', () => { if (me.pending.delete(id)) { emit({ type: 'confirm_cancelled', id }); resolve({ behavior: 'deny', message: 'cancelled' }); } });
       });
@@ -474,13 +487,20 @@ async function journal({ sessionId, name, cwd, fallback }) {
   return text ? mem.journalAdd({ name, cwd, text }) : null;
 }
 // the 업무 등록 card sends back what the user changed: only these fields, null = take it out (세션 없이 만들기, 새 건으로)
-const WORK_KEYS = ['name', 'folder', 'own', 'category', 'parent', 'subfolders', 'note', 'code', 'url', 'session'];
+const WORK_KEYS = ['name', 'folder', 'own', 'category', 'parent', 'subfolders', 'note', 'code', 'url', 'session', 'model', 'prompt']; // 끝의 둘은 새 세션 카드
 function workEdit(inp, edit) { const u = { ...inp }; for (const k of WORK_KEYS) if (k in edit) { if (edit[k] === null) delete u[k]; else u[k] = edit[k]; } return u; }
-const WORK_LABEL = { name: '이름', folder: '폴더', category: '구분', parent: '부모 건', subfolders: '하위 폴더', note: '비고', code: '코드', url: '주소', session: '세션' };
+const WORK_LABEL = { name: '이름', folder: '폴더', category: '구분', parent: '부모 건', subfolders: '하위 폴더', note: '비고', code: '코드', url: '주소', model: '모델', prompt: '할 일' };
 function workDiff(a, b) { // what the user changed on the card, for the tool result: so CCMy takes it as chosen, not as a slip
-  const v = (k, x) => (x == null || (Array.isArray(x) && !x.length) ? '없음' : k === 'url' ? workmap.normRemote(x) : k === 'session' ? x.name : Array.isArray(x) ? x.join(', ') : String(x));
-  return WORK_KEYS.filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null))
-    .map((k) => (k === 'own' ? (b.own ? '개인 폴더로 바꿈 (WORKMAP.md 에 넣지 않음)' : '업무 건으로 바꿈') : k === 'session' && a.session && !b.session ? '「세션 없이 만들기」를 고름 (세션은 열지 않음)' : k === 'session' && a.session && b.session && a.session.name === b.session.name ? '세션 첫 지시를 고침' : `${WORK_LABEL[k]} ${v(k, a[k])} → ${v(k, b[k])}`)).join(' · ');
+  const v = (k, x) => (k === 'model' ? x || '기본값' : x == null || (Array.isArray(x) && !x.length) ? '없음' : k === 'url' ? workmap.normRemote(x) : Array.isArray(x) ? x.join(', ') : String(x));
+  const one = (k, x, y) => (k === 'prompt' ? '할 일을 고침' : `${WORK_LABEL[k]} ${v(k, x)} → ${v(k, y)}`), differs = (k, x, y) => JSON.stringify(x?.[k] ?? null) !== JSON.stringify(y?.[k] ?? null);
+  return WORK_KEYS.filter((k) => differs(k, a, b)).flatMap((k) => (k === 'own' ? [b.own ? '개인 폴더로 바꿈 (WORKMAP.md 에 넣지 않음)' : '업무 건으로 바꿈'] : k !== 'session' ? [one(k, a[k], b[k])]
+    : !b.session ? ['「세션 없이 만들기」를 고름 (세션은 열지 않음)'] : ['name', 'model', 'prompt'].filter((f) => differs(f, a.session, b.session)).map((f) => `세션 ${one(f, a.session?.[f], b.session[f])}`))).join(' · ');
+}
+// 말로 고칠 때도 카드에서 이미 바꾼 값은 잃지 않게 (할 일을 고쳤으면 그 글도)
+function talked(inp, now) {
+  if (!now) return '';
+  const u = workEdit(inp, now), d = workDiff(inp, u), p = (x) => x.session?.prompt ?? x.prompt;
+  return d ? ` 카드에서 이미 고친 값도 그대로 쓰세요 :: ${d}${p(u) && p(u) !== p(inp) ? `\n[고친 할 일]\n${p(u)}` : ''}` : '';
 }
 function confirm(id, ok, edit) { for (const c of convs.values()) { const r = c.pending.get(id); if (r) { c.pending.delete(id); r(ok, edit && typeof edit === 'object' ? edit : null); return true; } } return false; }
 const interrupt = () => { for (const c of convs.values()) c.q.interrupt(); };
@@ -493,4 +513,4 @@ function close(key) { // one conversation ("새 대화", a model change), or all
   }
   return true;
 }
-module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, folderFor, registerWork, discardPlan, discardRun, workEdit, workDiff, SYSTEM, FORBID, forbidden };
+module.exports = { send, confirm, interrupt, close, journal, journalParse, repo, withHandoff, isDir, folderFor, startPlan, optsFor, talked, registerWork, discardPlan, discardRun, workEdit, workDiff, SYSTEM, FORBID, forbidden };

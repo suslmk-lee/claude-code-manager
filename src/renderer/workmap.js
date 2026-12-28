@@ -1,5 +1,5 @@
 'use strict';
-/* global ccmyGo, $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace, askConfirm */
+/* global ccmyGo, ccmyNewOpts, pcRow, pcInput, pcSec, pcWho, pcTask, $, el, S, api, fmtN, fmtAgo, shortPath, openSession, openNewSession, setView, sessionRow, svgIcon, gitMark, viewCloseBtn, LAB_ON, WS, wsRoots, under, sessionHome, stateOf, moveFlow, loadWorkspace, askConfirm */
 // 워크스페이스 › 업무 건 (실험 기능 'workmap', src/workmap.js): <루트>/WORKMAP.md 의 표 한 줄 = 카드 하나 — 문서 폴더 · 소스 저장소 ·
 // 비고, 그 폴더들에서 돈 세션. 카드를 누르면 오른쪽 상세 패널 (세션 · 소스 · 문서 · 점검, 세션 시작). WORKMAP.md 가 없으면 만들기부터.
 // 원본은 그 파일: 여기서는 읽기만 하고 (만들기 빼고), 줄을 더하는 건 CCMy 업무 등록 (아래 카드 · src/ccmy.js register_work).
@@ -215,93 +215,73 @@ function wmCreateCard(d) {
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && WM.sel && S.view === 'workspace' && !document.querySelector('dialog[open]')) { e.preventDefault(); WM.sel = null; renderWorkmap(); } }, true);
 
-// ---- CCMy 업무 등록 (src/ccmy.js register_work): 계획 카드 — 흐름도 (건 → 만들 것들) · 고칠 칸 · 버튼. 고칠 때마다 src/workmap.js plan 으로
+// ---- CCMy 업무 등록 (src/ccmy.js register_work): 계획 카드 — 누구로 · 어디에 · 할 일 (plancard.js) · 버튼. 고칠 때마다 src/workmap.js plan 으로
 // 다시 계산하고, 누르면 고친 값이 그대로 도구 입력이 된다. 만든 뒤에는 결과 카드 (만든 폴더 · WORKMAP 줄 · 세션).
 const WM_CATS = [['customer', '고객'], ['partner', '협력사'], ['product', '제품'], ['internal', '사내']];
 const WM_CODE = [['none', '자료만'], ['clone', '원격 저장소'], ['local', '이 PC 만']];
 const WM_LIVE = new WeakMap(); // 대기 중인 카드 → 그 DOM: 스레드가 다시 그려져도 입력 중인 칸을 잃지 않게
-function wmFlow(pl, ed, drop) {
-  const leaves = [
-    { ico: 'dir', t: `${pl.folder}/`, s: '새 폴더', hi: true },
-    ...pl.subs.map((s) => ({ ico: 'dir', t: `${s}/`, sub: s })),
-    pl.code && { ico: 'git', t: pl.code.rel, s: pl.code.reuse ? '이미 있음' : pl.code.kind === 'clone' ? '받아 옴' : 'git init' },
-    !pl.own && { ico: 'doc', t: 'WORKMAP.md', s: pl.create ? '새 파일' : '+1줄' },
-    ed.session?.prompt.trim() && { ico: 'play', t: '세션', s: ed.session.name || pl.name },
-  ].filter(Boolean);
-  const H = leaves.length * 36 - 6, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', `0 0 28 ${H}`); svg.setAttribute('class', 'wmr-lines'); svg.style.height = H + 'px';
-  svg.innerHTML = leaves.map((l, i) => `<path d="M0 ${H / 2} C 14 ${H / 2}, 14 ${i * 36 + 15}, 28 ${i * 36 + 15}"${l.hi ? ' class="hi"' : ''}/>`).join('');
-  return [
-    el('div', { class: 'wmr-node' }, el('b', { text: pl.name }), el('small', { text: pl.parent ? `${pl.catTitle} › ${pl.parent}` : pl.catTitle }), el('span', { class: 'k', text: pl.own ? '업무 아님' : pl.parent ? '새 하위 건' : '새 건' })),
-    svg,
-    el('div', { class: 'wmr-leaves' }, ...leaves.map((l) => el('div', { class: 'wmr-leaf' + (l.hi ? ' hi' : ''), 'data-tip': l.t === 'WORKMAP.md' ? pl.row : l.hi ? pl.doc : l.t },
-      wmIco(l.ico), el('b', { text: l.t }), l.s ? el('small', { text: l.s }) : null,
-      l.sub && drop ? el('button', { class: 'x', 'aria-label': `${l.sub} 빼기`, 'data-tip': '이 하위 폴더 빼기', onclick: () => drop(l.sub) }, wmIco('x')) : null))),
-  ];
-}
 function wmWorkCard(m, answer) {
   const live = m.state === 'ask';
   if (live && WM_LIVE.has(m)) return WM_LIVE.get(m);
-  const ed = m.edit || (m.edit = JSON.parse(JSON.stringify(m.inp))), flow = el('div', { class: 'wmr-flow' });
-  const head = el('div', { class: 'wmr-head' }, el('span', { class: 'wmr-ic' }, wmIco('dir')), el('div', {}, el('b', { text: m.title || '업무 등록' }), el('small', { text: live ? '아직 아무것도 바뀌지 않았습니다' : m.plan.doc })),
+  const ed = m.edit || (m.edit = JSON.parse(JSON.stringify(m.inp)));
+  const head = el('div', { class: 'wmr-head' }, el('span', { class: 'wmr-ic' }, wmIco('dir')), el('div', {}, el('b', { text: m.title || '업무 등록' }), el('small', { text: live ? '아직 아무것도 바뀌지 않았습니다' : `${m.plan.name} · ${m.plan.doc}` })),
     live && !m.title ? el('span', { class: 'wmr-need', text: '확인하면 실행' }) : null);
-  const where = el('div', { class: 'wmr-root' }), whereSet = (p) => { where.classList.toggle('new', !!p.create); where.replaceChildren(wmIco('dir'), el('span', { text: `워크스페이스 ${shortPath(p.root)}${p.doc ? ` › ${p.doc}` : ''}` }),
-    ...(p.create ? [el('b', { text: p.rootMissing ? ' · 폴더와 WORKMAP.md 를 새로 만듭니다' : ' · WORKMAP.md 를 새로 만듭니다' })] : [])); };
-  whereSet(m.plan);
-  if (!live) {
-    flow.replaceChildren(...wmFlow(m.plan, ed));
-    return el('div', { class: 'ccmy-msg confirm wmr' }, head, where, flow, el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? '만듦' : '취소함' }));
-  }
+  if (!live) return el('div', { class: 'ccmy-msg confirm wmr' }, head, el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? '만듦' : '취소함' }));
   let pl = m.plan, timer = 0, seq = 0, up = ed.parent || pl.parents?.[0]?.name; // up: 「기존 건 아래」로 돌아올 때 고를 상위 건
-  const sesOn = () => !!ed.session?.prompt.trim();
-  const err = el('div', { class: 'wmr-err', hidden: true }), top = el('div', { class: 'wmr-ctl' }), code = el('div', { class: 'wmr-ctl' });
-  const seg = (label, opts, on, pick) => el('div', { class: 'wmr-row' }, el('label', { text: label }),
-    el('span', { class: 'wmr-seg' }, ...opts.map(([k, t]) => el('button', { class: k === on ? 'on' : '', text: t, onclick: () => { pick(k); changed(); } }))));
-  const field = (label, value, set, opt = {}) => el('div', { class: 'wmr-row' }, el('label', { text: label }),
-    el(opt.area ? 'textarea' : 'input', { class: 'wmr-in' + (opt.mono ? ' mono' : ''), [opt.area ? 'text' : 'value']: value, placeholder: opt.ph || '', rows: opt.area ? 4 : undefined, spellcheck: false, oninput: (e) => { set(e.target.value); changed(); } }));
+  let follow = !ed.session?.name || ed.session.name === ed.name; // 세션 이름은 직접 고치기 전까지 업무 이름을 따라간다
+  const was = m.was || (m.was = [{ doc: pl.doc, folder: pl.folder }]), sesOn = () => !!ed.session?.prompt.trim();
+  const where = el('div', { class: 'wmr-root new' }), err = el('div', { class: 'wmr-err', hidden: true }), top = el('div', { class: 'wmr-ctl' }), code = el('div', { class: 'wmr-ctl' }), chips = el('span', { class: 'wmr-chips' });
+  const seg = (label, opts, on, pick) => pcRow(label, el('span', { class: 'wmr-seg' }, ...opts.map(([k, t]) => el('button', { class: k === on ? 'on' : '', text: t, onclick: () => { pick(k); changed(); } }))));
+  const field = (label, value, set, opt) => pcRow(label, pcInput(label, value, (v) => { set(v); changed(); }, opt));
   const url = field('주소', ed.url || '', (v) => { ed.url = v.trim(); }, { mono: true, ph: 'https://git… 또는 git@…' });
-  const more = el('div', { class: 'wmr-row' }, el('label', { text: '하위' }), el('input', { class: 'wmr-in', 'aria-label': '하위 폴더 추가', placeholder: '하위 폴더 이름 · Enter 로 추가 (예: 회의)', spellcheck: false,
-    onchange: (e) => { const v = e.target.value.trim(); e.target.value = ''; if (v && !(ed.subfolders || []).includes(v)) { ed.subfolders = [...(ed.subfolders || []), v]; changed(); } } })); // change: Enter, or leaving the box for 만들기
+  const more = pcRow('하위 폴더', el('div', { class: 'wmr-subs' }, chips, el('input', { class: 'wmr-in', 'aria-label': '하위 폴더 추가', placeholder: '이름 · Enter 로 추가 (예: 회의)', spellcheck: false,
+    onchange: (e) => { const v = e.target.value.trim(); e.target.value = ''; if (v && !(ed.subfolders || []).includes(v)) { ed.subfolders = [...(ed.subfolders || []), v]; changed(); } } }))); // change: Enter, or leaving the box for 만들기
+  const ses = ed.session ? pcInput('세션 이름', ed.session.name || ed.name, (v) => { follow = false; ed.session.name = v; }) : null;
+  const task = ed.session ? pcTask(ed.session.prompt, (v) => { ed.session.prompt = v; changed(); }, '비워 두면 세션 없이 만듭니다') : null;
   const draw = () => {
-    flow.replaceChildren(...wmFlow(pl, ed, (s) => { ed.subfolders = (ed.subfolders || []).filter((x) => x.replace(/\/+$/, '').trim() !== s); changed(); }));
     top.replaceChildren(...[
-      seg('어디에', [['new', '새 건'], up ? ['sub', '기존 건 아래'] : null, ['own', '개인 폴더']].filter(Boolean), ed.own ? 'own' : ed.parent ? 'sub' : 'new', (k) => {
+      seg('위치', [['new', '새 건'], up ? ['sub', '기존 건 아래'] : null, ['own', '개인 폴더']].filter(Boolean), ed.own ? 'own' : ed.parent ? 'sub' : 'new', (k) => {
         delete ed.own; delete ed.parent;
         if (k === 'own') ed.own = true; else if (k === 'sub') ed.parent = up; else if (!ed.category) ed.category = pl.cat || 'internal'; }),
-      ed.own ? null : ed.parent ? el('div', { class: 'wmr-row' }, el('label', { text: '상위 건' }), el('select', { class: 'wmr-in', 'aria-label': '상위 건', onchange: (e) => { ed.parent = up = e.target.value; changed(); } },
+      ed.own ? null : ed.parent ? pcRow('상위 건', el('select', { class: 'wmr-in', 'aria-label': '상위 건', onchange: (e) => { ed.parent = up = e.target.value; changed(); } },
         ...pl.parents.map((x) => el('option', { value: x.name, text: `${x.name} (${x.catTitle})`, selected: x.name === ed.parent ? '' : null }))))
         : seg('구분', WM_CATS, ed.category, (k) => { ed.category = k; })].filter(Boolean)); // replaceChildren would write null as text
     code.replaceChildren(...(ed.own ? [] : [seg('코드', WM_CODE, ed.code || 'none', (k) => { ed.code = k; })]));
-    url.hidden = !!ed.own || ed.code !== 'clone';
+    chips.replaceChildren(...(ed.subfolders || []).map((s) => el('span', {}, s, el('button', { class: 'x', 'aria-label': `${s} 빼기`, 'data-tip': '이 하위 폴더 빼기', onclick: () => { ed.subfolders = ed.subfolders.filter((x) => x !== s); changed(); } }, wmIco('x')))));
+    more.hidden = !!ed.own; url.hidden = !!ed.own || ed.code !== 'clone';
+    where.hidden = !pl.create; where.replaceChildren(wmIco('dir'), `${shortPath(pl.root)} 에 ${pl.rootMissing ? '폴더와 ' : ''}WORKMAP.md 를 새로 만듭니다`);
+    if (ses && follow) { ed.session.name = ed.name; if (ses !== document.activeElement) ses.value = ed.name; }
+    task?.draw(pl.info, was, { doc: pl.doc, folder: pl.folder });
     bare.hidden = !!m.title || !sesOn(); make.textContent = sesOn() ? '만들고 세션 시작' : '만들기';
   };
-  const go = (session) => answer(m, true, Object.fromEntries(['name', 'folder', 'own', 'category', 'parent', 'subfolders', 'note', 'code', 'url', 'session'].map((k) => [k, k === 'session' ? (session && sesOn() ? { name: ed.session.name.trim() || ed.name, prompt: ed.session.prompt } : null) : ed[k] ?? null])));
+  const go = (session) => answer(m, true, Object.fromEntries(['name', 'folder', 'own', 'category', 'parent', 'subfolders', 'note', 'code', 'url', 'session'].map((k) => [k, k === 'session' ? (session && sesOn() ? { ...ed.session, name: ed.session.name.trim() || ed.name } : null) : ed[k] ?? null])));
   const bare = el('button', { text: '세션 없이 만들기', onclick: () => go(false) }), make = el('button', { class: 'p', onclick: () => go(true) });
   const acts = [el('button', { text: '취소', onclick: () => answer(m, false) }), bare, make];
-  const changed = () => { draw(); clearTimeout(timer); timer = setTimeout(async () => { // 다시 계산이 막히면 (이미 있는 폴더 · 잘못된 이름) 사유를 보이고 누를 수 없게
-    const n = ++seq, empty = !ed.name.trim() || !ed.folder, r = await api.workmapPlan(m.plan.root, ed).catch((e) => ({ error: e.message })); if (n !== seq) return;
-    if (m.title && empty) { // 「새 업무」를 아직 채우는 중: 오류가 아니라 미리보기
-      err.hidden = true; flow.classList.remove('stale'); make.disabled = true; pl = wmBlank(pl, ed); whereSet(pl); draw(); return;
-    }
-    err.hidden = !r?.error; err.textContent = r?.error || ''; flow.classList.toggle('stale', !!r?.error);
+  const changed = () => { draw(); for (const b of acts.slice(1)) b.disabled = true; clearTimeout(timer); const n = ++seq; timer = setTimeout(async () => { // 다시 계산이 막히면 (이미 있는 폴더 · 잘못된 이름) 사유를 보이고 누를 수 없게
+    const empty = !ed.name.trim() || !ed.folder, r = await api.workmapPlan(m.plan.root, ed).catch((e) => ({ error: e.message })); if (n !== seq) return;
+    if (m.title && empty) { err.hidden = true; pl = wmBlank(pl, ed); draw(); return; } // 「새 업무」를 아직 채우는 중: 오류가 아니다
+    err.hidden = !r?.error; err.textContent = r?.error || '';
     for (const b of acts.slice(1)) b.disabled = !!r?.error;
-    if (r && !r.error) { pl = m.plan = { ...r, root: m.plan.root }; whereSet(pl); draw(); }
+    if (r && !r.error) { pl = m.plan = { ...r, root: m.plan.root }; draw(); }
   }, 250); };
   draw(); if (m.title) make.disabled = true;
-  const card = el('div', { class: 'ccmy-msg confirm wmr' }, head, top, flow, where, err,
-    el('div', { class: 'wmr-ctl' }, field('이름', ed.name || '', (v) => { ed.name = v; }, { ph: '사람이 읽는 이름' }), field('폴더', ed.folder || '', (v) => { ed.folder = v.trim(); }, { mono: true, ph: '영문 소문자 · 숫자 · 하이픈' }), more, code, url,
-      ed.session && !m.title ? field('세션', ed.session.name, (v) => { ed.session.name = v; }) : null, ed.session ? field('첫 지시', ed.session.prompt, (v) => { ed.session.prompt = v; }, { area: true, ph: '비워 두면 세션 없이 만듭니다' }) : null),
-    el('div', { class: 'wmr-lock' }, '이미 있는 폴더 · 줄은 덮어쓰지 않습니다 · 개인 폴더는 WORKMAP.md 에 넣지 않습니다'),
+  const card = el('div', { class: 'ccmy-msg confirm wmr' }, head,
+    ...(ed.session ? pcWho(m.opts || {}, ed.session.model, (v) => { ed.session.model = v; }) : []),
+    ed.session ? pcSec(2, '어디에') : null, where, top,
+    field('이름', ed.name || '', (v) => { ed.name = v; }, { ph: '사람이 읽는 이름' }), field('폴더', ed.folder || '', (v) => { ed.folder = v.trim(); }, { mono: true, ph: '영문 소문자 · 숫자 · 하이픈' }),
+    ses ? pcRow('세션 이름', ses) : null, more, code, url, err,
+    ...(task ? [pcSec(3, '할 일', '이름과 폴더는 적지 않아도 됩니다'), task.node] : []),
+    el('div', { class: 'wmr-lock' }, 'WORKMAP.md 에 한 줄을 더합니다 (개인 폴더는 빼고) · 이미 있는 폴더 · 줄은 덮어쓰지 않습니다'),
     el('div', { class: 'ccmy-acts' }, ...acts));
   WM_LIVE.set(m, card);
   return card;
 }
 // 업무 건 화면의 「새 업무」 · 「하위 건」: CCMy 와 같은 카드를 빈 채로 창에 띄우고, 누르면 모델 없이 바로 만든다. 끝나면 같은 결과 카드
 const wmBlank = (pl, ed) => { const up = WM.data.items.find((x) => x.name === ed.parent), folder = ed.folder || '폴더-이름', cat = up?.cat || ed.category;
-  return { ...pl, own: ed.own, name: ed.name.trim() || '이름 없음', folder, cat, catTitle: ed.own ? '개인 폴더' : up?.catTitle || WM_CATS.find(([k]) => k === cat)[1], parent: up?.name || null, subs: ed.subfolders || [], code: null, doc: ed.own ? folder : `${up ? up.docs[0] : `biz/${cat}`}/${folder}` }; };
+  return { ...pl, info: null, own: ed.own, name: ed.name.trim() || '이름 없음', folder, cat, catTitle: ed.own ? '개인 폴더' : up?.catTitle || WM_CATS.find(([k]) => k === cat)[1], parent: up?.name || null, subs: ed.subfolders || [], code: null, doc: ed.own ? folder : `${up ? up.docs[0] : `biz/${cat}`}/${folder}` }; };
 function wmNew(parent) {
   const d = WM.data, dlg = $('#dlg-work'), inp = { name: '', folder: '', category: 'internal', ...(parent ? { parent } : {}), session: { name: '', prompt: '' } };
-  const m = { state: 'ask', title: parent ? '하위 건 추가' : '새 업무', inp, plan: wmBlank({ root: d.root, create: !d.exists, parents: d.items.filter((x) => x.docs.length).map((x) => ({ name: x.name, catTitle: x.catTitle })) }, inp) };
+  const o = ccmyNewOpts(), m = { state: 'ask', title: parent ? '하위 건 추가' : '새 업무', inp, opts: String(o.profile || '').startsWith('@') ? { ...o, profile: '', model: '' } : o, plan: wmBlank({ root: d.root, create: !d.exists, parents: d.items.filter((x) => x.docs.length).map((x) => ({ name: x.name, catTitle: x.catTitle })) }, inp) };
   let busy = false;
   const card = wmWorkCard(m, async (_m, ok, p) => {
     if (busy) return; if (!ok) return dlg.close();

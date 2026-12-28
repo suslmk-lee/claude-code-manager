@@ -461,6 +461,7 @@ const ccmyDeps = {
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
 ipcMain.handle('ccmy:send', (_e, { text, model, conv, images }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model, images));
+ipcMain.handle('ccmy:startPlan', (_e, { folder, handoff }) => ccmy.startPlan({ folder, handoff }, null, ccmyDeps)); // 새 세션 카드에서 폴더를 고칠 때마다
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
 ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));

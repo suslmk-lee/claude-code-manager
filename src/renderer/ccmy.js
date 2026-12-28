@@ -1,5 +1,5 @@
 'use strict';
-/* global S, $, el, LOOK, needsInput, activity, openSession, api, mdBody, wmWorkCard, wmWorkDone, closeTab, loadSessions */
+/* global S, $, el, LOOK, needsInput, activity, openSession, api, mdBody, wmWorkCard, wmWorkDone, pcStartCard, closeTab, loadSessions */
 // CCMy: the floating agent in the corner. 대화: a conversation with the agent in src/ccmy.js, which can list sessions, read
 // them, bring one on screen and — after a 보내기 click here — type into one. An alert (needs input / finished) is handed to
 // the agent as an "[이벤트]" message, so it reads the session and says what is going on instead of just relaying the alert.
@@ -530,7 +530,7 @@ async function ccmyAsk(text = ccmyInput.value.trim(), pics = ccmyAtt.list.slice(
   ccmyInput.value = ''; ccmyInput.style.height = ''; ccmyAtt.clear();
   let files = ''; // it sees the pictures; the paths are for a session it hands the work to
   if (pics.length) try { files = `\n\n[사진 파일 :: 세션에 맡길 때는 이 경로를 함께 적는다]\n${(await Promise.all(pics.map((p) => api.saveImage(p.dataUrl, 'only')))).join('\n')}`; } catch { /* seen, not kept as files */ }
-  for (const c of CCMY.msgs) if (c.who === 'confirm' && c.kind === 'work' && c.state === 'ask') { c.state = 'no'; api.ccmyConfirm(c.id, false, { talk: true }); } // 「말로 고쳐도 됩니다」: the card steps aside so the message reaches CCMy
+  for (const c of CCMY.msgs) if (c.who === 'confirm' && (c.kind === 'work' || c.start) && c.state === 'ask') { c.state = 'no'; api.ccmyConfirm(c.id, false, { talk: true, now: c.edit }); } // 「말로 고쳐도 됩니다」: the card steps aside so the message reaches CCMy
   CCMY.msgs.push({ who: 'me', text: [text, pics.length ? `(사진 ${pics.length}장)` : ''].filter(Boolean).join('\n') }); CCMY.stick = true;
   text = (text || '이 사진을 봐 주세요.') + files;
   const briefs = CCMY.briefs.splice(0);
@@ -547,7 +547,7 @@ api.onCcmyEvent((m) => {
     { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) { const [t] = CCMY.turns.splice(i, 1); if (t.link) ccmyLeadFree(t.link); } } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
     if (m.is_error) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
-  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' ? { plan: m.plan, inp: m.inp } : {}) });
+  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' || m.kind === 'start' ? { plan: m.plan, start: m.start, opts: m.opts, inp: m.inp } : {}) });
   else if (m.type === 'work_done') { const { type, conv, ...r } = m; CCMY.msgs.push({ who: 'work', ...r, at: Date.now() }); } // 업무 등록 결과 카드 (renderer/workmap.js)
   else if (m.type === 'confirm_cancelled') { const c = CCMY.msgs.find((x) => x.who === 'confirm' && x.id === m.id); if (c) c.state = 'no'; }
   else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const req = m.type === 'closed' ? CCMY.closing[m.conv] : 0, cut = req && Date.now() - req < 10000 ? req : 0; delete CCMY.closing[m.conv]; const old = (t) => t.conv === m.conv && !(cut && t.at > cut); // asked after a reset: belongs to the new conversation
@@ -599,6 +599,7 @@ function ccmyThreadRender() {
     : m.who === 'auto' ? el('div', { class: 'ccmy-msg confirm auto' }, el('div', { class: 'ccmy-confirm-head' }, el('b', { text: m.name }), m.lead ? ` 세션에 조율 지시 (${m.n}/${m.max})` : m.chain ? ` 세션에 연결 전송 (${m.chain} 완료)` : ` 세션에 자동 전송 (${m.n}/${m.max})`), el('pre', { text: m.text }), el('div', { class: 'ccmy-acts' }, go(m.sessionId), CCMY.auto.has(m.sessionId) ? el('button', { text: '이어서 진행 끄기', onclick: () => ccmyAutoOff(m.sessionId, '사용자가 껐습니다') }) : null))
     : m.who === 'work' ? wmWorkDone(m)
     : m.who === 'confirm' && m.kind === 'work' ? wmWorkCard(m, answer)
+    : m.who === 'confirm' && m.start && m.state === 'ask' ? pcStartCard(m, answer)
     : m.who === 'confirm' ? el('div', { class: 'ccmy-msg confirm' }, el('div', { class: 'ccmy-confirm-head' }, CCMY_CARD[m.kind]?.[0] || '', el('b', { text: m.kind === 'remember' ? m.name.split('/').pop() : m.name }), (CCMY_CARD[m.kind] || CCMY_CARD.send)[1]), el('pre', { text: m.text }),
       m.state === 'ask' ? el('div', { class: 'ccmy-acts' }, CCMY_CARD[m.kind]?.[4] ? el('button', { class: 'p', text: CCMY_CARD[m.kind][4], onclick: () => answer(m, true, null, true) }) : null, el('button', { class: CCMY_CARD[m.kind]?.[4] ? '' : 'p', text: (CCMY_CARD[m.kind] || CCMY_CARD.send)[2], onclick: () => answer(m, true) }), el('button', { class: 'g', text: '취소', onclick: () => answer(m, false) }))
         : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }),

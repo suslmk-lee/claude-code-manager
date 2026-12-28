@@ -1480,22 +1480,20 @@ button.wm-x { width:34px; height:34px; padding:0; border-radius:50%; background:
 .wmr-head small { display:block; color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .wmr-ic { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--fg); color:var(--bg); }
 .wmr-need { flex:none; height:22px; padding:0 9px; border-radius:999px; display:inline-flex; align-items:center; font-size:11px; font-weight:600; background:color-mix(in srgb, var(--warn) 17%, transparent); color:var(--warn); }
-.wmr-flow { display:grid; grid-template-columns:minmax(0, 1fr) 28px minmax(0, 1.45fr); align-items:center; margin:12px 0 6px; transition:opacity .15s; } .wmr-flow.stale { opacity:.45; }
-.wmr-node { padding:10px 11px; border-radius:14px; background:var(--fg); color:var(--bg); min-width:0; }
-.wmr-node b { display:block; font-size:12.5px; line-height:1.3; overflow-wrap:anywhere; } .wmr-node small { display:block; font-size:10.5px; opacity:.7; margin-top:2px; overflow-wrap:anywhere; }
-.wmr-node .k { display:inline-block; margin-top:7px; padding:0 8px; height:19px; line-height:19px; border-radius:999px; background:var(--bg); color:var(--fg); font-size:10.5px; font-weight:600; }
-.wmr-lines { width:28px; overflow:visible; } .wmr-lines path { fill:none; stroke:var(--line2); stroke-width:1.4; stroke-dasharray:2 4; stroke-linecap:round; } .wmr-lines path.hi { stroke:var(--acc); stroke-width:2.4; stroke-dasharray:none; }
-.wmr-leaves { display:flex; flex-direction:column; gap:6px; min-width:0; }
-.wmr-leaf { height:30px; padding:0 10px; border-radius:999px; border:1px solid var(--line); background:var(--panel); display:flex; align-items:center; gap:6px; min-width:0; }
-.wmr-leaf .wm-ico { width:13px; height:13px; color:var(--dim); } .wmr-leaf b { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-.wmr-leaf small { flex:1 1 0; text-align:right; color:var(--dim); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; } /* basis 0: the hint takes what the name leaves */
-.wmr-leaf.hi { background:var(--acc); border-color:var(--acc); color:var(--on-acc, #fff); } .wmr-leaf.hi .wm-ico, .wmr-leaf.hi small { color:inherit; opacity:.8; }
-html :is(#ccmy, #dlg-work) .wmr-leaf button.x { all:unset; margin:0 -6px 0 auto; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; cursor:pointer; color:var(--dim); flex:none; }
-html :is(#ccmy, #dlg-work) .wmr-leaf button.x:hover { background:var(--hover); color:var(--fg); } .wmr-leaf button.x .wm-ico { width:11px; height:11px; }
 .wmr-err { margin:4px 0; padding:7px 10px; border-radius:10px; font-size:11.5px; color:var(--bad); background:color-mix(in srgb, var(--bad) 10%, transparent); }
 .wmr-ctl { display:flex; flex-direction:column; }
+.wmr-sec { display:flex; align-items:center; gap:7px; margin:14px 0 4px; font-size:12.5px; } .wmr-sec i { width:18px; height:18px; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--hover); font-style:normal; font-size:10.5px; font-weight:600; }
+.wmr-sec small { color:var(--dim); font-size:11px; min-width:0; }
+.wmr-subs { flex:1; min-width:0; display:flex; flex-wrap:wrap; gap:5px; } .wmr-subs .wmr-in { flex:1 1 130px; } .wmr-chips { display:contents; }
+.wmr-chips > span { display:inline-flex; align-items:center; gap:3px; padding:0 5px 0 10px; height:30px; border-radius:10px; background:var(--panel); font-size:12px; }
+html :is(#ccmy, #dlg-work) .wmr-chips button.x { all:unset; width:18px; height:18px; border-radius:50%; display:grid; place-items:center; cursor:pointer; color:var(--dim); } html :is(#ccmy, #dlg-work) .wmr-chips button.x:is(:hover, :focus-visible) { background:var(--hover); color:var(--fg); } .wmr-chips .wm-ico { width:10px; height:10px; }
+.wmr-fresh { flex:none; align-self:center; color:var(--dim); font-size:11px; }
+.wmr-task { display:flex; flex-direction:column; } .wmr-task textarea.wmr-in { flex:none; width:100%; border-radius:12px; } .wmr-task textarea.wmr-in:has(+ .wmr-info:not([hidden])) { border-radius:12px 12px 0 0; }
+.wmr-info { padding:8px 11px; border-radius:0 0 12px 12px; background:color-mix(in srgb, var(--ok) 11%, var(--bg)); font-size:11.5px; } .wmr-info[hidden], .wmr-old[hidden], .wmr-root[hidden] { display:none; } .wmr-info > small { color:var(--ok); font-size:11px; }
+.wmr-info > div { display:flex; gap:8px; margin-top:3px; } .wmr-info span { width:54px; flex:none; color:var(--dim); } .wmr-info p { margin:0; min-width:0; max-height:7em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.wmr-old { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; padding:7px 10px; border-radius:10px; font-size:11.5px; color:var(--warn); background:color-mix(in srgb, var(--warn) 12%, transparent); } .wmr-old button { margin-left:auto; }
 .wmr-row { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-top:1px solid color-mix(in srgb, var(--line) 70%, transparent); }
-.wmr-row[hidden] { display:none; } .wmr-row > label { width:44px; flex:none; padding-top:6px; color:var(--dim); font-size:11.5px; }
+.wmr-row[hidden] { display:none; } .wmr-row > label { width:56px; flex:none; padding-top:6px; color:var(--dim); font-size:11.5px; }
 #dlg-work { width:540px; padding:10px; } #dlg-work .ccmy-msg.confirm.wmr { border:0; background:none; max-height:calc(100vh - 90px); overflow:auto; } #dlg-work .wmr-row > label, #dlg-work .wmr-tile label { margin:0; } #dlg-work .wmr-tile label { color:inherit; } #dlg-work .wmr-in { margin:0; } .wmr.busy { opacity:.55; }
 .wmr-seg { display:inline-flex; flex-wrap:wrap; gap:2px; padding:2px; border-radius:999px; background:var(--panel); }
 html :is(#ccmy, #dlg-work) .wmr-seg button { all:unset; height:24px; padding:0 10px; border-radius:999px; display:inline-flex; align-items:center; color:var(--dim); font-size:11.5px; cursor:pointer; white-space:nowrap; }
