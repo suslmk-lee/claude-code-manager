@@ -84,6 +84,7 @@ async function info() {
     tailscale: tailscaleIp(),
     platform: process.platform, hostname: os.hostname(), user: os.userInfo().username, home: os.homedir(), node: process.version,
     claude: data.findClaude(), cliVersion: await data.cliVersion(), path: hostPath(), daemon: await daemonState(),
+    clis: { codex: require('./codex').bin(), agy: require('./agy').bin(), samcode: require('./samcode').bin() }, // 꺼진 대화의 이어가기 (machines.js ptySpec)
     profiles: data.profiles().map(({ id, name, dir, model }) => ({ id, name, dir, model })),
   };
 }

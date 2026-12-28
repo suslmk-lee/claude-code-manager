@@ -77,13 +77,7 @@
       <input type="hidden" id="new-mode" value="bg"> <!-- bg · chat · team · samanda · codex · agy · samcode: 누구로 + 실행 방식 -->
       <div class="ns-head"><span class="ns-ic"><span class="ic-plus"></span></span><div><h3>새 세션</h3><small id="new-sum"></small></div></div>
       <div class="ns-sec">누구로</div>
-      <div class="ns-who" id="new-who">
-        <button type="button" data-w="claude"><span class="wic"><img src="who-icons/claude.png" alt=""></span><span class="radio"></span><b>Claude</b><small>프로필 · 세 가지 방식</small></button>
-        <button type="button" data-w="samanda" hidden><span class="wic"><img src="who-icons/samanda.png" alt="" class="round"></span><span class="radio"></span><b>SAMANDA</b><small>게이트웨이 프로필</small></button>
-        <button type="button" data-w="codex" hidden><span class="wic"><img src="who-icons/codex.png" alt=""></span><span class="radio"></span><b>Codex</b><small>OpenAI CLI</small></button>
-        <button type="button" data-w="samcode" hidden><span class="wic"><img src="who-icons/samcode.png" alt=""></span><span class="radio"></span><b>samanda-code</b><small>SAMANDA CLI</small></button>
-        <button type="button" data-w="agy" hidden><span class="wic"><img src="who-icons/agy.png" alt=""></span><span class="radio"></span><b>agy</b><small>Antigravity CLI</small></button>
-      </div>
+      <div class="ns-who" id="new-who"><!-- app.js :: agents.js 의 AI 마다 카드 하나 --></div>
       <div class="ns-row top"><span class="cap">실행 방식</span><div>
         <span class="seg" id="new-run"><button type="button" data-m="bg">백그라운드</button><button type="button" data-m="chat">챗</button><button type="button" data-m="team" hidden>협업</button></span>
         <span class="ns-fixed" id="new-run-fixed" hidden><span class="ic-lock"></span>터미널 탭</span>
@@ -238,6 +232,7 @@
   <script src="notebody.js"></script>
   <script src="cleanup.js"></script>
   <script src="family.js"></script>
+  <script src="agents.js"></script>
   <script src="app.js"></script>
   <script src="termlook.js"></script>
   <script src="settings.js"></script>

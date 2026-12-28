@@ -670,6 +670,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   index line in sync (rewritten only when name/description change, removed on delete). ＋ next to the project
   filter creates a new memory (project, slug, type, one-line description) with the same frontmatter Claude Code
   writes, adds the index line, and opens it in the editor.
+- **AI 연결** (12/28) — `src/renderer/agents.js` is the one table of the AIs (name, card and tab texts, start · permission · resume
+  arguments); the 새 세션 cards, badges, tab logos and terminal arguments come from it, and `data.js` `CLIS` holds their transcript
+  readers (same functions each). `docs/ai-connection-standard.md` is what an AI has to provide; loading packages from outside is not
+  built yet. A 원격 PC's stopped Codex · agy · samanda-code conversation resumes with that PC's own program (`host.js` info `clis`).
 - **새 세션** — 누구로 (cards: Claude · SAMANDA · Codex · agy · samanda-code, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
   챗 · 협업; the others always run in a terminal tab, shown as a fixed 「터미널 탭」 with why) → folder · 프로필 · name →
   세부 설정 (folded each time, its one-line summary beside it) → first prompt; the header line and the start button say

@@ -268,4 +268,4 @@ async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], li
   await new Promise((res, rej) => require('child_process').execFile(cmd ? `"${exe}"` : exe, [...args, sessionId], { timeout: 30000, shell: cmd }, (e, out, err) => (e ? rej(new Error(`${label} 삭제 실패: ${String(err || out || e.message).trim().slice(-300)}`)) : res())));
   return true;
 }
-module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, trustArgs, models, account, isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, trustArgs, models, account, isCodex, owns: isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };

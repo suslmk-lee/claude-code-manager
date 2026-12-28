@@ -146,4 +146,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
 const changed = (n) => /^(conversation_summaries\.db(?!-shm)|jetbox_summaries_proto\.pb)/.test(n || '');
 // agy's folder trust: the folders it was told to trust (settings.json trustedWorkspaces, written by agy on 「Yes, I trust this folder」)
 function trusts(dir) { try { return (JSON.parse(fs.readFileSync(path.join(HOME, 'settings.json'), 'utf8')).trustedWorkspaces || []).includes(path.resolve(dir)); } catch { return false; } }
-module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, listSessions, find, ingestTurn, ingest, trusts };
+module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, owns: isAgy, listSessions, find, ingestTurn, ingest, trusts };

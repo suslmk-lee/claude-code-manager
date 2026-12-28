@@ -148,7 +148,7 @@ case "$prev" in
   me@wrong.local) echo "Host key verification failed." >&2; exit 255;;
 esac
 case "$last" in
-  *host.js*exec*|*exec*host.js*) while read -r l; do id=$(echo "$l" | sed 's/.*"id":\\([0-9]*\\).*/\\1/'); echo "{\\"id\\":$id,\\"ok\\":true,\\"result\\":{\\"user\\":\\"me\\",\\"path\\":\\"/bin\\",\\"claude\\":\\"claude\\",\\"profiles\\":[],\\"tailscale\\":\\"100.64.0.7\\"}}"; done;;
+  *host.js*exec*|*exec*host.js*) while read -r l; do id=$(echo "$l" | sed 's/.*"id":\\([0-9]*\\).*/\\1/'); echo "{\\"id\\":$id,\\"ok\\":true,\\"result\\":{\\"user\\":\\"me\\",\\"path\\":\\"/bin\\",\\"claude\\":\\"claude\\",\\"clis\\":{\\"codex\\":\\"/r/codex\\"},\\"profiles\\":[],\\"tailscale\\":\\"100.64.0.7\\"}}"; done;;
   *stamp*2*) echo /usr/bin/node; echo;;
   *) cat > /dev/null;;
 esac
@@ -164,6 +164,9 @@ esac
     assert.ok(calls.slice(1).every((l) => /HostKeyAlias=\[a\.local\]:2222 (-tt )?me@b\.lan/.test(l)));
     const spec = machines.ptySpec('@air', ['attach', 'x']).args; // the terminal takes the same way
     assert.ok(spec.includes('HostKeyAlias=[a.local]:2222') && spec.at(-2) === 'me@b.lan');
+    assert.match(machines.ptySpec('@air/codex', ['resume', 'x'], '/w').args.at(-1), /'?\/r\/codex'? '?resume/); // that PC's Codex, not its Claude
+    assert.doesNotMatch(machines.ptySpec('@air/codex', [], '/w', true).args.at(-1), /codex/); // the 셸 panel stays a shell
+    assert.throws(() => machines.ptySpec('@air/agy', ['--conversation', 'x']), /agy 실행 파일/);
     machines.retarget('air', 'me@a.local, me@wrong.local');
     m = await until(() => machines.list()[0].status === 'error');
     assert.match(m.error, /다른 PC/); assert.equal(m.at, '');

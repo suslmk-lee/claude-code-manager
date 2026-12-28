@@ -322,7 +322,7 @@ const ptyLast = new Map();    // ptyId → { at, sawPrompt }
 function openPty(args, cwd, cols, rows, shell = false, profile) {
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
-  const tool = { codex: codex.bin, agy: agy.bin, samcode: samcode.bin }[profile]; // Codex · agy 탭 (src/codex.js · src/agy.js)
+  const tool = { codex, agy, samcode }[profile]?.bin; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
   if (profile === 'codex' && !shell && exe) args = [...codex.skillDescArgs(), ...(data.trusts(cwd || '', { up: true }) ? codex.trustArgs(cwd) : []), ...args]; // its model sees what each skill is for (ccm-browser)
   if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);

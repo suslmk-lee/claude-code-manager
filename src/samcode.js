@@ -108,4 +108,4 @@ async function remove(id) {
   await fsp.rm(f);
   return true;
 }
-module.exports = { HOME, SESSIONS, RUN, bin, promptArg, models, isSamcode, listSessions, find, remove, ingestTurn, ingest, short };
+module.exports = { HOME, SESSIONS, RUN, bin, promptArg, models, isSamcode, owns: isSamcode, listSessions, find, remove, ingestTurn, ingest, short };

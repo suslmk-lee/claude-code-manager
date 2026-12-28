@@ -443,7 +443,7 @@ const respawnAll = async () => { // every profile's daemon
 };
 
 async function listSessions() {
-  const all = await Promise.all([...profiles().map(listProfileSessions), codex.listSessions().catch(() => []), agy.listSessions().catch(() => []), samcode.listSessions().catch(() => [])]);
+  const all = await Promise.all([...profiles().map(listProfileSessions), ...CLIS.map((c) => c.listSessions().catch(() => []))]);
   return all.flat().sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity));
 }
 async function listProfileSessions(p) {
@@ -573,8 +573,10 @@ function ingest(line, s) {
 }
 
 const { streamLines } = codex;
+// Claude 가 아닌 AI 의 대화 :: 셋이 같은 함수를 가진다 — owns(파일) · listSessions · find · ingest (통계) · ingestTurn (차례)
+const CLIS = [codex, agy, samcode], cliOf = (file) => CLIS.find((c) => c.owns(file));
 async function scanFrom(file, s) {
-  const one = codex.isCodex(file) ? (line) => codex.ingest(line, s, addUsage, bucket, localDay) : agy.isAgy(file) ? (line) => agy.ingest(line, s, addUsage, bucket, localDay) : samcode.isSamcode(file) ? (text) => samcode.ingest(text, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
+  const cli = cliOf(file), one = cli ? (text) => cli.ingest(text, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
   s.offset = await streamLines(file, s.offset, one);
   return s;
 }
@@ -729,10 +731,11 @@ async function findTranscript(sessionId) {
       if (fs.existsSync(f)) return f;
     }
   }
-  return (await codex.find(sessionId)) || (await agy.find(sessionId)) || samcode.find(sessionId);
+  for (const c of CLIS) { const f = await c.find(sessionId); if (f) return f; }
+  return null;
 }
 // 대화 파일 한 줄 → 차례 (Claude · Codex · agy)
-const turnReader = (file, turns, ctx) => codex.isCodex(file) ? (line) => codex.ingestTurn(line, turns, ctx) : agy.isAgy(file) ? (line) => agy.ingestTurn(line, turns) : samcode.isSamcode(file) ? (text) => samcode.ingestTurn(text, turns, ctx) : (line) => ingestTurn(line, turns, ctx);
+const turnReader = (file, turns, ctx) => { const cli = cliOf(file); return cli ? (text) => cli.ingestTurn(text, turns, ctx) : (line) => ingestTurn(line, turns, ctx); };
 // 폰 원격 (remote.js lastAsk) :: 대화 파일 끝 (기본 256KB) 의 차례만, 글은 자르지 않는다 (loadTurns 의 clip 은 긴 답의 끝 질문을 잘라 버림).
 // 15초마다 세션 수만큼 불리므로 경로 · 크기 · 시각이 그대로면 캐시를 돌려준다
 const TAIL_CACHE = new Map(); // sessionId → { file, size, mtime, bytes, turns }

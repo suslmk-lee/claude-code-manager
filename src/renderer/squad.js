@@ -6,8 +6,8 @@ const SQ = { msgs: [], fold: localStorage.getItem('squadFold') === '1', key: '',
 const kidsOf = (id) => S.sessions.filter((x) => x.madeBy && x.madeById === id && x.sessionId !== id).sort((a, b) => (a.madeAt || 0) - (b.madeAt || 0));
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
 const SQ_SAY = { need: '입력 대기', work: '작업 중', done: '완료', idle: '쉬는 중', off: '꺼짐' };
-const sqCli = (x) => (isCodex(x) ? 'Codex' : isAgy(x) ? 'agy' : isSamcode(x) ? 'samanda-code' : x.profile === 'samanda' ? 'SAMANDA' : 'Claude');
-const sqLogo = (cli) => `who-icons/${cli === 'samanda-code' ? 'samcode' : cli.toLowerCase()}.png`; // the 새 세션 「누구로」 card icons
+const sqCli = (x) => AGENTS[cliKey(x)].name;
+const sqLogo = (cli) => `who-icons/${AGENTS[cli] ? cli : Object.keys(AGENTS).find((k) => AGENTS[k].name === cli) || 'claude'}.png`; // by id or name :: the 새 세션 「누구로」 card icons
 const sqAct = (x, st) => {
   const d = x.job?.detail || x.lastPrompt || x.job?.intent || '';
   return String(st === 'need' ? `? ${x.job?.needs || d || '답을 기다립니다'}` : st === 'work' ? `▸ ${d || '작업 중'}` : st === 'done' ? `✓ ${d || '끝났습니다'}`
@@ -191,7 +191,7 @@ function mapLog() {
 // window. The user edits the rows and starts them, sends the maker a memo to plan again, or cancels; × leaves it waiting on that
 // session's 「편성」 button above its terminal (planBtn), which otherwise asks the session for a plan (the user's goal, typed in)
 const PL = { list: [], cur: null };
-const PL_CLI = { claude: 'Claude', codex: 'Codex', agy: 'agy', samanda: 'SAMANDA' };
+const PL_CLI = Object.fromEntries(['claude', 'codex', 'agy', 'samanda'].map((k) => [k, AGENTS[k].name])); // ccm-send plan 이 만들 수 있는 것 (samanda-code 는 아직)
 const PL_ICON = '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h7.6M6 8.2v4.3a5.5 5.5 0 0 0 5.5 5.5h4.3"/>';
 const plOf = (id) => PL.list.filter((p) => p.lead.sessionId === id);
 api.onPlanShow((p) => {

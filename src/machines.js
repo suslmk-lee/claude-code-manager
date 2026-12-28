@@ -180,9 +180,11 @@ function ptySpec(profile, args, cwd, shell) {
   const h = byProfile(profile), m = h && M.get(h.name);
   if (!h) return null;
   if (!m?.info) throw new Error(`원격 PC ${h.name} 에 연결되어 있지 않습니다`);
-  const p = m.info.profiles.find((x) => x.id === h.profile);
+  const p = m.info.profiles.find((x) => x.id === h.profile), cli = !shell && ['codex', 'agy', 'samcode'].includes(h.profile); // '@이름/codex' :: 그 PC 의 Codex 대화
+  const exe = cli ? m.info.clis?.[h.profile] : m.info.claude;
+  if (!shell && !exe) throw new Error(`원격 PC ${h.name} 에서 ${h.profile} 실행 파일을 찾지 못했습니다`);
   const env = [`PATH=${q(m.info.path)}`, ...(p && p.id !== 'default' ? [`CLAUDE_CONFIG_DIR=${q(p.dir)}`] : [])].join(' ');
-  const cmd = `${cwd ? `cd ${q(cwd)} 2>/dev/null; ` : ''}exec env ${env} ${shell ? '"$SHELL" -l' : [m.info.claude, ...args].map(q).join(' ')}`;
+  const cmd = `${cwd ? `cd ${q(cwd)} 2>/dev/null; ` : ''}exec env ${env} ${shell ? '"$SHELL" -l' : [exe, ...args].map(q).join(' ')}`;
   return { bin: SSH, args: ['-tt', ...dest(m), cmd] };
 }
 
