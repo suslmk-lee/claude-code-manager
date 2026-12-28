@@ -1,5 +1,5 @@
 'use strict';
-/* global LAB_ON, moreMenu, openLook, ONLY, onlySess, onlyPane, $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
+/* global ccmyChar, ccmyIcon, LAB_ON, moreMenu, openLook, ONLY, onlySess, onlyPane, $, el, S, api, cur, shortPath, renderDetail, renderAddr, renderTabs, loadSessions */
 // Right-hand browser pane per session: tabs, each a persistent <webview> in its own box (never re-attached, only shown or
 // hidden), two of them at once (나란히), an element picker, and picked-element chips that ride along with the next chat
 // message or get pasted into the terminal.
@@ -129,9 +129,9 @@ async function keyCard(t) {
 function brNewTab(b, url, bg) {
   const t = { b, url, title: '', console: [] };
   const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
-  // while Claude works this page (a turning net round its edge) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
+  // while Claude works this page (light running round its edge) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
   const lock = el('div', { class: 'lock', 'data-tip': '누르면 직접 조작합니다 (그동안 Claude 는 기다림)', onmousedown: (e) => { e.preventDefault(); b.mode = 'user'; renderAgent(b); renderTabs(); v.focus(); } },
-    el('i', { class: 'net' }), el('span', { class: 'tag' }, svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>'), 'CCM 이 조작 중'));
+    el('i', { class: 'edge' }), ...['t', 'r', 'b', 'l'].map((x) => el('i', { class: `flow ${x}` })), el('span', { class: 'tag' }, el('i'), 'CCM 이 조작 중'));
   t.w = el('div', { class: 'tabv hidden' }, v, lock);
   const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
   const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
@@ -287,7 +287,7 @@ function renderToolbar(b) {
 }
 
 // ---- 브라우저 조작 (실험 기능 'browser', src/browserctl.js): main calls these around each ccm-browser command. What Claude does
-// shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), a turning net round the
+// shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), light running round the
 // edge of the page it works (b.tab) with 「CCM 이 조작 중」, and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
 const AGENT_IDLE = 15000; // no command for this long: the glow, cursor and bar go
 const driving = (b) => !!b && !b.mode && !!b.agent && (b.busy || Date.now() - b.agent.at < AGENT_IDLE);
@@ -301,13 +301,14 @@ function renderAgent(b) {
     if (mine && document.activeElement === x.view) x.view.blur();
   }
   let c = $('#br-cursor');
-  if (!c) { c = el('div', { id: 'br-cursor' }); c.innerHTML = '<i class="halo"></i><i class="ripple"></i><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.6 1.6-3.1 6.4z"/></svg><span class="tip"></span>'; views.append(c); }
+  if (!c) { c = el('div', { id: 'br-cursor' }); c.innerHTML = '<i class="halo"></i><i class="ripple"></i><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.6 1.6-3.1 6.4z"/></svg><span class="tip"><b></b></span>'; views.append(c); }
   c.hidden = !on || !vis(t);
   if (!c.hidden) {
     const w = t.w.clientWidth, h = t.w.clientHeight, x = b.cx ?? w / 2, y = b.cy ?? h / 2; // page coordinates, in its half under 나란히
     c.style.transform = `translate(${Math.round(t.w.offsetLeft + x)}px, ${Math.round(t.w.offsetTop + y)}px)`;
     c.classList.toggle('left', x > w - 240); c.classList.toggle('up', y > h - 150); // the bubble stays inside the page
-    c.querySelector('.tip').textContent = b.agent.label;
+    c.querySelector('.tip b').textContent = b.agent.label;
+    if (c.dataset.who !== ccmyChar()) { c.dataset.who = ccmyChar(); c.querySelector('.ccmy-ico')?.remove(); c.querySelector('.tip').prepend(ccmyIcon('work')); } // the user's CCMy character rides with the arrow
   }
   $('#br-mini .act').textContent = on ? `${agentName(b.s)} 가 조작 중 · ${b.agent.what}` : b.mode === 'user' ? '내가 조작 중' : b.mode === 'stopped' ? '조작을 멈춤' : '';
   let bar = $('#br-ctl');

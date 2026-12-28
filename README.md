@@ -431,8 +431,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `CLAUDE_CODE_SESSION_ID`. `src/browserctl.js` asks the window for that session's webview (opened if needed; on screen only
   when that session is) and works it through the DevTools Protocol: `snapshot` numbers what can be pressed or typed into,
   clicks and keys are real input events, `shot` saves a PNG under `<userData>/shots`. Logins are the pane's own (`persist:browser`).
-  No confirmations, but it shows: a cursor travels to what Claude presses (dotted halo, a ripple as it clicks, a bubble saying
-  what it does), a coloured net turns round the page's edge with 「CCM 이 조작 중」 while Claude has control, and a bar at the bottom carries 직접 하기 (Claude's commands
+  No confirmations, but it shows: a cursor travels to what Claude presses (a slow halo, a double ripple as it clicks, a bubble with
+  the user's CCMy character saying what it does), a light runs round the page's edge (strong outside, fading inward, so text stays readable) with 「CCM 이 조작 중」 while Claude has control, and a bar at the bottom carries 직접 하기 (Claude's commands
   wait until 「Claude 에게 돌려주기」) and 멈추기 (they refuse until 다시 허용); a tab being driven shows 「▸ 브라우저」. While the
   net shows the page is locked to the user (a clear layer takes the mouse, the page loses key focus) so the two don't act at once;
   a click on it is 직접 하기. Claude's input goes to the page through the protocol, past the layer.
