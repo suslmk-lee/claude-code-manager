@@ -16,6 +16,8 @@ function add(sessionId, f) {
   if (file) try { fs.writeFileSync(file + '.tmp', JSON.stringify(all), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch { /* 띄우기는 됐으니 이번 실행 동안만 기억 */ }
 }
 const list = (sessionId) => (Object.hasOwn(all, sessionId) && Array.isArray(all[sessionId]) ? all[sessionId] : []);
+// CCMy 알림에 작게 붙일 그림: since 뒤에 띄운 것, 같은 파일은 마지막 것만, 최근 3장 (nativeImage 가 읽는 PNG · JPEG)
+const recent = (sessionId, since) => list(sessionId).filter((x, i, l) => x.at > since && /\.(png|jpe?g)$/i.test(x.file) && !l.slice(i + 1).some((y) => y.file === x.file)).slice(-3).map((x) => ({ id: x.id, name: path.basename(x.file) }));
 
 // 확장자가 아니라 내용으로 :: 이름만 그림인 파일은 올리지 않는다
 const typeOf = (b) => (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg'
@@ -42,4 +44,4 @@ async function picture(f, nativeImage) {
   }
   throw new Error('그림을 줄이지 못했습니다. PC 에서 봐 주세요');
 }
-module.exports = { init, add, list, picture, MAX, KEEP };
+module.exports = { init, add, list, recent, picture, MAX, KEEP };

@@ -559,7 +559,7 @@ const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_wai
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     const c = m.message?.content || [], text = c.filter((b) => b.type === 'text').map((b) => b.text).join('').trim(), use = c.find((b) => b.type === 'tool_use');
-    if (text && !ccmyRefusal(text)) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${ccmyPlain(text).replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(ccmyPlain(text).replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
+    if (text && !ccmyRefusal(text)) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; const msg = { who: 'bot', text, sessionId, cap, kind, at: Date.now() }; CCMY.msgs.push(msg); ccmyShown(msg); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${ccmyPlain(text).replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(ccmyPlain(text).replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
     if (use) CCMY.status = CCMY_TOOL[use.name.replace('mcp__ccm__', '')] || '작업 중…';
   } else if (m.type === 'result') {
     const i = CCMY.turns.findIndex((t) => t.conv === m.conv), t = i === -1 ? null : CCMY.turns.splice(i, 1)[0], refused = t && m.is_error && ccmyRefusal(m.result);
@@ -592,6 +592,19 @@ function ccmySuggest(short, text) {
 }
 // confirm cards by kind: [before the bold name, after it, the button, once done, a button that also goes to the session]
 const CCMY_CARD = { send: ['', ' 세션에 보냅니다', '보내기', '보냄'], discard: ['', ' 세션을 없던 일로 합니다', '지우기', '지움'], skill_store: ['스킬 보관함을 잇습니다 · ', '', '잇기', '이음'], skill_keep: ['스킬을 보관함에 올립니다 · ', '', '올리기', '올림'], skill_install: ['스킬을 설치합니다 · ', '', '설치', '설치함'], skill_remove: ['스킬을 뺍니다 · ', '', '빼기', '뺌'], remember: ['지침으로 기억합니다 · ', '', '저장', '저장함 (설정 › CCMy › 기억에서 지울 수 있습니다)'], start: ['새 세션을 시작합니다 · ', '', '시작만', '시작함', '시작하고 열기'], resume: ['', ' 세션을 다시 켭니다', '켜기만', '다시 켬', '켜고 열기'], stop: ['', ' 세션을 중지합니다', '중지', '중지함'], chain: ['', ' 세션이 끝나면', '등록', '등록함 (세션 목록에서 취소할 수 있습니다)'], link: ['협업 연결 · ', '', '연결', '연결함 (세션 목록에서 끝낼 수 있습니다)'], lead: ['조율 협업 · ', '', '시작', '시작함 (세션 목록에서 끝낼 수 있습니다)'] };
+// what the session showed (ccm-show: mockups) since CCMy's last word on it, small under the alert; a press goes to the session
+const CCMY_TH = new Map(); // id → Promise<{ url } | null>
+function ccmyShown(m) {
+  if (!m.cap || !m.sessionId) return;
+  const last = CCMY.msgs.findLast((x) => x !== m && x.who === 'bot' && x.cap && x.sessionId === m.sessionId)?.at || 0;
+  api.shownRecent(m.sessionId, Math.max(last, Date.now() - 2 * 3600000)).then((l) => { if (l.length) { m.pics = l; ccmyThreadRender(); } }).catch(() => {});
+}
+const ccmyShownRow = (m) => el('div', { class: 'ccmy-shown' }, ...m.pics.map((p) => {
+  const slot = el('button', { 'aria-label': `${p.name} · 세션 열기`, 'data-tip': `${p.name} · 누르면 세션으로`, onclick: () => ccmyGo(m.sessionId) });
+  if (!CCMY_TH.has(p.id)) CCMY_TH.set(p.id, api.shownThumb(m.sessionId, p.id).catch(() => null));
+  CCMY_TH.get(p.id).then((t) => { if (t) slot.append(el('img', { src: t.url, alt: '' })); else slot.remove(); }); // gone: the file was deleted
+  return slot;
+}));
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status); ccmyMood();
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
@@ -606,7 +619,7 @@ function ccmyThreadRender() {
   const bot = (m) => {
     const acts = [...m.text.matchAll(CCMY_SUGGEST)].slice(0, 3).map(([, short, label, text]) => el('button', { class: 'p', text: label, 'data-tip': text, onclick: () => ccmySuggest(short, text.trim()) }));
     const picks = ccmyOpenQ(m) ? ccmyChoices(m.text) : [];
-    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(ccmyPlain(m.text).trim()), m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null,
+    const body = el('div', { class: 'ccmy-msg-body' }, mdBody(ccmyPlain(m.text).trim()), m.pics?.length ? ccmyShownRow(m) : null, m.sessionId || acts.length ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId), ...acts) : null,
       picks.length ? el('div', { class: 'ccmy-acts ccmy-picks', role: 'group', 'aria-label': '답 고르기' }, ...picks.map((p) => el('button', { class: p.best ? 'p' : '', onclick: () => ccmyAsk(p.text) }, p.text, p.best ? el('small', { text: '추천' }) : null))) : null);
     return m.cap ? el('div', { class: 'ccmy-msg bot alert ' + m.kind }, el('div', { class: 'ccmy-cap', text: `${m.kind === 'done' ? '✓' : m.kind === 'auto' ? '↻' : '●'} ${m.cap} · ${ccmyAgo(m.at)}` }), body) : el('div', { class: 'ccmy-msg bot' }, body);
   };

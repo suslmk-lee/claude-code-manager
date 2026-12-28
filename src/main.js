@@ -287,14 +287,19 @@ ipcMain.handle('shots:capture', async (_e, { wcId, rect, name, data }) => { // d
 const thumbs = new Map();
 ipcMain.handle('shots:thumb', (_e, file) => {
   const dir = path.join(app.getPath('userData'), 'shots') + path.sep, f = path.resolve(String(file || ''));
-  if (!f.startsWith(dir) || !/\.(png|jpe?g|webp|gif)$/i.test(f)) return null;
+  return f.startsWith(dir) && /\.(png|jpe?g|webp|gif)$/i.test(f) ? smallPic(f) : null;
+});
+// a picture a session showed with ccm-show, small, on CCMy's alert about it: by its id in that session's list, never by a path
+ipcMain.handle('shown:recent', (_e, sessionId, since) => shown.recent(String(sessionId), Number(since) || 0));
+ipcMain.handle('shown:thumb', (_e, sessionId, id) => { const x = shown.list(String(sessionId)).find((y) => y.id === id); return x ? smallPic(x.file) : null; });
+function smallPic(f) {
   let st; try { st = fs.statSync(f); } catch { return null; }
   const key = `${f}:${st.mtimeMs}`; if (thumbs.has(key)) return thumbs.get(key);
   const img = nativeImage.createFromPath(f); if (img.isEmpty()) return null;
   const { width, height } = img.getSize(), t = { url: `data:image/jpeg;base64,${(width > 320 ? img.resize({ width: 320 }) : img).toJPEG(78).toString('base64')}`, width, height };
   thumbs.set(key, t); if (thumbs.size > 200) thumbs.delete(thumbs.keys().next().value);
   return t;
-});
+}
 // pasted / dropped images for terminal sessions: saved as files whose paths go into the message. A 원격 PC's session reads
 // that PC's disk, not this one's: its file goes there (host putShot) and the path there comes back (12/5)
 function putShot(buf, ext, name, profile) {

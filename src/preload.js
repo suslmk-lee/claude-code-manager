@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld('api', {
   onShortcut: on('shortcut'),
   chatStart: (req) => ipcRenderer.invoke('chat:start', req),
   chatSend: (key, text, images) => ipcRenderer.invoke('chat:send', { key, text, images }),
+  shownRecent: (id, since) => ipcRenderer.invoke('shown:recent', id, since), shownThumb: (id, pic) => ipcRenderer.invoke('shown:thumb', id, pic), // what a session showed with ccm-show, small (ccmy.js)
   shotThumb: (file) => ipcRenderer.invoke('shots:thumb', file), // a sent picture, small (only.js)
   saveImage: (dataUrl, name, profile) => ipcRenderer.invoke('shots:saveData', { dataUrl, name, profile }),
   clipShot: (profile) => ipcRenderer.invoke('shots:clip', profile),
