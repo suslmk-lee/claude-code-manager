@@ -517,10 +517,28 @@ async function ccmyChanged(short, cardId) {
   ccmyRender();
 }
 document.addEventListener('keydown', (e) => { if (CCMY.go && !e.metaKey && !e.ctrlKey && (e.key.length === 1 || e.key === 'Process' || e.key === 'Enter' || e.key === 'Backspace')) CCMY.go = null; }, true);
+// A safeguard refusal stays with the conversation that holds the flagged text: every later turn in it fails too, other sessions'
+// included. So the app's own conversations (알림 요약 · 이어서 진행 · 조율) start over and the turn is asked once more; if that is refused
+// too, the user is told. The chat is the user's own, never thrown away: it says what to do
+const ccmyRefusal = (t) => /^API Error:[\s\S]*anthropic\.com\/legal\/aup/.test(t || '');
+const ccmySentN = (t) => (t.link ? CCMY.links.get(t.link) : t.kind === 'auto' && CCMY.auto.get(t.sessionId))?.count; // what it already sent: asked again it would send twice
+function ccmyRefused(conv, t) {
+  if (conv === 'chat') return CCMY.msgs.push({ who: 'error', text: '모델의 안전장치에 걸려 답하지 못했습니다. 이 대화에서는 계속 걸릴 수 있습니다 :: 「새 대화」로 다시 시작하거나 설정 › CCMy › 대화 모델을 바꿔 보세요.' });
+  const rest = CCMY.turns.filter((x) => x.conv === conv), sent = ccmySentN(t) !== t.n;
+  CCMY.turns = CCMY.turns.filter((x) => x.conv !== conv); CCMY.closing[conv] = Date.now() - 1; api.ccmyClose(conv);
+  if (conv === 'event') CCMY.eventN = 0;
+  if (!sent && !t.again) ccmyPrompt(t.text, { ...t, again: true });
+  else {
+    if (!sent && conv === 'auto') ccmyAutoOff(t.sessionId, '모델의 안전장치에 걸려 다음 지시를 정하지 못했습니다. 세션을 직접 확인하거나 설정 › CCMy › 이어서 진행의 결정 모델을 바꿔 보세요');
+    else if (!sent) CCMY.msgs.push({ who: 'bot', text: '모델의 안전장치에 걸려 내용을 요약하지 못했습니다. 세션을 직접 확인해 주세요.', sessionId: t.sessionId, cap: t.cap, kind: t.kind, at: Date.now() });
+    if (t.link) ccmyLeadFree(t.link);
+  }
+  for (const x of rest) ccmyPrompt(x.text, x);
+}
 function ccmyPrompt(text, turn = {}) {
   turn.conv = turn.lead ? 'lead' : turn.kind === 'auto' ? 'auto' : turn.event ? 'event' : 'chat'; // 이어서 진행 decisions and alert briefings each run in their own conversation
   if (turn.event) CCMY.eventN++;
-  turn.at = Date.now();
+  turn.at = Date.now(); turn.text = text; turn.n = ccmySentN(turn);
   CCMY.turns.push(turn); CCMY.status = '생각 중…';
   ccmyThreadRender();
   api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv, turn.images).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; if (turn.link) { const l = CCMY.links.get(turn.link); if (l) { l.busy = false; l.again = null; } } CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
@@ -541,11 +559,13 @@ const CCMY_TOOL = { auto_continue: '이어서 진행 판단 중…', dismiss_wai
 api.onCcmyEvent((m) => {
   if (m.type === 'assistant' && !m.parent_tool_use_id) {
     const c = m.message?.content || [], text = c.filter((b) => b.type === 'text').map((b) => b.text).join('').trim(), use = c.find((b) => b.type === 'tool_use');
-    if (text) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${ccmyPlain(text).replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(ccmyPlain(text).replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
+    if (text && !ccmyRefusal(text)) { const { sessionId, cap, kind } = CCMY.turns.find((t) => t.conv === m.conv) || {}; CCMY.msgs.push({ who: 'bot', text, sessionId, cap, kind, at: Date.now() }); if (m.conv === 'event') CCMY.briefs = [...CCMY.briefs, `${cap || '알림'} :: ${ccmyPlain(text).replace(/\s+/g, ' ').slice(0, 300)}`].slice(-5); if (sessionId) ccmyPeek(ccmyPlain(text).replace(/[*_`#>]/g, '').trim().split('\n')[0], 12000); }
     if (use) CCMY.status = CCMY_TOOL[use.name.replace('mcp__ccm__', '')] || '작업 중…';
   } else if (m.type === 'result') {
-    { const i = CCMY.turns.findIndex((t) => t.conv === m.conv); if (i !== -1) { const [t] = CCMY.turns.splice(i, 1); if (t.link) ccmyLeadFree(t.link); } } CCMY.status = CCMY.turns.length ? '생각 중…' : '';
-    if (m.is_error) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
+    const i = CCMY.turns.findIndex((t) => t.conv === m.conv), t = i === -1 ? null : CCMY.turns.splice(i, 1)[0], refused = t && m.is_error && ccmyRefusal(m.result);
+    if (refused) ccmyRefused(m.conv, t); else if (t?.link) ccmyLeadFree(t.link);
+    CCMY.status = CCMY.turns.length ? '생각 중…' : '';
+    if (m.is_error && !refused) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
   } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' || m.kind === 'start' ? { plan: m.plan, start: m.start, opts: m.opts, inp: m.inp } : {}) });
   else if (m.type === 'work_done') { const { type, conv, ...r } = m; CCMY.msgs.push({ who: 'work', ...r, at: Date.now() }); } // 업무 등록 결과 카드 (renderer/workmap.js)
