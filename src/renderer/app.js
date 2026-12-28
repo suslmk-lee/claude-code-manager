@@ -859,6 +859,9 @@ function artsOf(s) {
 const artLink = (a, text) => el('a', { class: 'art', href: a.url, target: '_blank', 'data-tip': `${a.title}\nclaude.ai 아티팩트 · 기본 브라우저에서 열기`, text });
 // the address pill of the tool row: where the shown session lives and how it is doing; a click unfolds the full head under it
 const VIEW_NAME = { memory: '메모리', stats: '통계', workspace: '워크스페이스' };
+// the tool row's right side and the row under it: icon buttons like the left side's; the name is in the tooltip, a count on the corner
+const toolBtn = (icon, name, { cls = '', n = 0, ...o } = {}) => el('button', { class: `icon sq tool ${cls}`, 'aria-label': n ? `${name} ${n}` : name, 'data-tip': name, ...o }, svgIcon(icon), n ? el('span', { class: 'cnt' }, el('i', { text: String(n) })) : null);
+const artIcon = (a) => { const x = artLink(a, ''); x.classList.add('icon'); x.setAttribute('aria-label', '아티팩트'); x.dataset.tip = `아티팩트 · ${x.dataset.tip}`; x.append(svgIcon(ICON.art)); return x; };
 function renderAddr() {
   const s = S.view === 'sessions' ? cur() : null, a = $('#addr'), pop = $('#addr-pop');
   if (!s) { S.addrOpen = false; a.disabled = true; a.replaceChildren(el('span', { class: 'an', text: VIEW_NAME[S.view] || '세션을 고르면 여기에 폴더와 상태가 보입니다' })); $('#addr-acts').replaceChildren(); pop.hidden = true; a.classList.remove('open'); return; }
@@ -872,9 +875,9 @@ function renderAddr() {
     el('span', { class: 'ac', text: S.addrOpen ? '⌃' : '⌄' }));
   const arts = artsOf(s);
   $('#addr-acts').replaceChildren(...[
-    arts.length === 1 ? artLink(arts[0], '⧉ 아티팩트') : arts.length ? el('button', { text: `⧉ 아티팩트 ${arts.length}`, onclick: () => { S.addrOpen = true; renderAddr(); } }) : null,
+    arts.length === 1 ? artIcon(arts[0]) : arts.length ? toolBtn(ICON.art, '아티팩트', { cls: 'art', n: arts.length, onclick: () => { S.addrOpen = true; renderAddr(); } }) : null,
     !s.local || s.chatNew ? brButton(s) : null,
-    s.job ? el('button', { text: s.pinned ? '★ 핀 해제' : '☆ 핀', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
+    s.job ? toolBtn(ICON.star, s.pinned ? '핀 해제' : '핀', { cls: s.pinned ? 'pinned' : '', onclick: () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions) }) : null].filter(Boolean));
   pop.hidden = !S.addrOpen; if (S.addrOpen) pop.replaceChildren(buildHead(s), arts.length ? el('div', { class: 'arts' }, el('span', { text: '아티팩트' }), ...[...arts].reverse().map((a) => artLink(a, a.title))) : '');
 }
 $('#addr').onclick = () => { S.addrOpen = !S.addrOpen; renderAddr(); };
@@ -1194,6 +1197,9 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   twig: '<path d="M5 3v7a5 5 0 0 0 5 5h9"/><path d="M15 11l4 4-4 4"/>', // 다른 세션이 만든 세션 (subTwig)
   solo: '<path d="M10 5H5v14h14v-5"/><path d="M14 4h6v6M20 4l-9 9"/>', // 단독 세션으로 분리
   box: '<path d="M3.5 6.5h17v4h-17z"/><path d="M5 10.5V19h14v-8.5M10 14h4"/>', // 보관
+  web: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>', // 도구 줄 · 브라우저
+  star: '<path d="M12 4l2.4 5 5.5.7-4 3.8 1 5.4-4.9-2.6-4.9 2.6 1-5.4-4-3.8 5.5-.7z"/>', // 핀
+  art: '<rect x="4" y="4" width="11" height="11" rx="2"/><path d="M9 18.5a1.5 1.5 0 0 0 1.5 1.5H18a2 2 0 0 0 2-2v-7.5A1.5 1.5 0 0 0 18.5 9"/>', // 아티팩트
   shell: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10l3 2-3 2M12.5 15H17"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', // 새 세션 › 실행 방식이 정해진 것
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>', // 새 세션 › 세부 설정
@@ -1227,8 +1233,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
 const svgIcon = (d) => { const w = document.createElement('span'); w.innerHTML = `<svg viewBox="0 0 24 24">${d}</svg>`; return w.firstChild; };
 // In 나란히 보기 each pane has its own shell under its terminal (S.paneShells, toggled per pane); the bottom panel is for a single session.
 const shellOn = () => (groupShown() ? S.paneShells.has(S.sel) : S.shellOpen);
-const shellToggleBtn = () => el('button', { class: 'shell-toggle' + (shellOn() ? ' active' : ''), 'data-tip': `${groupShown() ? '이 창의 셸' : '하단 셸 패널'} ${shellOn() ? '숨기기' : '열기'} (⌃\`) · 세션 폴더의 zsh, 대화에는 기록되지 않음`, onclick: () => toggleShell() },
-  svgIcon(ICON.shell), `셸 ${shellOn() ? '▾' : '▴'}`);
+const shellToggleBtn = () => toolBtn(ICON.shell, '셸', { cls: 'shell-toggle' + (shellOn() ? ' active' : ''), 'aria-pressed': String(shellOn()), 'data-tip': `${groupShown() ? '이 창의 셸' : '하단 셸 패널'} ${shellOn() ? '숨기기' : '열기'} (⌃\`) · 세션 폴더의 zsh, 대화에는 기록되지 않음`, onclick: () => toggleShell() });
 function toggleShell(id = S.sel) {
   if (groupShown() && curG().ids.includes(id)) { // this pane's shell only
     const on = !S.paneShells.delete(id);
@@ -2063,8 +2068,9 @@ document.addEventListener('keydown', (e) => {
 // the address bar's 브라우저 button: opens the pane; while Claude works it in the background, it says what it is doing
 function brButton(s) {
   const b = typeof BR !== 'undefined' && BR.get(s.sessionId), bg = !!b && !b.open && brDriving(s.sessionId);
-  return el('button', { class: bg ? 'br-bg' : typeof BR !== 'undefined' && brOn(s) ? 'toggled' : '', 'data-tip': bg ? `${agentName(s)} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)` : '오른쪽에 브라우저 패널 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) },
-    ...(bg ? [el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' })] : ['브라우저']));
+  if (!bg) { const on = typeof BR !== 'undefined' && !!brOn(s); return toolBtn(ICON.web, '브라우저', { cls: on ? 'active' : '', 'aria-pressed': String(on), 'data-tip': '브라우저 · 오른쪽에 패널을 엽니다 (요소 선택 → Claude에 전달)', onclick: () => toggleBrowser(s) }); }
+  return el('button', { class: 'br-bg', 'data-tip': `${agentName(s)} 가 브라우저를 뒤에서 조작 중 · ${b.agent.what} · 누르면 보기 (직접 하기 · 멈추기)`, onclick: () => toggleBrowser(s) },
+    el('i', { class: 'ring' }), '브라우저', el('span', { class: 'br-act', text: b.agent.label || '' }));
 }
 
 // ---------- live updates ----------

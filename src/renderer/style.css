@@ -31,10 +31,10 @@ html.mac header :is(button, input, select, .menu, .tab, .tab-arrow) { -webkit-ap
 
 /* needs-input badges */
 .pill { display:inline-block; min-width:1.4em; padding:0 5px; border-radius:8px; background:var(--warn); color:#1a1a1a; font-size:10.5px; font-weight:700; line-height:1.5; text-align:center; }
-#btn-sessions { position:relative; overflow:visible; }
+:is(#btn-sessions, .tool) { position:relative; overflow:visible; }
 /* 세션 아이콘 모서리의 배지 하나: 노랑 칸 = 입력 대기, 초록 칸 = 끝났고 안 본 세션 (수는 버튼 툴팁에도) */
-#btn-sessions .cnt { position:absolute; top:-3px; right:-5px; display:flex; border-radius:7px; overflow:hidden; color:#1a1a1a; font-size:9.5px; font-weight:700; line-height:14px; font-variant-numeric:tabular-nums; box-shadow:0 0 0 2px var(--bar); pointer-events:none; }
-#btn-sessions .cnt i { min-width:14px; padding:0 4px; box-sizing:border-box; font-style:normal; text-align:center; background:var(--warn); } #btn-sessions .cnt i.ok { background:var(--ok); }
+:is(#btn-sessions, .tool) .cnt { position:absolute; top:-3px; right:-5px; display:flex; border-radius:7px; overflow:hidden; color:#1a1a1a; font-size:9.5px; font-weight:700; line-height:14px; font-variant-numeric:tabular-nums; box-shadow:0 0 0 2px var(--bar); pointer-events:none; }
+:is(#btn-sessions, .tool) .cnt i { min-width:14px; padding:0 4px; box-sizing:border-box; font-style:normal; text-align:center; background:var(--warn); } #btn-sessions .cnt i.ok { background:var(--ok); } #toolbar .tool.art .cnt i { background:var(--link); }
 
 /* account chip + popover */
 .profile { display:flex; align-items:center; gap:8px; padding:3px 8px 3px 4px; border-radius:18px; }
@@ -223,14 +223,13 @@ section { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hid
 .seg button:hover { color:var(--fg); background:color-mix(in srgb, var(--fg) 6%, transparent); box-shadow:none; }
 .seg button:active { transform:none; }
 .seg button.active { color:var(--fg); background:linear-gradient(180deg, color-mix(in srgb, var(--raised) 85%, white 10%), var(--raised)); box-shadow:inset 0 1px 0 rgba(255,255,255,.1), 0 1px 3px rgba(0,0,0,.35); }
-.tabs .shell-toggle { margin-left:auto; padding:4px 11px; font-size:12px; }
+.tabs .shell-toggle { margin-left:auto; }
 /* account usage gauges in the sub-tab row */
 .usage-strip { display:flex; gap:16px; align-items:center; margin-left:16px; min-width:0; overflow:hidden; color:var(--dim); font-size:11.5px; white-space:nowrap; }
 .ug { display:inline-flex; align-items:center; gap:6px; } .ug-l { font-weight:600; color:var(--fg); } .ug b { font-variant-numeric:tabular-nums; color:var(--fg); } .ug b.warn { color:var(--warn); } .ug b.bad { color:var(--bad); }
 .ug-note { color:var(--warn); cursor:help; }
 .ug-r { color:var(--dim); font-variant-numeric:tabular-nums; }
 .ub { width:52px; height:6px; border-radius:3px; background:var(--sel); overflow:hidden; } .ub i { display:block; height:100%; border-radius:3px; background:var(--ok); transition:width .6s ease; } .ub i.warn { background:var(--warn); } .ub i.bad { background:var(--bad); }
-.tabs .shell-toggle.active { color:var(--acc); }
 /* bottom shell panel (VS Code style): fixed height, drag the top edge to resize */
 .shell-panel { flex:0 0 auto; display:flex; flex-direction:column; min-height:120px; border-top:1px solid var(--line); background:var(--term-bg, var(--bg)); padding:0 6px 6px; position:relative; }
 .shell-grip { height:6px; margin:0 -6px 2px; cursor:ns-resize; background:transparent; }
@@ -1141,15 +1140,18 @@ html #tabs .tab.tab:not(.active):not(:hover) + .tab.tab:not(.active):not(:hover)
 html #tabs .tab.tab.drop-before { box-shadow:-3px 0 0 var(--acc); } html #tabs .tab.tab.drop-after { box-shadow:3px 0 0 var(--acc); }
 html header #btn-new { border-color:transparent; background:transparent; box-shadow:none; border-radius:50%; color:var(--dim); margin-bottom:4px; } html header #btn-new:hover { background:color-mix(in srgb, var(--fg) 9%, transparent); color:var(--fg); }
 #toolbar { display:flex; align-items:center; gap:6px; padding:5px 12px; min-height:42px; background:var(--bar); border-bottom:1px solid var(--line); position:relative; z-index:29; }
-html #toolbar button.icon, html #br-toolbar button.icon, html #br-tabs button.icon { padding:6px 8px; border-color:transparent; background:transparent; box-shadow:none; color:var(--dim); } html #toolbar button.icon svg, html #br-toolbar button.icon svg, html #br-tabs button.icon svg { width:15px; height:15px; } html #toolbar button.sq, html #br-toolbar button.sq, html #br-tabs button.sq { width:30px; height:30px; padding:0; }
-html #toolbar button.icon:hover, html #br-toolbar button.icon:hover, html #br-tabs button.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); } html #toolbar button.icon.active, html #br-toolbar button.icon.active, html #br-tabs button.icon.active { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
+html .tabs button.icon, html #toolbar button.icon, html #br-toolbar button.icon, html #br-tabs button.icon { padding:6px 8px; border-color:transparent; background:transparent; box-shadow:none; color:var(--dim); } html .tabs button.icon svg, html #toolbar button.icon svg, html #br-toolbar button.icon svg, html #br-tabs button.icon svg { width:15px; height:15px; } html .tabs button.sq, html #toolbar button.sq, html #br-toolbar button.sq, html #br-tabs button.sq { width:30px; height:30px; padding:0; }
+html .tabs button.icon:hover, html #toolbar button.icon:hover, html #br-toolbar button.icon:hover, html #br-tabs button.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); color:var(--fg); } html .tabs button.icon.active, html #toolbar button.icon.active, html #br-toolbar button.icon.active, html #br-tabs button.icon.active { background:color-mix(in srgb, var(--fg) 12%, transparent); color:var(--fg); }
+html #addr-acts a.art.icon { display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:9px; text-decoration:none; } html #addr-acts a.art.icon:hover { background:color-mix(in srgb, var(--fg) 8%, transparent); } #addr-acts a.art.icon svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+html #toolbar button.tool.art { color:var(--link); } html #toolbar button.tool.pinned { color:var(--acc); } .tool.pinned svg { fill:currentColor; }
+.tool-sep { flex:none; width:1px; height:18px; margin:0 3px; background:var(--line2); } #addr-acts:empty + .tool-sep { display:none; } /* this session's buttons | the app's */
 #addr-wrap { flex:1; min-width:0; position:relative; }
 html #addr, html #br-toolbar .br-url { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; height:30px; padding:0 12px 0 14px; border-radius:15px; background:var(--bg); border:1px solid transparent; font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap; overflow:hidden; }
 html #addr:hover:not(:disabled), html #br-toolbar .br-url:hover:not(:disabled) { border-color:var(--line2); } html #addr.open, html #br-toolbar .br-url.open { border-color:var(--acc); } html #addr:focus-visible, html #br-toolbar .br-url:focus-visible { outline:2px solid var(--acc); outline-offset:1px; } html #addr:disabled, html #br-toolbar .br-url:disabled { cursor:default; }
 #addr .ap { min-width:60px; overflow:hidden; text-overflow:ellipsis; color:var(--fg); font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab { font:12px ui-monospace, Menlo, Consolas, monospace; } #addr .ab.dirty { color:var(--warn); } #addr .ab:empty { display:none; }
 #addr .badge { flex:none; } #addr .ar { margin-left:auto; display:flex; gap:12px; flex:none; font:11.5px ui-monospace, Menlo, Consolas, monospace; } #addr .ar .warn { color:var(--warn); } #addr .ar .auto { color:var(--warn); } #addr .ac { flex:none; font-size:11px; }
 @media (max-width:1150px) { #addr .ar { display:none; } }
-#addr-acts { display:flex; gap:6px; } #addr-acts:empty { display:none; } a.art { color:var(--link); text-decoration:none; } a.art:hover { text-decoration:underline; } #addr-acts a.art { align-self:center; padding:0 4px; font-size:12px; white-space:nowrap; } .arts { display:flex; flex-wrap:wrap; gap:4px 14px; padding:0 10px 10px; font-size:12px; } .arts span { color:var(--dim); } #addr-acts button, #btn-gear { padding:5px 11px; font-size:12px; white-space:nowrap; }
+#addr-acts { display:flex; gap:6px; } #addr-acts:empty { display:none; } a.art { color:var(--link); text-decoration:none; } a.art:hover { text-decoration:underline; } #addr-acts a.art { align-self:center; padding:0 4px; font-size:12px; white-space:nowrap; } .arts { display:flex; flex-wrap:wrap; gap:4px 14px; padding:0 10px 10px; font-size:12px; } .arts span { color:var(--dim); }
 #addr-pop { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:40; background:var(--panel); border:1px solid var(--line2); border-radius:12px; box-shadow:0 16px 40px rgba(0,0,0,.55); overflow:hidden; animation:addr-drop .16s var(--ease-out); } #addr-pop .detail-head { border-bottom:none; padding:12px 16px; }
 @keyframes addr-drop { from { opacity:0; transform:translateY(-6px); } }
 html.mac #toolbar { -webkit-app-region:no-drag; }
@@ -1390,8 +1392,8 @@ html .acct-two nav button[aria-current] { background:color-mix(in srgb, var(--fg
 .acct-log { display:flex; flex-direction:column; gap:2px; font-size:11.5px; color:var(--dim); } .acct-log .nm { color:var(--fg); }
 .acct-fix { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); align-items:center; gap:12px; padding:9px 14px; font-size:13px; } .acct-fix + .acct-fix { border-top:1px solid var(--line); } .acct-fix > * { overflow-wrap:anywhere; } .acct-fix input { width:100%; box-sizing:border-box; } .acct-fix input + input { margin-top:6px; }
 /* the 브라우저 button while Claude works the pane in the background (app.js brButton): a turning ring and what it is doing */
-#addr-acts button.br-bg { display:inline-flex; align-items:center; gap:6px; border-color:color-mix(in srgb, #8fa8ff 45%, var(--line)); }
-#addr-acts button.br-bg .ring { box-sizing:border-box; flex:none; width:11px; height:11px; border-radius:50%; border:2px solid color-mix(in srgb, var(--fg) 18%, transparent); border-top-color:#8fa8ff; border-right-color:#b59cff; animation:ccm-spin .9s linear infinite var(--rest, running); }
+html #addr-acts button.br-bg { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 11px; border-color:transparent; border-radius:9px; background:color-mix(in srgb, #2cc9bf 14%, transparent); box-shadow:none; font-size:12px; white-space:nowrap; }
+#addr-acts button.br-bg .ring { box-sizing:border-box; flex:none; width:11px; height:11px; border-radius:50%; border:2px solid color-mix(in srgb, var(--fg) 18%, transparent); border-top-color:#2ee8dc; border-right-color:#4b8dff; animation:ccm-spin .9s linear infinite var(--rest, running); }
 #addr-acts button.br-bg .br-act { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
 @media (prefers-reduced-motion: reduce) { #addr-acts button.br-bg .ring { animation:none; } }
 .pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */
@@ -1685,9 +1687,8 @@ body:has(> #sqmap) > :not(#sqmap) { --rest:paused; } /* what the stage covers ho
 .pl-ft { display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid var(--line); }
 #dlg-plan-ask { width:min(560px, 92vw); } #dlg-plan-ask textarea { resize:vertical; }
 /* the 편성 button above the terminal (squad.js planBtn) — amber while a plan waits for the user */
-.tabs .plan-btn { margin-left:auto; padding:4px 10px; font-size:12px; display:inline-flex; align-items:center; gap:5px; }
+.tabs .plan-btn { margin-left:auto; }
 .tabs .plan-btn ~ .split-layout, .tabs .plan-btn + .shell-toggle { margin-left:0; }
-.tabs .plan-btn.wait { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 55%, var(--line)); background:color-mix(in srgb, var(--warn) 10%, transparent); }
 /* ---------- CCMy 모드 (only.js) :: covers CCM's own screens; they keep their size underneath, so terminals are not resized ---------- */
 #only { position:fixed; inset:0; z-index:38; display:flex; background:var(--bg); color:var(--fg); font-size:14px; line-height:1.6; word-break:keep-all; --soft:color-mix(in srgb, var(--fg) 7%, var(--bg)); --lift:0 1px 2px rgba(0,0,0,.05), 0 5px 18px rgba(0,0,0,.09); --o-side:268px; } #only[hidden] { display:none; }
 html.only :is(header, #toolbar, body > main) { visibility:hidden !important; -webkit-app-region:no-drag !important; } html.only :is(header, #toolbar, body > main) *:not(#browser-pane, #browser-pane *) { visibility:hidden !important; -webkit-app-region:no-drag !important; }

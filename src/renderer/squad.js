@@ -270,9 +270,8 @@ $('#plan-go').onclick = async () => {
 function planBtn(s) { // above the terminal, beside 셸: the plans waiting on this session, else a request for one
   if (!s?.sessionId || s.local || typeof LAB_ON === 'undefined' || (!LAB_ON.has('team') && !LAB_ON.has('browser'))) return null;
   const n = plOf(s.sessionId).length;
-  return el('button', { class: 'plan-btn' + (n ? ' wait' : ''), 'data-id': s.sessionId, onclick: () => planBtnClick(s.sessionId),
-    'data-tip': n ? `편성 확인 대기 ${n} — 눌러서 편성표 열기` : '편성 — 이 세션에게 할 일을 적어 보내면, 하위 세션 여럿으로 나눈 편성안을 냅니다 (편성표에서 확인한 뒤 시작)' },
-  svgIcon(PL_ICON), n ? `편성 확인 ${n}` : '편성');
+  return toolBtn(PL_ICON, n ? '편성 확인 대기' : '편성', { cls: 'plan-btn', n, 'data-id': s.sessionId, onclick: () => planBtnClick(s.sessionId),
+    'data-tip': n ? `편성 확인 대기 ${n} — 눌러서 편성표 열기` : '편성 — 이 세션에게 할 일을 적어 보내면, 하위 세션 여럿으로 나눈 편성안을 냅니다 (편성표에서 확인한 뒤 시작)' });
 }
 function planBtnSync() { for (const b of document.querySelectorAll('.plan-btn')) { const nb = planBtn(S.sessions.find((x) => x.sessionId === b.dataset.id)); if (nb) b.replaceWith(nb); } }
 function planBtnClick(id) {
