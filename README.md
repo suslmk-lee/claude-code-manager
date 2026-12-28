@@ -576,7 +576,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
   and answer the question; else a Mac notification and a dialog ask the user, the maker hears the outcome as an `(알림)` and its
   `new` returns at once. Answering reads the tab's screen (`ccmPtyScreen`) until 「Yes, I trust this folder…」 is the chosen line
-  (`ccmsend.trustPick`, arrows to move there), then Enter — nothing is pressed otherwise; the tool records the trust itself. A 원격 PC's session's `new` reaches the CCM too:
+  (`ccmsend.trustPick`, arrows to move there), then Enter — nothing is pressed otherwise; the tool records the trust itself. Codex (every tab, 12/28): in a folder
+  Claude Code trusts, `codex.trustArgs` passes the trust for that run only (`-c projects=…`; its config.toml is not written, and an answer already there wins); elsewhere it asks in its tab. A 원격 PC's session's `new` reaches the CCM too:
   host.js passes up its folder and options (before, only `to` and `text` went, so the name was taken for a session to send to).
   The skill `ccm-send`
   (DEV: `ccm-send-dev`) is in every profile while the team socket is up (협업 모드 or 브라우저 조작). A 원격 PC's session sends

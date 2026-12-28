@@ -122,6 +122,15 @@ test('skillDescArgs turns skill descriptions back on only for a Codex that has t
     assert.deepEqual(codex.skillDescArgs(), []);
   } finally { if (was === undefined) delete process.env.CCM_CODEX_BIN; else process.env.CCM_CODEX_BIN = was; }
 });
+test('trustArgs answers the folder question for this run only, never over an answer already in config.toml', () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-cx-trust-'))), o = { exe: '/x/codex', home };
+  try {
+    assert.deepEqual(codex.trustArgs(home, o), ['-c', `projects={${JSON.stringify(home)}={trust_level="trusted"}}`]);
+    fs.writeFileSync(path.join(home, 'config.toml'), `[projects.${JSON.stringify(home)}]\ntrust_level = "untrusted"\n`);
+    assert.deepEqual(codex.trustArgs(home, o), []);
+    assert.deepEqual(codex.trustArgs(path.join(home, 'none'), o), []); assert.deepEqual(codex.trustArgs(os.tmpdir(), { ...o, exe: 'C:\\npm\\codex.cmd' }), []);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 test('remove: the CLI\'s own delete with that id, never a running one or something that is not an id', { skip: process.platform === 'win32' }, async () => {
   const fs = require('fs'), os = require('os'), path = require('path'), { remove } = require('../src/codex');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-rm-')), exe = path.join(dir, 'codex'), id = '01a29c79-0000-7000-8000-000000000001';

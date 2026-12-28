@@ -250,6 +250,14 @@ function skillDescArgs() {
   }
   return descSeen.get(b)[1];
 }
+// 폴더 신뢰 :: Claude Code 가 신뢰한 폴더 (main.js 가 확인) 면 Codex 의 「Trust this folder?」를 이번 실행에만 답해 둔다 — config.toml 은 안 쓴다.
+// 이미 그 파일에 이 폴더의 답 (trusted · untrusted) 이 있으면 그대로 둔다. .cmd 는 따옴표가 cmd.exe 에서 깨질 수 있어 뺀다 (Codex 가 묻는다)
+function trustArgs(cwd, { exe = bin(), home = HOME } = {}) {
+  if (!cwd || /\.(cmd|bat)$/i.test(exe || '')) return [];
+  let dir, cfg = ''; try { dir = fs.realpathSync(cwd); } catch { return []; }
+  try { cfg = fs.readFileSync(path.join(home, 'config.toml'), 'utf8'); } catch { /* 없으면 답도 없다 */ }
+  return [cwd, dir].some((d) => cfg.includes(JSON.stringify(d)) || cfg.includes(`'${d}'`)) ? [] : ['-c', `projects={${JSON.stringify(dir)}={trust_level="trusted"}}`];
+}
 // 완전 삭제 :: 그 CLI 자신의 명령으로 (codex delete · agy conversations clean), 기록과 색인을 함께 지운다. 켜져 있는 대화는 지우지 않는다
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], list = listSessions, label = 'Codex' } = {}) {
@@ -260,4 +268,4 @@ async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], li
   await new Promise((res, rej) => require('child_process').execFile(cmd ? `"${exe}"` : exe, [...args, sessionId], { timeout: 30000, shell: cmd }, (e, out, err) => (e ? rej(new Error(`${label} 삭제 실패: ${String(err || out || e.message).trim().slice(-300)}`)) : res())));
   return true;
 }
-module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, models, account, isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, trustArgs, models, account, isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
