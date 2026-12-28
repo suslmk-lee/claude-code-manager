@@ -48,7 +48,7 @@ const ccmyPeekEl = el('div', { class: 'ccmy-peek', hidden: '', onclick: () => cc
 const ccmyList = el('div', { class: 'ccmy-list' });
 const ccmyThread = el('div', { class: 'ccmy-thread' });
 const ccmyInput = el('textarea', { rows: '1', placeholder: '일을 맡기거나 물어보세요', 'aria-label': 'CCMy 에게 할 말', onkeydown: (e) => { if (ccmyAtKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
-  oninput: () => { try { localStorage.setItem('ccmyDraft', ccmyInput.value); } catch { /* not kept */ } ccmyFit(); } });
+  oninput: () => { try { localStorage.setItem('ccmyDraft', ccmyInput.value); } catch { /* not kept */ } ccmyBox.fit(); } });
 try { ccmyInput.value = localStorage.getItem('ccmyDraft') || ''; } catch { /* none kept */ }
 // like a chat app: the panel opens on the latest message, and a pill says how many unread ones sit above it
 const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
@@ -91,23 +91,9 @@ const ccmyAtStart = () => { // the @ button
 };
 const ccmyPlus = (e) => pickMenu(e.currentTarget, [{ icon: svgIcon(ICON.camera), text: '사진 넣기', note: '붙여넣기나 끌어다 놓기도 됩니다', fn: () => ccmyFile.click() }, { icon: el('i', { class: 'at-sign', text: '@' }), text: '세션 고르기', note: '글에서 @ 를 쳐도 나옵니다', fn: ccmyAtStart },
   { title: '물어보기' }, ...CCMY_Q.map(([t, q, n]) => ({ text: n && n() ? `${t} ${n()}` : t, fn: () => ccmyAsk(q) }))]);
-// one line to begin with, the buttons at its ends. Words that no longer fit take the whole width over the buttons: the line glides
-// from behind the buttons to the top left, and the box grows upward with each line (style.css .ccmy-ask.flow)
-const ccmyBox = el('div', { class: 'ccmy-ask flow', onclick: (e) => { if (!e.target.closest('button, .att')) ccmyInput.focus(); } }, el('div', { class: 'ccmy-ask-top' }, ccmyToRow, ccmyPics), ccmyInput,
-  el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '더하기', 'aria-haspopup': 'menu', 'data-tip': '사진 · 세션 · 자주 묻는 것', onclick: ccmyPlus }, svgIcon(ICON.plus)), el('button', { class: 'pick-add at', text: '@', 'aria-label': '세션 고르기', 'data-tip': '세션 고르기', onclick: ccmyAtStart }), ccmyFile, ccmyPick.model, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() })));
-let ccmyMoves = [];
-function ccmyFit(move = true) {
-  for (const a of ccmyMoves) a.cancel(); ccmyMoves = [];
-  const at = () => { const b = ccmyBox.getBoundingClientRect(), t = ccmyInput.getBoundingClientRect(), p = getComputedStyle(ccmyInput); return { h: b.height, x: t.left + parseFloat(p.paddingLeft), y: t.top + parseFloat(p.paddingTop) - b.bottom }; };
-  const was = at(), top = ccmyInput.scrollTop;
-  ccmyBox.classList.remove('tall'); ccmyInput.style.height = 'auto';
-  ccmyBox.classList.toggle('tall', !!ccmyInput.value && ccmyInput.scrollHeight > 44); // a second line at the width between the buttons
-  ccmyInput.style.height = ccmyInput.scrollHeight + 'px'; ccmyInput.scrollTop = top; // max-height stops it, then it scrolls
-  const now = at(), o = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
-  if (!move || !was.h || Math.abs(was.h - now.h) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  ccmyMoves = [ccmyBox.animate([{ height: was.h + 'px' }, { height: now.h + 'px' }], o), ccmyInput.animate([{ transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)` }, { transform: 'none' }], o)];
-}
-let ccmyBoxW = 0; new ResizeObserver(() => { const w = ccmyBox.clientWidth; if (w && w !== ccmyBoxW) { ccmyBoxW = w; ccmyFit(false); } }).observe(ccmyBox); // shown, or another width
+const ccmyBox = pickFlow(ccmyInput, { top: [ccmyToRow, ccmyPics],
+  left: [el('button', { class: 'pick-add', 'aria-label': '더하기', 'aria-haspopup': 'menu', 'data-tip': '사진 · 세션 · 자주 묻는 것', onclick: ccmyPlus }, svgIcon(ICON.plus)), el('button', { class: 'pick-add at', text: '@', 'aria-label': '세션 고르기', 'data-tip': '세션 고르기', onclick: ccmyAtStart }), ccmyFile],
+  right: [ccmyPick.model, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() })] });
 const ccmyThink = el('div', { class: 'ccmy-think', role: 'status', hidden: '' }); // what it is doing, and 중지: over the box, whatever part of the chat is on screen
 function ccmyThinkDraw() {
   const say = CCMY.status.replace(/…$/, ''); ccmyThink.hidden = !say; ccmyQuick.hidden = !!say; ccmyQuickDraw();

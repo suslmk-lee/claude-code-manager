@@ -1,5 +1,5 @@
 'use strict';
-/* global cur, S, ONLY, $, el, api, LOOK, CCMY, isMac, needsInput, activity, foreign, freshDone, workingSince, renderSessBtn, shortPath, baseName, openSession, openNewSession, openLook, openPalette, loadSessions, mdBody, ccmyIcon, ccmyRoot, ccmyInput, ccmySvg, ccmyAsk, ccmyRender, ccmyThreadRender, ccmyPlace, ccmyChanged, ccmyNewOpts, ccmyTabVia, ccmyTabSend, ccmyWait, ccmyAgo, getUsage, attachImages, svgIcon, ICON, BR, brState, brOn, syncBrowserPane, go, pickedBlock, takePickedBlock */
+/* global pickFlow, cur, S, ONLY, $, el, api, LOOK, CCMY, isMac, needsInput, activity, foreign, freshDone, workingSince, renderSessBtn, shortPath, baseName, openSession, openNewSession, openLook, openPalette, loadSessions, mdBody, ccmyIcon, ccmyRoot, ccmyInput, ccmySvg, ccmyAsk, ccmyRender, ccmyThreadRender, ccmyPlace, ccmyChanged, ccmyNewOpts, ccmyTabVia, ccmyTabSend, ccmyWait, ccmyAgo, getUsage, attachImages, svgIcon, ICON, BR, brState, brOn, syncBrowserPane, go, pickedBlock, takePickedBlock */
 // CCMy 모드: the same window with CCM's own screens covered (they stay alive underneath: terminals, polling and what CCMy asks of
 // the page keep working). Left: the work list. Right: 새 일, the conversation with CCMy (its own panel, stretched by CSS), or one
 // session's conversation, where what is typed goes to that session as it is. Permission and choice menus are answered from a card.
@@ -100,15 +100,15 @@ function onlyCtx(e, s) {
 }
 // the box to type in: Enter sends, Shift+Enter is a new line
 function onlyBox(placeholder, send, { left = [], right = [], skills } = {}) {
-  const ta = el('textarea', { rows: '1', placeholder, 'aria-label': placeholder, onkeydown: (e) => { if (slash(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }, oninput: () => fit() }), slash = pickSlash(ta, () => skills?.());
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; };
+  const ta = el('textarea', { rows: '1', placeholder, 'aria-label': placeholder, onkeydown: (e) => { if (slash(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } }, oninput: () => box.fit() }), slash = pickSlash(ta, () => skills?.());
   const pics = el('div', { class: 'o-pics' }), att = ONLY.att = attachImages(ta, pics), // ONLY.att: the box on screen takes a marked page (mark.js)
      file = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => { att.take([...file.files]); file.value = ''; ta.focus(); } });
-  const submit = async () => { const text = ta.value.trim(); if (!(text || att.list.length) || ta.disabled) return; ta.disabled = true; const ok = await send(text, att.list).catch((e) => { onlyNote(e.message); return false; }); ta.disabled = false; if (ok && ta.isConnected) { ta.value = ''; att.clear(); fit(); } if (ok) ONLY.drafts.delete(ta.__view); if (ta.isConnected) ta.focus(); };
+  const submit = async () => { const text = ta.value.trim(); if (!(text || att.list.length) || ta.disabled) return; ta.disabled = true; const ok = await send(text, att.list).catch((e) => { onlyNote(e.message); return false; }); ta.disabled = false; if (ok && ta.isConnected) { ta.value = ''; att.clear(); box.fit(); } if (ok) ONLY.drafts.delete(ta.__view); if (ta.isConnected) ta.focus(); };
   ta.value = ONLY.drafts.get(ONLY.view) || ''; ta.__view = ONLY.view;
-  setTimeout(() => { if (ta.isConnected) { fit(); ta.focus(); } });
-  return el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, select, .att')) ta.focus(); } }, pics, ta, el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '더하기', 'data-tip': '사진 · 스킬 넣기', onclick: (e) => pickMenu(e.currentTarget, [{ icon: svgIcon(ICON.camera), text: '사진 넣기', note: '붙여넣기나 끌어다 놓기도 됩니다', fn: () => file.click() },
-    skills?.() ? { icon: svgIcon(ICON.spark), text: '스킬 고르기', note: '맨 앞에 / 를 쳐도 나옵니다', fn: () => { if (!ta.value.startsWith('/')) ta.value = ''; ta.value ||= '/'; ta.focus(); ta.dispatchEvent(new Event('input')); } } : null]) }, svgIcon(ICON.plus)), file, ...left, el('span', { class: 'o-gap' }), ...right, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: submit })));
+  setTimeout(() => { if (ta.isConnected) { box.fit(false); ta.focus(); } });
+  const box = pickFlow(ta, { top: [pics], left: [el('button', { class: 'pick-add', 'aria-label': '더하기', 'data-tip': '사진 · 스킬 넣기', onclick: (e) => pickMenu(e.currentTarget, [{ icon: svgIcon(ICON.camera), text: '사진 넣기', note: '붙여넣기나 끌어다 놓기도 됩니다', fn: () => file.click() },
+    skills?.() ? { icon: svgIcon(ICON.spark), text: '스킬 고르기', note: '맨 앞에 / 를 쳐도 나옵니다', fn: () => { if (!ta.value.startsWith('/')) ta.value = ''; ta.value ||= '/'; ta.focus(); ta.dispatchEvent(new Event('input')); } } : null]) }, svgIcon(ICON.plus)), file, ...left], right: [...right, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: submit })] });
+  return box;
 }
 // pictures go as files the session reads by path (a 원격 PC's session: files on that PC)
 async function onlyPics(list, profile) {

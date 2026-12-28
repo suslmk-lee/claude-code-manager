@@ -27,6 +27,30 @@ function pickMenu(at, rows, { keepFocus = false, cls = '' } = {}) {
   return box;
 }
 
+// The box round a textarea. One line to begin with, the buttons at its ends. Words that no longer fit take the whole width over the
+// buttons: the line glides from behind them to the top left, and the box grows with each line (style.css .ccmy-ask). Where the buttons
+// leave too little room for words it has the two rows from the start. box.fit(): after the text changed
+function pickFlow(ta, { top = [], left = [], right = [] }) {
+  const l = el('div', { class: 'ccmy-ask-row' }, ...left), r = el('div', { class: 'ccmy-ask-row' }, ...right);
+  const box = el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, .att')) ta.focus(); } }, el('div', { class: 'ccmy-ask-top' }, ...top), ta, l, r);
+  let moves = [], sig = '';
+  const at = () => { const b = box.getBoundingClientRect(), t = ta.getBoundingClientRect(), p = getComputedStyle(ta); return { h: b.height, x: t.left + parseFloat(p.paddingLeft), y: t.top + parseFloat(p.paddingTop) - b.bottom }; };
+  box.fit = (move = true) => {
+    for (const a of moves) a.cancel(); moves = [];
+    const was = at(), scroll = ta.scrollTop;
+    box.classList.remove('tall'); ta.style.height = 'auto';
+    box.classList.toggle('tall', ta.clientWidth < 170 || (!!ta.value && ta.scrollHeight > 44)); // 44: a second line at the width between the buttons
+    ta.style.height = ta.scrollHeight + 'px'; ta.scrollTop = scroll; // max-height stops it, then it scrolls
+    const now = at(), o = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    if (!move || !was.h || Math.abs(was.h - now.h) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    moves = [box.animate([{ height: was.h + 'px' }, { height: now.h + 'px' }], o), ta.animate([{ transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)` }, { transform: 'none' }], o)];
+  };
+  // shown, another width, or a button that says something else now (a folder, a model)
+  const ro = new ResizeObserver(() => { const w = [box, l, r].map((x) => x.clientWidth).join(); if (box.clientWidth && w !== sig) { sig = w; box.fit(false); } });
+  for (const x of [box, l, r]) ro.observe(x);
+  return box;
+}
+
 const PICK_FOR = { fable: '가장 어렵고 긴 일', opus: '대부분의 개발 작업', sonnet: '빠르고 가벼운 작업', haiku: '간단한 일, 사용량이 가장 적음' };
 const PICK_EFFORT = { low: '낮음', medium: '중간', high: '높음', xhigh: '아주 높음', max: '최대' };
 const PICK_PERM = { auto: ['자동', '안전한 일은 묻지 않고, 위험해 보이면 멈춥니다'], acceptEdits: ['파일 수정 허용', '파일은 바로 고치고, 명령은 물어봅니다'], plan: ['계획 먼저', '고치기 전에 계획을 보여 줍니다'], manual: ['매번 묻기', '고치거나 실행할 때마다 물어봅니다'] };
