@@ -74,7 +74,7 @@
   <dialog id="dlg-new" class="glass">
     <form method="dialog">
       <button value="ok" style="display:none" aria-hidden="true" tabindex="-1"></button> <!-- default submit: Enter confirms -->
-      <input type="hidden" id="new-mode" value="bg"> <!-- bg · chat · team · samanda · codex · agy · samcode: 누구로 + 실행 방식 -->
+      <input type="hidden" id="new-mode" value="bg"> <!-- bg · chat · team · AI 의 id: 누구로 + 실행 방식 -->
       <div class="ns-head"><span class="ns-ic"><span class="ic-plus"></span></span><div><h3>새 세션</h3><small id="new-sum"></small></div></div>
       <div class="ns-sec">누구로</div>
       <div class="ns-who" id="new-who"><!-- app.js :: agents.js 의 AI 마다 카드 하나 --></div>
@@ -91,7 +91,7 @@
       <label>작업 폴더 <div class="row"><input id="new-cwd" readonly autofocus placeholder="폴더를 선택하세요"><button type="button" id="new-pick">선택…</button></div></label>
       <div id="new-adddirs" class="hint" hidden></div> <!-- 업무 건 「문서 + 소스」: --add-dir 로 함께 여는 폴더 -->
       <div class="ns-row" id="new-profile-row" hidden><span class="cap">프로필</span><span class="seg" id="new-profiles"></span></div>
-      <select id="new-profile" hidden></select> <!-- the value: 프로필 pills above (SAMANDA is a 누구로 card, not one of them) -->
+      <select id="new-profile" hidden></select> <!-- the value: 프로필 pills above (a linked profile is a 누구로 card, not one of them) -->
       <label id="new-name-label"><span id="new-name-cap">이름</span> <input id="new-name" placeholder="세션 이름 (선택)"></label>
       <button type="button" class="ns-adv" id="new-adv" aria-expanded="false"><span class="ic-gear"></span>세부 설정<span class="sum" id="new-adv-sum"></span><span class="ic-down"></span></button>
       <div id="new-adv-body" hidden> <!-- 세부 설정: folded each time the dialog opens -->
@@ -114,7 +114,7 @@
         <label class="no-codex"><span id="new-permission-cap">권한 모드</span> <select id="new-permission">
           <option value="">기본값</option><option>auto</option><option>acceptEdits</option><option>plan</option><option>manual</option><option>dontAsk</option><option>bypassPermissions</option>
         </select></label>
-        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 묻지 않고 실행</option><option value="ask">그 CLI 설정대로 (Codex ~/.codex/config.toml · agy Auto · samanda-code 묻기)</option></select></label>
+        <label class="codex-only" hidden>권한 <select id="new-codex-yolo"><option value="">YOLO · 묻지 않고 실행</option><option value="ask">그 CLI 설정대로 (Codex ~/.codex/config.toml · agy Auto · 나머지는 묻기)</option></select></label>
         <label class="no-team no-codex">Agent <input id="new-agent" placeholder="claude (기본)" autocomplete="off"></label>
       </div>
       </div>

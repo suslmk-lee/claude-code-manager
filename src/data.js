@@ -8,7 +8,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const codex = require('./codex');
 const agy = require('./agy'); // Antigravity CLI 대화 (보기만)
-const samcode = require('./samcode'); // samanda-code 대화
+const ccmsession = require('./ccmsession'); // 연결한 AI 의 대화
 
 const HOME = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'); // the default profile's config dir
 const PROJECTS = path.join(HOME, 'projects');
@@ -67,7 +67,7 @@ function findClaude() {
 
 // ---------- profiles: one Claude Code config dir each ----------
 // The default profile is ~/.claude (or $CLAUDE_CONFIG_DIR). Sibling dirs named like it plus "-<id>" that hold a
-// settings.json or projects/ are further profiles (e.g. ~/.claude-samanda: the same Claude Code pointed at another
+// settings.json or projects/ are further profiles (e.g. ~/.claude-work: the same Claude Code pointed at another
 // model/gateway, with its own sessions, transcripts, jobs and memory). A session belongs to exactly one profile and
 // every CLI call for it runs with that profile's CLAUDE_CONFIG_DIR — through a `claude-<id>` launcher on PATH when
 // one exists, since such a launcher may do its own setup (start a local proxy…) before exec'ing claude.
@@ -574,7 +574,9 @@ function ingest(line, s) {
 
 const { streamLines } = codex;
 // Claude 가 아닌 AI 의 대화 :: 셋이 같은 함수를 가진다 — owns(파일) · listSessions · find · ingest (통계) · ingestTurn (차례)
-const CLIS = [codex, agy, samcode], cliOf = (file) => CLIS.find((c) => c.owns(file));
+let CLIS = [codex, agy];
+const cliOf = (file) => CLIS.find((c) => c.owns(file)), linked = () => CLIS.slice(2), linkedCli = (id) => linked().find((c) => c.id === id) || null;
+function setConnections(list) { CLIS = [codex, agy, ...list.filter((c) => c.kind === 'cli').map(ccmsession.make)]; } // AI 연결 꾸러미 (connections.js) · 원격 PC 에서는 붙은 CCM 이 넘겨준다 (host.js)
 async function scanFrom(file, s) {
   const cli = cliOf(file), one = cli ? (text) => cli.ingest(text, s, addUsage, bucket, localDay) : (line) => ingest(line, s);
   s.offset = await streamLines(file, s.offset, one);
@@ -722,7 +724,7 @@ async function loadTurns(file, sessionId) {
   return mine.turns;
 }
 async function findTranscript(sessionId) {
-  if (/^\d{8}-\d{6}\.\d{3}$/.test(sessionId)) return samcode.find(sessionId); // samanda-code (id = 시작 시각)
+  for (const c of linked()) { const f = await c.find(sessionId); if (f) return f; } // 연결한 AI 의 id 는 UUID 가 아니다 (시작 시각)
   if (!UUID.test(sessionId)) return null;
   for (const p of profiles()) {
     const projects = pdir(p, 'projects');
@@ -1178,7 +1180,7 @@ async function newSession(opts) {
   return { ok: true, id: m?.[1], output };
 }
 
-module.exports = {
+module.exports = { setConnections, linked, linkedCli,
   IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, resetCli: () => { authCache = { at: 0, v: null }; cliVersionCache = { at: 0, v: null }; }, // after an install or a sign-in (setup.js)

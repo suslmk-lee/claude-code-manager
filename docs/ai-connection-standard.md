@@ -1,10 +1,8 @@
-# AI 연결 표준 (초안 1)
+# AI 연결 표준 (api 1)
 
 CCM(Claude Code Manager)에 새 AI를 붙이려면 무엇을 갖춰야 하는지 정한 문서입니다. AI를 만드는 분이 읽는 것을 기준으로 썼습니다.
 
-> **상태:** 초안입니다. CCM 안의 AI들은 이 형식의 등록표(`src/renderer/agents.js`)로 옮겼습니다.
-> **외부 꾸러미를 설치하는 기능은 아직 없습니다.** 그 기능이 나올 때까지 형식이 바뀔 수 있습니다.
-> `models.json`도 아직 읽지 않습니다. 지금은 내장된 AI의 모델 이름을 그 AI의 설정 파일과 지난 대화에서 찾습니다.
+> **받는 쪽:** CCM의 설정 › 연결 › AI 연결에서 6절의 꾸러미 파일을 고르면 연결됩니다.
 
 예시의 `my-ai`는 가상의 이름입니다. 실제 이름으로 바꿔 읽어 주세요.
 
@@ -32,7 +30,7 @@ CCM(Claude Code Manager)에 새 AI를 붙이려면 무엇을 갖춰야 하는지
 |---|---|---|
 | `sessions/<id>.json` | **필수** | 대화 하나가 파일 하나 |
 | `run/<id>.json` | **필수** | 실행 중인 대화 |
-| `models.json` | 권장 | 고를 수 있는 모델 이름의 배열. 예: `["model-a", "model-b"]` |
+| `models.json` | 선택 | 그 PC에서만 더 고를 수 있는 모델 이름의 배열. 예: `["model-a", "model-b"]`. 모두에게 같은 모델은 꾸러미의 `models`에 적습니다 |
 | `skills/<이름>/SKILL.md` | 선택 | 개인 스킬 |
 | 그 밖의 설정 파일 | 자유 | CCM은 읽지 않습니다. 열쇠와 토큰은 여기에 두고 위 파일에는 넣지 마세요 |
 
@@ -109,11 +107,10 @@ CCM(Claude Code Manager)에 새 AI를 붙이려면 무엇을 갖춰야 하는지
 
 ## 6. 꾸러미
 
-```
-my-ai/
-  connection.json
-  icon.png          256×256 투명 PNG, 64KB 이하. 밝은 배경과 어두운 배경에서 모두 보여야 합니다
-```
+파일 하나입니다. 이름은 `<id>.ccm.json`을 권하고, 아이콘도 이 파일 안에 넣습니다. 크기는 256KB까지입니다.
+
+그 AI의 저장소에 두고, 사용자는 내려받아 CCM의 설정 › 연결 › AI 연결 › 「파일 고르기」로 연결합니다. 새 파일을 다시 고르면 바뀝니다.
+연결하기 전에 CCM이 실행할 명령과 읽을 폴더를 보여 주고 허락을 받습니다. 프로그램은 설치하지 않습니다.
 
 **cli**
 
@@ -124,11 +121,13 @@ my-ai/
   "kind": "cli",
   "name": "My AI",
   "desc": "사내 코딩 AI",
-  "icon": "icon.png",
+  "icon": "data:image/png;base64,…",
   "iconShape": "rounded",
+  "color": "#4075ee",
   "bin": "my-ai",
   "home": "~/.my-ai",
   "format": "ccm-session-1",
+  "models": ["model-a", "model-b"],
   "start": { "base": [], "model": ["-m", "{model}"], "prompt": ["-i", "--", "{prompt}"] },
   "permissions": { "ask": [], "auto": ["-auto"] },
   "resume": ["-r", "{id}"],
@@ -145,8 +144,9 @@ my-ai/
   "kind": "claude-profile",
   "name": "My AI",
   "desc": "사내 게이트웨이",
-  "icon": "icon.png",
+  "icon": "data:image/png;base64,…",
   "iconShape": "circle",
+  "color": "#e0405f",
   "help": { "install": "설치 방법", "login": "로그인 방법" }
 }
 ```
@@ -156,17 +156,22 @@ my-ai/
 | `api` · `format` | 이 문서의 버전. 형식이 바뀌면 숫자가 올라갑니다 |
 | `id` | 영문 소문자 · 숫자 · `-`. `claude-profile`이면 폴더가 `~/.claude-<id>/`입니다 |
 | `desc` | 새 세션 카드에 보이는 짧은 설명. 14자 이내를 권합니다 |
-| `bin` | 실행 파일의 이름만. 경로나 셸 명령은 적을 수 없습니다 |
+| `icon` | PNG를 base64로 적은 것. 정사각형 64~512px(256px 권장), 64KB 이하. 밝은 배경과 어두운 배경에서 모두 보여야 합니다 |
+| `iconShape` · `color` | `rounded`나 `circle` · 배지의 색 `#rrggbb`. 없으면 `rounded`와 회색 |
+| `bin` | 실행 파일의 이름만. 경로나 셸 명령은 적을 수 없고, 셸이나 `node` · `python` 같은 실행기도 받지 않습니다 |
+| `models` | 새 세션에서 고를 수 있는 모델 이름 |
 | `start` · `permissions` · `resume` | 인자의 배열. 시작할 때는 `base` → 권한 → 모델 → 지시 순서로 붙습니다 |
 
-바뀌는 값은 `{model}` · `{prompt}` · `{id}` 셋뿐입니다.
+바뀌는 값은 `{model}` · `{prompt}` · `{id}` 셋뿐이고, 배열의 한 칸을 혼자 차지해야 합니다(`"--model={model}"`은 안 됨).
+쓸 수 없는 `id`: `claude` · `codex` · `agy` · `default` · `bg` · `chat` · `team` · `solo` · `model` · `why`.
 
 **꾸러미에 넣을 수 없는 것:** 실행 코드(JS · 셸 스크립트), 열쇠, 토큰, 계정 정보.
 
 ## 7. 갖추지 못했을 때
 
-- **필수**가 빠지면 연결하지 않고 무엇이 없는지 알려 줍니다.
-- **권장 · 선택**이 빠지면 연결하고, 그 기능만 「지원 안 함」으로 보여 줍니다.
+- 꾸러미의 형식이 틀리면 연결하지 않고 무엇이 틀렸는지 알려 줍니다.
+- 프로그램이나 프로필 폴더가 그 PC에 없으면 연결은 되고, 새 세션 카드는 설치한 뒤에 나타납니다. 그동안 `help.install`의 글을 보여 줍니다.
+- 대화 기록은 연결할 때 검사하지 않습니다. 3절과 다르면 그 대화가 목록에 나오지 않습니다.
 
 ## 8. 확인 목록
 

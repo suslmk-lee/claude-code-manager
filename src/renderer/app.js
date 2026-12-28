@@ -377,7 +377,7 @@ function famRing(s, ids) {
   const tone = ['var(--acc)', 'var(--warn)', 'var(--ok)', 'color-mix(in srgb, var(--dim) 70%, transparent)'], say = (x) => ['작업 중', '입력 대기', '완료', x.live ? '쉬는 중' : '꺼짐'][rank(x)];
   return el('span', { class: 'fring',
     'data-tip': `하위 세션 ${ids.length} · 아래 편대 카드로 오갑니다\n${k.map((x) => `· ${x.name} — ${say(x)}`).join('\n')}` },
-    ...back.slice(0, 4).map((x) => el('img', { src: `who-icons/${cliKey(x)}.png`, alt: '', style: `--st:${tone[rank(x)]}` })),
+    ...back.slice(0, 4).map((x) => el('img', { src: agentIcon(cliKey(x)), alt: '', style: `--st:${tone[rank(x)]}` })),
     back.length > 4 ? el('b', { text: `+${back.length - 4}` }) : null);
 }
 function moveTab(from, to, after) { // ⌘1-9 follow the new order
@@ -677,8 +677,7 @@ const isAway = (s) => String(s?.profile || '').startsWith('@'); // 원격 PC 의
 const hereDir = (s, d) => (isAway(s) ? null : d); // gitMark 가 이 PC 의 같은 경로를 읽지 않게
 const isCodex = (s) => s?.provider === 'codex'; // Codex CLI 세션 :: 대화 · 통계 보기만 (1단계)
 const isAgy = (s) => s?.provider === 'agy'; // Antigravity CLI 대화 (src/agy.js)
-const isSamcode = (s) => s?.provider === 'samcode'; // samanda-code 대화 (src/samcode.js) :: 터미널 탭 · 이어하기 (-r) · 대화 · 통계
-let SAMCODE_PROMPT = false; // 이 PC 의 samanda-code 가 -i 첫 프롬프트를 받는지 (새 세션 창을 열 때 확인)
+const noLimits = (s) => foreign(s) && !isCodex(s) && !isAgy(s); // 연결한 AI :: 한도 정보 없음
 const foreign = (s) => isCli(s?.provider); // Claude 가 아닌 세션 :: CCMy · 메모리 · Claude 한도 · 채팅 없음
 const cliName = (s) => (foreign(s) ? AGENTS[s.provider].name : 'Claude');
 const agentName = cliName; // who works in that session (browser pane: who drives it)
@@ -689,9 +688,9 @@ const mateBadge = (s) => s.mate ? el('span', { class: 'pbadge mate', text: 'Mate
 const subTip = (s) => s.fork ? `포크 :: 「${S.sessions.find((x) => x.sessionId === s.madeById)?.name || '지운 세션'}」 의 대화를 복사해 갈라진 세션` : `${s.madeBy} 가 하위 일을 맡기려고 만든 세션 (ccm-send new)\n일이 끝나면 보관될 수 있습니다 · 오른쪽 클릭 › 보관`;
 const subTwig = (s) => { if (!s.madeBy && !s.fork) return null; const i = svgIcon(s.fork ? ICON.fork : ICON.twig); i.classList.add('twig'); i.dataset.tip = subTip(s); return i; };
 const SUBTREE = { mid: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/><path d="M5 12v18"/>', last: '<path d="M5 0v12a5 5 0 0 0 5 5h8"/>' };
-const profileBadge = (s) => foreign(s) ? el('span', { class: `pbadge ${s.provider}`, text: cliName(s), 'data-tip': AGENTS[s.provider].tip })
+const profileBadge = (s) => foreign(s) ? el('span', { class: `pbadge ${AGENTS[s.provider].linked ? 'ai' : s.provider}`, ...(AGENTS[s.provider].linked && { style: `--ai:${AGENTS[s.provider].color}` }), text: cliName(s), 'data-tip': AGENTS[s.provider].tip })
   : (s.profile && s.profile !== 'default' ? el('span', { class: 'pbadge', text: s.profile, 'data-tip': `프로파일 ${s.profile} (${(S.profiles.find((p) => p.id === s.profile) || {}).dir || ''})` }) : null);
-const cliKey = (s) => (foreign(s) ? s.provider : s.profile === 'samanda' ? 'samanda' : 'claude'); // AGENTS 의 id = who-icons/<id>.png
+const cliKey = (s) => (foreign(s) ? s.provider : isProfileAi(s.profile) ? s.profile : 'claude'); // AGENTS 의 id
 // 탭 맨 앞: 에이전트 로고가 상태 점을 겸함 — 작업 중이면 둘레를 호가 돌고, 입력 대기 · 완료는 테두리 색, 꺼지면 흑백. ⌘ 를 누르고 있으면 오른쪽 아래에 번호
 // the turning ring of a working tab (style.css .arc): 33 steps drawn side by side, once per colour and shape, again when the theme's colours change
 function arcStrips() {
@@ -712,8 +711,8 @@ function arcStrips() {
 const rgbOf = (c) => { const g = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); g.fillStyle = c.trim(); g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join(','); };
 const tabIcon = (s, st, n) => { const k = cliKey(s), bg = s.bgWork && st === 'idle' && !fresh(s); // bg: the turn is over but background work it started still runs
   const spin = (s.live || s.local) && (st === 'working' || st === 'busy' || bg), lap = bg ? 5500 : 2750; // the arc keeps the clock's phase, so a redrawn tab goes on turning instead of starting over
-  return el('span', { class: `tic ${k} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}${bg ? ' bgw' : ''}`, 'data-tip': AGENTS[k].tab + (bg ? '\n턴은 끝남 · 백그라운드 작업 진행 중' : '') },
-  el('img', { src: `who-icons/${k}.png`, alt: '' }), spin ? el('i', { class: 'arc', style: `--tic-t:-${Date.now() % lap}ms` }) : null, n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null); };
+  return el('span', { class: `tic ${k}${AGENTS[k].iconShape === 'circle' ? ' round' : ''} ${st}${fresh(s)} ${s.live || s.local ? 'live' : 'off'}${bg ? ' bgw' : ''}`, 'data-tip': AGENTS[k].tab + (bg ? '\n턴은 끝남 · 백그라운드 작업 진행 중' : '') },
+  el('img', { src: agentIcon(k), alt: '' }), spin ? el('i', { class: 'arc', style: `--tic-t:-${Date.now() % lap}ms` }) : null, n <= 9 ? el('span', { class: 'kn', text: String(n) }) : null); };
 const brName = (s) => (s.gitBranch && s.gitBranch !== 'HEAD' ? s.gitBranch : '');
 function sessionRow(s, { depth = 0, last = false, subs = 0 } = {}) { // depth · last · subs: the tree of sessions made by ccm-send new (renderSessionList)
   const st = activity(s);
@@ -748,7 +747,7 @@ function renderUsageStrip(box, u) {
   }), u.fallback ? el('span', { class: 'ug ug-note', text: u.scoped?.length ? '⚠ 오래된 값' : '⚠ 모델별 한도 못 읽음',
     'data-tip': `${u.fallback}\n${u.scoped?.length ? '' : '지금 값은 상태줄 캐시에서 온 것이라 모델별 한도(Fable 등)가 없습니다.\n'}${u.fetchedAt ? `마지막 갱신 ${fmtAgo(u.fetchedAt)}\n` : ''}세션에서 /usage 를 한 번 열면 갱신됩니다. 계속되면 /login 을 다시 해 주세요.` }) : null].filter(Boolean));
 }
-function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (isSamcode(cur())) return box; /* samanda-code :: 한도 정보 없음 */ if (isAgy(cur())) agyUsage().then((u) => renderUsageStrip(box, u)); else if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
+function usageStrip() { const box = el('div', { class: 'usage-strip' }); if (noLimits(cur())) return box; if (isAgy(cur())) agyUsage().then((u) => renderUsageStrip(box, u)); else if (isCodex(cur())) renderUsageStrip(box, codexUsage()); else getUsage().then((u) => renderUsageStrip(box, u)); return box; }
 // Codex 계정 한도 :: Codex 기록의 token_count.rate_limits (Codex /status 와 같은 값), 가장 최근에 기록된 세션 것. 창 길이로 5h · 7d 를 붙인다
 function codexUsage() {
   const l = S.sessions.filter((s) => isCodex(s) && s.codexLimits).map((s) => s.codexLimits).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
@@ -770,7 +769,7 @@ async function agyUsage() {
   const l = await agyUsageCache.p, win = (w) => ({ weekly: '7d', daily: '1d' }[w] || w);
   return l && { cli: 'agy', fetchedAt: l.at, scoped: l.windows.map((w) => ({ ...w, label: `${w.name.replace(/ Models?$/, '')} ${win(w.window)}`, desc: `agy ${w.name} ${win(w.window)} 한도` })) };
 }
-setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur()) || isSamcode(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
+setInterval(() => { const box = $('.usage-strip'); if (!box || isCodex(cur()) || noLimits(cur())) return; if (isAgy(cur())) { agyUsage().then((u) => renderUsageStrip(box, u)); return; } usageCache.at = 0; getUsage().then((u) => renderUsageStrip(box, u)); }, 60000);
 function statusLine(s) {
   const sep = () => el('span', { class: 'sl-sep', text: '|' });
   const line = el('div', { class: 'statusline' });
@@ -1432,19 +1431,20 @@ dlgMem.onclose = async () => {
 // ---------- new session ----------
 const dlg = $('#dlg-new');
 const OPTS = { profile: '#new-profile', model: '#new-model', effort: '#new-effort', permissionMode: '#new-permission', agent: '#new-agent', mode: '#new-mode', persona: '#new-persona', memberModel: '#new-member-model', codexYolo: '#new-codex-yolo' };
-// 누구로 (Claude · SAMANDA · Codex · agy) → 실행 방식: Claude 만 백그라운드 · 챗 · 협업 중에서 고르고, 나머지는 이 터미널 탭에서 바로.
-// #new-mode 는 둘을 합친 값 (bg · chat · team · samanda · codex · agy) 이라 시작하는 쪽 (dlg.onclose) 은 그대로. 협업 모드 (실험 기능
+// 누구로 (Claude · Codex · agy · 연결한 AI) → 실행 방식: Claude 만 백그라운드 · 챗 · 협업 중에서 고르고, 나머지는 이 터미널 탭에서 바로.
+// #new-mode 는 둘을 합친 값 (bg · chat · team · AI 의 id) 이라 시작하는 쪽 (dlg.onclose) 은 그대로. 협업 모드 (실험 기능
 // 'team') draws the team as its four panes — the lead is set here (persona · model · Effort), the members are the lead's to make —
 // and moves the name down next to the first directive
-const WHO_OF = { bg: 'claude', chat: 'claude', team: 'claude', ...Object.fromEntries(Object.keys(AGENTS).map((k) => [k, k])) };
+const whoOf = (m) => (Object.hasOwn(AGENTS, m) ? m : 'claude');
 const RUN_NAME = { bg: '백그라운드', chat: '챗', team: '협업' }; // 나머지 AI 는 터미널 탭
-$('#new-who').replaceChildren(...Object.entries(AGENTS).map(([k, a]) => el('button', { type: 'button', 'data-w': k, ...(k === 'claude' ? {} : { hidden: '' }) }, // 있는 것만 openNewSession 이 보인다
-  el('span', { class: 'wic' }, el('img', { src: `who-icons/${k}.png`, alt: '', class: a.iconShape === 'circle' ? 'round' : '' })), el('span', { class: 'radio' }), el('b', { text: a.name }), el('small', { text: a.desc }))));
+const drawWho = () => $('#new-who').replaceChildren(...Object.entries(AGENTS).map(([k, a]) => el('button', { type: 'button', 'data-w': k, ...(k === 'claude' ? {} : { hidden: '' }) }, // 있는 것만 openNewSession 이 보인다
+  el('span', { class: 'wic' }, el('img', { src: agentIcon(k), alt: '', class: a.iconShape === 'circle' ? 'round' : '' })), el('span', { class: 'radio' }), el('b', { text: a.name }), el('small', { text: a.desc }))));
+drawWho();
+api.onConnections((list) => { setAgents(list); drawWho(); if (dlg.open) dlg.close('cancel'); renderTabs(); loadSessions(); if (typeof connChanged === 'function') connChanged(); }); // 설정 › AI 연결 에서 꾸러미를 연결 · 해제
 const RUN_DESC = { // constant markup (innerHTML)
   bg: '<code>claude --bg</code> · CCM 을 꺼도 계속 돌고, 언제든 다시 붙습니다',
   chat: '앱 안에서 말풍선으로 대화합니다 (SDK) · 터미널 없이',
   team: '팀장 세션이 팀원을 옆 창에 만들고 지시합니다 (실험 기능)',
-  ...Object.fromEntries(Object.entries(AGENTS).map(([k, a]) => [k, a.run])),
 };
 const GO = { bg: '백그라운드로 시작', chat: '챗 시작', team: '팀 시작' };
 let claudeRun = 'bg'; // 누구로 › Claude 로 돌아오면 고르던 실행 방식
@@ -1454,35 +1454,36 @@ const PERSONAS = {
   pm: { name: 'PM', text: '너는 PM 겸 팀장이다. 요구를 작은 일로 정리해 팀원에게 맡기고, 각 결과를 사용자의 요구에 비춰 검수한다. 기술 결정은 팀원의 의견을 듣고 정한다.' },
 };
 let CODEX_MODELS = []; // 새 세션 창을 열 때 받아 둠 (api.codexModels)
-let SAMCODE_MODELS = []; // samanda-code 모델 (api.samcodeBin · config.json 과 지난 대화에서)
+let CONN = {}; // 연결한 AI 가 이 PC 에 있는지와 모델 (api.connState)
+const connModels = (k) => (CONN[k]?.models || []).map((v) => ({ value: v, text: v }));
 function teamFields() {
   const form = $('#dlg-new form'), inp = $('#new-model'), tb = $('#new-run [data-m="team"]');
   let m = $('#new-mode').value || 'bg';
-  { const ps = $('#new-profile'), sam = m === 'samanda'; // SAMANDA :: 프로파일은 samanda 로 고정 (나가면 원래 값으로) — 원격 PC 인지 보기 전에
-    if (sam && ps.value !== 'samanda') { ps.dataset.prev = ps.value; ps.value = 'samanda'; inp.value = ''; modelHint(); }
-    else if (!sam && ps.dataset.prev !== undefined) { ps.value = ps.dataset.prev; delete ps.dataset.prev; inp.value = ''; modelHint(); }
+  { const ps = $('#new-profile'), link = isProfileAi(m); // 연결한 Claude 프로필 :: 프로파일은 그것으로 고정 (나가면 원래 값으로) — 원격 PC 인지 보기 전에
+    if (link && ps.value !== m) { if (!isProfileAi(ps.value)) ps.dataset.prev = ps.value; ps.value = m; inp.value = ''; modelHint(); }
+    else if (!link && ps.dataset.prev !== undefined) { ps.value = ps.dataset.prev; delete ps.dataset.prev; inp.value = ''; modelHint(); }
   }
   const away = $('#new-profile').value.startsWith('@'); // 원격 PC :: 협업은 이 PC 만
   tb.disabled = away; tb.dataset.tip = away ? '협업은 이 PC 의 세션만 됩니다' : '';
   if (m === 'team' && away) m = 'bg';
-  const on = m === 'team', who = WHO_OF[m] || 'claude';
+  const on = m === 'team', who = whoOf(m);
   $('#new-mode').value = m; if (who === 'claude') claudeRun = m;
   for (const b of form.querySelectorAll('#new-who button')) b.classList.toggle('sel', b.dataset.w === who);
   for (const b of form.querySelectorAll('#new-run button')) b.classList.toggle('active', b.dataset.m === m);
   $('#new-run').hidden = who !== 'claude'; $('#new-run-fixed').hidden = who === 'claude';
-  $('#new-run-desc').innerHTML = RUN_DESC[m] || '';
+  $('#new-run-desc').innerHTML = RUN_DESC[m] || AGENTS[m]?.run || '';
   $('#new-team').hidden = !on;
   for (const x of form.querySelectorAll('.team-only')) x.hidden = !on;
   for (const x of form.querySelectorAll('.no-team')) x.hidden = on;
   for (const x of form.querySelectorAll('.no-codex')) x.hidden = isCli(m) || (on && x.classList.contains('no-team')); // Codex :: 모델 · 이름 · 첫 프롬프트만 · agy :: 이름 · 첫 프롬프트만
   $('#new-model').closest('label').hidden = !!AGENTS[m]?.modelInTui; // agy 모델은 그 TUI 의 /model 로
-  for (const x of form.querySelectorAll('.codex-only')) x.hidden = !isCli(m); // 권한 (YOLO) :: Codex · agy · samanda-code (-auto)
+  for (const x of form.querySelectorAll('.codex-only')) x.hidden = !isCli(m); // 권한 (YOLO) :: Codex · agy · 연결한 CLI
   // Codex :: 프로파일 (Claude 설정 폴더) 은 숨기고, 모델은 Codex 목록. Claude 쪽 모델 이름은 넘기지 않는다 (codex -m sonnet)
-  const sc = m === 'samcode', cx = m === 'codex' || sc, own = sc ? SAMCODE_MODELS : CODEX_MODELS, codexIds = own.map((o) => o.value); // samanda-code 도 Codex 처럼 자기 목록만 (Claude 이름 → 「쓸 수 없는 모델」)
+  const linked = isCli(m) && AGENTS[m].linked, cx = m === 'codex' || linked, own = linked ? connModels(m) : CODEX_MODELS, codexIds = own.map((o) => o.value); // 연결한 CLI 도 Codex 처럼 자기 목록만 (Claude 이름은 그쪽에 없는 모델)
   drawProfiles(who);
   if (cx) { inp.__opts = own; if (inp.value && !codexIds.includes(inp.value)) inp.value = ''; }
-  else { if ([...CODEX_MODELS, ...SAMCODE_MODELS].some((o) => o.value === inp.value)) inp.value = ''; applyModelOptions(); }
-  if (cx) inp.placeholder = sc ? 'samanda-code 기본값 (~/.samanda-code/config.json)' : 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내 (SAMANDA-V3 …)
+  else { if ([...CODEX_MODELS, ...Object.keys(CONN).flatMap(connModels)].some((o) => o.value === inp.value)) inp.value = ''; applyModelOptions(); }
+  if (cx) inp.placeholder = linked ? `${AGENTS[m].name} 기본값` : 'Codex 기본값 (~/.codex/config.toml)'; else modelHint(); // 그 프로파일의 모델 안내
   if (on) $('#new-prompt-label').before($('#new-name-label')); else $('#new-profile').after($('#new-name-label'));
   $('#new-name').placeholder = on ? '선택 · 창 머리줄에 「팀 · 팀장」' : '세션 이름 (선택)';
   $('#new-name-cap').textContent = on ? '팀 이름' : '이름';
@@ -1493,22 +1494,21 @@ function teamFields() {
   $('#new-ok').replaceChildren(svgIcon(ICON.play), GO[m] || `${AGENTS[m].name} 시작`); $('#new-ok').classList.toggle('team', on);
   $('#new-bg-hint').hidden = m !== 'bg';
   $('#new-adv').hidden = !!AGENTS[m]?.modelInTui; // agy: 이름 · 첫 프롬프트만
-  $('#new-prompt-label').hidden = m === 'samcode' && !SAMCODE_PROMPT; // v0.1.6 이하의 samanda-code 는 첫 프롬프트를 인자로 받지 않음 (탭에서 직접)
   if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS.lead.text;
   drawTeam(); nsSummary();
 }
-// 프로필 · 원격 PC: 알약 묶음, 고를 게 둘 이상일 때만. 이 PC 의 samanda 는 여기 없이 누구로 › SAMANDA 로 (select 는 값만 쥔다)
+// 프로필 · 원격 PC: 알약 묶음, 고를 게 둘 이상일 때만. 연결한 프로필은 여기 없이 누구로 의 카드로 (select 는 값만 쥔다)
 function drawProfiles(who) {
-  const ps = $('#new-profile'), list = [...ps.options].filter((o) => o.value !== 'samanda');
+  const ps = $('#new-profile'), list = [...ps.options].filter((o) => !isProfileAi(o.value));
   $('#new-profile-row').hidden = who !== 'claude' || list.length < 2;
   $('#new-profiles').replaceChildren(...list.map((o) => el('button', { type: 'button', class: o.value === ps.value ? 'active' : '', 'data-tip': o.textContent,
     text: o.value ? S.profiles.find((p) => p.id === o.value)?.name || o.value : '이 PC', onclick: () => { ps.value = o.value; ps.onchange(); teamFields(); } })));
 }
 // 머리줄 한 줄 (어디서 · 누구로 · 어떻게) 과 접힌 세부 설정의 요약
 function nsSummary() {
-  const m = $('#new-mode').value, cwd = $('#new-cwd').value, ps = $('#new-profile'), away = WHO_OF[m] === 'claude' && ps.value.startsWith('@');
+  const m = $('#new-mode').value, cwd = $('#new-cwd').value, ps = $('#new-profile'), away = whoOf(m) === 'claude' && ps.value.startsWith('@');
   $('#new-sum').replaceChildren(`${cwd ? baseName(cwd) : '폴더를 고르세요'} 에서 · `, ...(away ? [el('b', { text: S.profiles.find((p) => p.id === ps.value)?.name || ps.value }), ' 의 '] : []),
-    el('b', { text: AGENTS[WHO_OF[m]].name }), ' · ', el('b', { text: RUN_NAME[m] || '터미널 탭' }));
+    el('b', { text: AGENTS[whoOf(m)].name }), ' · ', el('b', { text: RUN_NAME[m] || '터미널 탭' }));
   const v = (id) => $(id).value.trim();
   $('#new-adv-sum').textContent = (isCli(m) ? [!AGENTS[m].modelInTui ? v('#new-model') || '기본 모델' : '', v('#new-codex-yolo') === 'ask' ? `${AGENTS[m].name} 설정대로` : 'YOLO']
     : [v('#new-model') || '기본 모델', !$('#new-effort').disabled && v('#new-effort') ? `Effort ${v('#new-effort')}` : '', v('#new-permission') ? `권한 ${v('#new-permission')}` : '권한 기본',
@@ -1537,7 +1537,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   newAddDirs(addDirs.filter(isAbs));
   const ps = $('#new-profile');
   ps.replaceChildren(...S.profiles.map((p) => el('option', { value: p.id === 'default' ? '' : p.id, text: p.id === 'default' ? 'Claude (기본 · ~/.claude)' : `${p.name}${p.model ? ` · ${p.model}` : ''} (${shortPath(p.dir)})` })));
-  delete ps.dataset.prev; // SAMANDA 를 고르기 전의 프로필: 이 창을 열 때마다 새로
+  delete ps.dataset.prev; // 연결한 프로필을 고르기 전의 프로필: 이 창을 열 때마다 새로
   let last = {};
   try { last = JSON.parse(localStorage.getItem('newSessionOpts') || '{}'); for (const [k, sel] of Object.entries(OPTS)) $(sel).value = last[k] || ''; } catch { /* no saved options */ }
   if (cur()?.profile && cur().profile !== 'default') ps.value = cur().profile; // follow the session you are looking at
@@ -1545,12 +1545,13 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
   if (ps.value && isAnthropicModel($('#new-model').value)) $('#new-model').value = ''; // a Claude model name saved with a gateway profile (an older leak)
-  { const sam = S.profiles.some((p) => p.id === 'samanda'); $('#new-who [data-w="samanda"]').hidden = !sam; if (!sam && $('#new-mode').value === 'samanda') $('#new-mode').value = 'bg'; }
-  // SAMANDA 는 프로필이 아니라 누구로 › SAMANDA :: 그 세션을 보며 열었거나 지난번에 그 프로필이었으면 그 카드로 (Claude 로 바꾸면 기본 프로필)
-  if (ps.value === 'samanda') { if (WHO_OF[$('#new-mode').value] === 'claude') $('#new-mode').value = 'samanda'; ps.dataset.prev = ''; }
+  if (!['bg', 'chat', 'team'].includes($('#new-mode').value) && !Object.hasOwn(AGENTS, $('#new-mode').value)) $('#new-mode').value = 'bg'; // 지난번에 고른 AI 의 연결을 끊었음
+  for (const k of Object.keys(AGENTS).filter(isProfileAi)) { const on = S.profiles.some((p) => p.id === k); $(`#new-who [data-w="${k}"]`).hidden = !on; if (!on && $('#new-mode').value === k) $('#new-mode').value = 'bg'; }
+  // 연결한 프로필은 프로필 알약이 아니라 카드 :: 그 세션을 보며 열었거나 지난번에 그 프로필이었으면 그 카드로 (Claude 로 바꾸면 기본 프로필)
+  if (isProfileAi(ps.value)) { if (whoOf($('#new-mode').value) === 'claude') $('#new-mode').value = ps.value; ps.dataset.prev = ''; }
   $('#new-adv-body').hidden = true; $('#new-adv').setAttribute('aria-expanded', 'false'); // 세부 설정은 접어 둔 채로
   api.agyBin().then((b) => { $('#new-who [data-w="agy"]').hidden = !b; if (!b && $('#new-mode').value === 'agy') { $('#new-mode').value = 'bg'; teamFields(); } });
-  api.samcodeBin().then((b) => { SAMCODE_PROMPT = !!b?.prompt; SAMCODE_MODELS = (b?.models || []).map((v) => ({ value: v, text: v })); $('#new-who [data-w="samcode"]').hidden = !b; if ($('#new-mode').value === 'samcode') { if (!b) $('#new-mode').value = 'bg'; teamFields(); } }); // its models may come last: drawn again
+  api.connState().then((st) => { CONN = st; for (const k of Object.keys(AGENTS).filter((x) => AGENTS[x].linked && isCli(x))) { $(`#new-who [data-w="${k}"]`).hidden = !st[k]?.found; if (!st[k]?.found && $('#new-mode').value === k) $('#new-mode').value = 'bg'; } teamFields(); }); // its models may come last: drawn again
   api.codexBin().then(async (b) => { $('#new-who [data-w="codex"]').hidden = !b; if (b) CODEX_MODELS = await api.codexModels(); if (!b && $('#new-mode').value === 'codex') $('#new-mode').value = 'bg'; teamFields(); });
   { const lab = typeof LAB_ON !== 'undefined' && LAB_ON.has('team'); $('#new-run [data-m="team"]').hidden = !lab; if (!lab && $('#new-mode').value === 'team') $('#new-mode').value = 'bg'; }
   teamFields();
@@ -1560,7 +1561,7 @@ $('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) { $
 // 함께 여는 폴더 (--add-dir): a line under 작업 폴더, each with × — 백그라운드 세션만 (다른 실행 방식은 이 폴더 없이 시작)
 function newAddDirs(list) {
   dlg.__addDirs = list; const box = $('#new-adddirs'); box.hidden = !list.length;
-  box.replaceChildren(...(list.length ? [el('span', { 'data-tip': '백그라운드 · SAMANDA 로 시작할 때 이 폴더도 읽을 수 있게 엽니다 (claude --add-dir)', text: '함께 여는 폴더 (--add-dir) ' }), ...list.map((d) => el('span', { class: 'pbadge', 'data-tip': d }, shortPath(d), el('button', { type: 'button', class: 'x', text: '×', onclick: () => newAddDirs(list.filter((x) => x !== d)) })))] : []));
+  box.replaceChildren(...(list.length ? [el('span', { 'data-tip': '백그라운드나 연결한 Claude 프로필로 시작할 때 이 폴더도 읽을 수 있게 엽니다 (claude --add-dir)', text: '함께 여는 폴더 (--add-dir) ' }), ...list.map((d) => el('span', { class: 'pbadge', 'data-tip': d }, shortPath(d), el('button', { type: 'button', class: 'x', text: '×', onclick: () => newAddDirs(list.filter((x) => x !== d)) })))] : []));
 }
 // the model field is per profile: switching profiles clears it, the placeholder names what an empty field means, and the
 // list offers that profile's models — the default profile's aliases (the datalist in index.html) or the other profile's
@@ -1595,15 +1596,15 @@ dlg.onclose = async () => {
   const cwd = $('#new-cwd').value, name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
   if (!cwd) return alert('작업 폴더를 선택하세요');
   const { mode, persona, memberModel, codexYolo, ...opts } = readOpts();
-  const addDirs = dlg.__addDirs || []; // 함께 여는 폴더 (업무 건): 백그라운드 · SAMANDA 의 claude 에 --add-dir
+  const addDirs = dlg.__addDirs || []; // 함께 여는 폴더 (업무 건): 백그라운드 · 연결한 프로필의 claude 에 --add-dir
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   if (isCli(mode)) { const local = cliLocal(mode, { cwd, name, prompt, model: AGENTS[mode].modelInTui ? '' : opts.model, codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
-  if (mode === 'samanda') { // 이 탭에서 claude-samanda 를 직접 :: SAMANDA 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
+  if (isProfileAi(mode)) { // 이 탭에서 claude-<id> 를 직접 :: 그 프로필의 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
     const id = crypto.randomUUID();
     let flags; try { flags = await api.claudeFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, agent: opts.agent, addDirs }); } catch (e) { return alert(e.message); }
-    const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: 'samanda', name: name || `${baseName(cwd)} (SAMANDA)`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
+    const local = { sessionId: id, short: id.slice(0, 8), local: true, profile: mode, name: name || `${baseName(cwd)} (${AGENTS[mode].name})`, cwd, args: ['--session-id', id, ...flags, ...(prompt ? ['--', prompt] : [])] };
     S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return;
   }
   // instant feedback: a placeholder tab while `claude --bg` boots the worker (≈1–3 s), swapped for the real session
@@ -1641,7 +1642,7 @@ dlg.onclose = async () => {
 // mode, whose safety check stops even a (회신) to the session that made it). Its conversation,
 // once there, takes the tab over (adoptCliTabs)
 function cliLocal(cli, { cwd, name, prompt, model, codexYolo }) {
-  const args = agentStart(cli, { model, prompt: cli === 'samcode' && !SAMCODE_PROMPT ? '' : prompt, ask: codexYolo === 'ask' });
+  const args = agentStart(cli, { model, prompt, ask: codexYolo === 'ask' });
   return { sessionId: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, local: true, provider: cli, profile: cli, name: name || `${baseName(cwd)} (${AGENTS[cli].name})`, cwd, args };
 }
 // ccm-send new --codex · --agy (main.js newCliFromSession): that tab added beside the others without taking the screen, its
@@ -1656,9 +1657,9 @@ async function ccmNewCli({ cli, cwd, name, prompt, model }) {
   return S.terms.get(s.sessionId)?.ptyId || null;
 }
 
-// ccm-send new --samanda · a message to one that ended (main.js samandaTab): claude-samanda in a tab beside the others, the screen
-// staying where it is — the 새 세션 › SAMANDA tab, with the id main gave. A tab still there for it (ended) is replaced. → its pty id
-async function ccmSamandaTab({ id, cwd, name, args, profile = 'samanda' }) { // profile 'default' :: CCMy start_session in a folder Claude Code trusts only one above
+// ccm-send new --<연결한 프로필> · a message to one that ended (main.js profileTab): claude-<id> in a tab beside the others, the screen
+// staying where it is — that AI's 새 세션 tab, with the id main gave. A tab still there for it (ended) is replaced. → its pty id
+async function ccmProfileTab({ id, cwd, name, args, profile }) { // profile 'default' :: CCMy start_session in a folder Claude Code trusts only one above
   const old = S.terms.get(id); if (old) { if (old.ptyId) api.ptyKill(old.ptyId); old.term.dispose(); S.terms.delete(id); }
   const s = { sessionId: id, short: id.slice(0, 8), local: true, profile, name, cwd, args };
   S.local = S.local.filter((x) => x.sessionId !== id); S.local.push(s); if (!S.tabs.includes(id)) S.tabs.push(id);
@@ -1839,7 +1840,7 @@ function renderCleanupBtn() {
   $('#btn-cleanup').replaceChildren(svgIcon(ICON.trash), '정리', n ? el('span', { class: 'pill', text: String(n), 'data-tip': `지워도 될 만한 세션 ${n}개` }) : '');
 }
 function openCleanup() {
-  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.filter((s) => s.archived || (!foreign(s) && !needsInput(s))).map((s) => s.sessionId))); // one that waits for an answer is not over; Codex · agy · samanda-code: one or two prompts is a whole job there, so the user checks them
+  CL.pick = new Set(cleanupFind().filter((g) => g.on).flatMap((g) => g.items.filter((s) => s.archived || (!foreign(s) && !needsInput(s))).map((s) => s.sessionId))); // one that waits for an answer is not over; Codex · agy · 연결한 AI: one or two prompts is a whole job there, so the user checks them
   CL.open = new Set(); renderCleanup(); $('#dlg-cleanup').showModal();
 }
 function renderCleanup() {
@@ -2192,7 +2193,6 @@ loadSessions().then(() => {
   if (q.get('tip')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 120, clientY: 120 })), 500);
   if (q.get('ctx')) setTimeout(() => $('.sess')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 140 })), 500);
   if (q.get('new')) setTimeout(() => $('#btn-new').click(), 300);
-  if (q.get('new') === 'samcode') setTimeout(() => $('#new-who [data-w="samcode"]')?.click(), 1500);
   if (q.get('cleanup')) setTimeout(() => { openCleanup(); for (const g of cleanupFind()) CL.open.add(g.key); renderCleanup(); }, 2500); // #cleanup=1 :: 정리 창 (묶음 펼침)
   if (q.get('profile')) setTimeout(() => $('#btn-profile').click(), 800);
   if (q.get('look')) setTimeout(() => openLook(q.get('look')), 500); // #look=plugins :: 설정의 그 페이지

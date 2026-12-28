@@ -105,8 +105,8 @@ test('원격 PC machines: validates what is registered and routes only @pc profi
     machines.init(dir, {});
     machines.start(); // nothing registered: no ssh is started
     assert.deepEqual([machines.byProfile('@mini').name, machines.byProfile('@mini').profile], ['mini', 'default']);
-    assert.equal(machines.byProfile('@mini/samanda').profile, 'samanda');
-    for (const p of ['default', 'samanda', '@bad name', '@x/y z', undefined]) assert.equal(machines.byProfile(p), null);
+    assert.equal(machines.byProfile('@mini/work').profile, 'work');
+    for (const p of ['default', 'work', '@bad name', '@x/y z', undefined]) assert.equal(machines.byProfile(p), null);
     assert.equal(machines.ptySpec('default', ['attach', 'abcd1234']), null);
     assert.throws(() => machines.ptySpec('@mini', ['attach', 'abcd1234']), /연결되어 있지 않습니다/);
     machines.stop();

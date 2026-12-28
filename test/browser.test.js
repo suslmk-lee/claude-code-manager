@@ -188,10 +188,11 @@ test('ccm-send: one request over the socket (message from args or stdin), the sk
   assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', model: '--dangerously-skip-permissions' }).error, /모델 이름이 올바르지 않습니다/);
   assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'agy', model: 'gemini-3-pro' }).create, { cwd: '/w', name: 'api', profile: undefined, model: 'gemini-3-pro', cli: 'agy' });
   assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'codex' }).error, /CCM 이 켜진 PC/);
-  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 CLI/);
-  // --samanda: Claude Code on the samanda profile, a tab in this CCM's window (not from a 원격 PC); one that ended takes messages (wakes)
-  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda', model: 'SAMANDA-V3' }).create, { cwd: '/w', name: 'api', profile: 'samanda', samanda: true, model: 'SAMANDA-V3' });
-  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'samanda' }).error, /SAMANDA 새 세션은 CCM 이 켜진 PC/);
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'bash' }).error, /모르는 AI/);
+  // --<id>: a linked Claude profile (AI 연결), a tab in this CCM's window (not from a 원격 PC); one that ended takes messages (wakes)
+  assert.deepEqual(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'work', model: 'M-3', tabs: [{ id: 'work', name: 'Work AI' }] }).create, { cwd: '/w', name: 'api', profile: 'work', tab: true, model: 'M-3' });
+  assert.match(ccmsend.resolve(all, 'me-1', { to: 'api', text: 'x', cwd: '/w', cli: 'work' }).error, /모르는 AI: work \(codex · agy\)/);
+  assert.match(ccmsend.resolve(all, 's-2', { to: 'api', text: 'x', cwd: '/w', cli: 'work', tabs: [{ id: 'work', name: 'Work AI' }] }).error, /Work AI 새 세션은 CCM 이 켜진 PC/);
   const ended = [...all, { sessionId: 'sam-1', short: 'aaaa9999', name: 'sam', kind: 'interactive', live: false, wakes: true, lastActivity: Date.now(), cwd: '/w' }];
   assert.equal(ccmsend.resolve(ended, 'me-1', { to: 'sam', text: '이어서' }).target.short, 'aaaa9999');
   assert.match(ccmsend.resolve(ended, 'me-1', { list: true }).text, /aaaa9999 {2}sam \(터미널\) · 꺼짐 · 보내면 다시 켜서 전함/);

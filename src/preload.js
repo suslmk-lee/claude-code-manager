@@ -16,7 +16,12 @@ contextBridge.exposeInMainWorld('api', {
   codexBin: () => ipcRenderer.invoke('codex:bin'),
   codexModels: () => ipcRenderer.invoke('codex:models'),
   agyBin: () => ipcRenderer.invoke('agy:bin'),
-  samcodeBin: () => ipcRenderer.invoke('samcode:bin'),
+  // AI 연결 꾸러미 (src/connections.js)
+  connections: ipcRenderer.sendSync('conn:list'),
+  connState: () => ipcRenderer.invoke('conn:state'), // { id: { found, models } }
+  connAdd: () => ipcRenderer.invoke('conn:add'),
+  connRemove: (id) => ipcRenderer.invoke('conn:remove', id),
+  onConnections: on('conn:changed'),
   cliDelete: (kind, id) => ipcRenderer.invoke('cli:delete', kind, id), // Codex · agy 대화 완전 삭제 (codex.js remove)
   agyUsage: () => ipcRenderer.invoke('agy:usage'),
   usageOn: () => ipcRenderer.invoke('usage:on'),

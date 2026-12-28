@@ -34,7 +34,7 @@ const pickPerm = (v) => ({ default: '매번 묻기', bypassPermissions: '모두 
 const pickFamily = (m) => /^(?:claude-)?([a-z]+)/.exec(m || '')?.[1] || '';
 const pickModels = () => ($('#new-member-model').__opts || []).map((o) => o.value).filter((v) => /^claude-/.test(v)); // the 새 세션 list, newest of each family first
 const pickName = (m) => { const f = pickFamily(m); return /^claude-/.test(m) ? modelLabel(m) : PICK_FOR[f] ? f[0].toUpperCase() + f.slice(1) : m; };
-const pickLogo = (k) => el('img', { class: 'who', src: `who-icons/${k}.png`, alt: '' });
+const pickLogo = (k) => el('img', { class: 'who', src: agentIcon(k), alt: '' });
 const pickBtn = (cls, tip, open) => el('button', { type: 'button', class: 'pick-bt ' + cls, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-tip': tip, onclick: (e) => open(e.currentTarget) });
 const pickFace = (b, ...kids) => { const sig = kids.map((k) => k?.textContent ?? k).join('|'); if (b.dataset.sig === sig) return; b.dataset.sig = sig; b.replaceChildren(...kids.filter(Boolean), svgIcon(ICON.down)); };
 
@@ -102,5 +102,5 @@ function pickSlash(ta, where) {
   };
 }
 // which AI, and on which PC: the same marks wherever a session is listed
-const pickWho = (s) => el('img', { class: 'who', src: `who-icons/${cliKey(s)}.png`, alt: AGENTS[cliKey(s)].name });
+const pickWho = (s) => el('img', { class: 'who', src: agentIcon(cliKey(s)), alt: AGENTS[cliKey(s)].name });
 const pickPc = (s) => (isAway(s) ? el('span', { class: 'pc', 'data-tip': `원격 PC ${s.machine || s.profile.slice(1)} 에서 도는 세션` }, svgIcon(ICON.pc), s.machine || s.profile.slice(1).split('/')[0]) : null);

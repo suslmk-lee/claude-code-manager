@@ -7,7 +7,7 @@ const kidsOf = (id) => S.sessions.filter((x) => x.madeBy && x.madeById === id &&
 const sqState = (x) => { const a = activity(x); return a === 'blocked' ? 'need' : a === 'working' ? 'work' : fresh(x) ? 'done' : x.live ? 'idle' : 'off'; };
 const SQ_SAY = { need: '입력 대기', work: '작업 중', done: '완료', idle: '쉬는 중', off: '꺼짐' };
 const sqCli = (x) => AGENTS[cliKey(x)].name;
-const sqLogo = (cli) => `who-icons/${AGENTS[cli] ? cli : Object.keys(AGENTS).find((k) => AGENTS[k].name === cli) || 'claude'}.png`; // by id or name :: the 새 세션 「누구로」 card icons
+const sqLogo = (cli) => agentIcon(AGENTS[cli] ? cli : Object.keys(AGENTS).find((k) => AGENTS[k].name === cli) || 'claude'); // by id or name :: the 새 세션 「누구로」 card icons
 const sqAct = (x, st) => {
   const d = x.job?.detail || x.lastPrompt || x.job?.intent || '';
   return String(st === 'need' ? `? ${x.job?.needs || d || '답을 기다립니다'}` : st === 'work' ? `▸ ${d || '작업 중'}` : st === 'done' ? `✓ ${d || '끝났습니다'}`
@@ -88,7 +88,8 @@ const STAGE = ['지시', '작업', '질문', '회신'], STAGE_X = [8, 31, 57, 84
 const stageAt = (st) => ({ work: 1, need: 2, done: 3 }[st] ?? 0);
 // 12 × 16 pixel characters, one per 편성표 role (hair, shirt, what they wear); a session without a role has its CLI's shirt
 const GUYS = { 구현: ['#c65a2e', '#6b4fb3', 'phones'], 테스트: ['#3b2c25', '#e8edf2', 'goggles'], 검토: ['#7a5b3a', '#2f6f8f', 'glasses'], 조사: ['#4a3a2a', '#8a7a3c', 'hat'], 문서: ['#2a2a33', '#b0485e', 'beret'],
-  Claude: ['#5a4030', '#d97757'], Codex: ['#2f2f36', '#7f8b99'], agy: ['#4a3a2a', '#4285f4'], SAMANDA: ['#2a2a33', '#e0405f'], 'samanda-code': ['#172036', '#4075ee'] };
+  Claude: ['#5a4030', '#d97757'], Codex: ['#2f2f36', '#7f8b99'], agy: ['#4a3a2a', '#4285f4'] };
+const guyOf = (who) => GUYS[who] || ['#2a2a33', Object.values(AGENTS).find((a) => a.name === who)?.color || '#7f8b99']; // 연결한 AI :: 그 꾸러미의 색 셔츠
 const WEAR = { // [x, y, w, h, colour]
   phones: [[3, 0, 6, 1, '#20242e'], [1, 3, 1, 3, '#4cc9d6'], [10, 3, 1, 3, '#4cc9d6']],
   goggles: [[2, 4, 8, 1, '#4cc9d6'], [4, 4, 1, 1, '#0d3a40'], [7, 4, 1, 1, '#0d3a40'], [5, 7, 2, 5, '#c5cdd6']],
@@ -112,7 +113,7 @@ function pixels(key, w, h, draw) {
 }
 const propPix = (i) => pixels(`prop${i}`, 16, 13, (put) => PROPS[i].forEach((r) => put(...r)));
 const guyPix = (who) => pixels(who, 36, 16, (put, clear) => { // three frames: standing · a step (also the hands at work) · a hand up
-  const [hair, shirt, wear] = GUYS[who], skin = '#f0c39b', C = { H: hair, S: skin, E: '#1c1c22', C: shirt, P: '#4a5670', B: '#23262e' };
+  const [hair, shirt, wear] = guyOf(who), skin = '#f0c39b', C = { H: hair, S: skin, E: '#1c1c22', C: shirt, P: '#4a5670', B: '#23262e' };
   for (let f = 0; f < 3; f++) {
     const at = f * 12;
     BODY.forEach((row, y) => [...row].forEach((ch, x) => { if (C[ch]) put(at + x, y + 1, 1, 1, C[ch]); }));
@@ -191,7 +192,7 @@ function mapLog() {
 // window. The user edits the rows and starts them, sends the maker a memo to plan again, or cancels; × leaves it waiting on that
 // session's 「편성」 button above its terminal (planBtn), which otherwise asks the session for a plan (the user's goal, typed in)
 const PL = { list: [], cur: null };
-const PL_CLI = Object.fromEntries(['claude', 'codex', 'agy', 'samanda'].map((k) => [k, AGENTS[k].name])); // ccm-send plan 이 만들 수 있는 것 (samanda-code 는 아직)
+const plClis = () => Object.entries(AGENTS).filter(([k, a]) => !(a.linked && isCli(k))).map(([k, a]) => [k, a.name]); // ccm-send plan 이 만들 수 있는 것 (연결한 CLI 는 아직)
 const PL_ICON = '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h7.6M6 8.2v4.3a5.5 5.5 0 0 0 5.5 5.5h4.3"/>';
 const plOf = (id) => PL.list.filter((p) => p.lead.sessionId === id);
 api.onPlanShow((p) => {
@@ -212,11 +213,11 @@ function planOpen(p) {
   if (!d.open) { d.showModal(); d.focus(); } // not a field: keys the user was typing into a terminal must not edit the plan
 }
 // a row's model list, for select.js's themed combo (it reads __opts each time the list opens)
-const planModels = (cli) => (cli === 'codex' ? CODEX_MODELS : cli === 'samanda' ? [S.profiles.find((x) => x.id === 'samanda')?.model].filter(Boolean).map((v) => ({ value: v, text: v })) : $('#new-member-model').__opts);
+const planModels = (cli) => (cli === 'codex' ? CODEX_MODELS : isProfileAi(cli) ? [S.profiles.find((x) => x.id === cli)?.model].filter(Boolean).map((v) => ({ value: v, text: v })) : $('#new-member-model').__opts);
 function planRows() {
   const p = PL.cur;
   $('#plan-rows').replaceChildren(...p.rows.map((r, i) => {
-    const who = el('select', { class: 'pl-who', onchange: (e) => { r.cli = e.target.value; r.model = ''; planRows(); } }, ...Object.entries(PL_CLI).map(([k, v]) => el('option', { value: k, text: v })));
+    const who = el('select', { class: 'pl-who', onchange: (e) => { r.cli = e.target.value; r.model = ''; planRows(); } }, ...plClis().map(([k, v]) => el('option', { value: k, text: v })));
     who.value = r.cli;
     const on = el('input', { type: 'checkbox', class: 'pl-on', onchange: (e) => { r.on = e.target.checked; planRows(); } }); on.checked = r.on;
     const apart = el('input', { type: 'checkbox', onchange: (e) => { r.apart = e.target.checked; planCheckUi(); } }); apart.checked = r.apart;

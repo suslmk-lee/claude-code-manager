@@ -48,7 +48,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   **정리** (next to the search box, with a count) opens a cleanup dialog: candidates grouped by reason
   (`src/renderer/cleanup.js`) — archived sub-sessions (보관함), stopped background sessions without a transcript, sessions opened in a temp folder,
   sessions that ended after one or two prompts, and (unchecked) sessions idle for 30/60/90 days. Codex, agy and
-  samanda-code sessions, and ones waiting for an answer, are offered unchecked (an archived one is checked). Running, pinned, open-tab and remote sessions are
+  linked-AI sessions, and ones waiting for an answer, are offered unchecked (an archived one is checked). Running, pinned, open-tab and remote sessions are
   never offered. Deleting = `claude rm` for background ones plus the transcript (like 완전 삭제), or that CLI's own way; the list then reloads, so they leave every view at once.
 - **Account chip** (header, right): initials avatar + "이름 · 조직" from the profile Claude Code stores after
   login (`~/.claude.json` oauthAccount) and `claude auth status`; the popover shows email, org/role, plan,
@@ -70,9 +70,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   30/90 days or all), per-project and per-model tables, top tools, and an API-rate estimate from an
   editable price table (USD per MTok, stored in localStorage; subscription usage is not billed this way).
   Per-session scans keep per-model and per-day buckets, so the whole page is a sum of cached scans.
-- **SAMANDA in a tab** — with a `samanda` profile (`~/.claude-samanda`), 새 세션 › **SAMANDA** runs `claude-samanda --session-id <new id>`
+- **A linked Claude profile in a tab** — a package of kind `claude-profile` (see AI 연결) with its folder (`~/.claude-<id>`): its 새 세션 card runs `claude-<id> --session-id <new id>`
   (+ 이름 · 모델 · 권한 · Agent flags, `claude:flags` = the `--bg` check) straight in a terminal tab: no daemon (that profile's daemon has
-  no service behind it and quits when idle), the wrapper starts its shim each time, and the tab is that session from the start
+  no service behind it and quits when idle), the launcher prepares its gateway each time, and the tab is that session from the start
   (the id is given, nothing to pair). It ends with CCM; 이어가기 is `--resume` in the tab, 「백그라운드로」 hands it to the daemon.
 - **Codex CLI sessions** (`src/codex.js`) — 새 세션 › **Codex** runs `codex --no-daemon` in a terminal tab. 권한: **YOLO** (default,
   `--dangerously-bypass-approvals-and-sandbox`: no approvals, no sandbox, so ccm-send reaches CCM without asking) or Codex's own
@@ -99,13 +99,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (lsof, like Codex's locks; on Windows `src/winproc.js`, one hidden PowerShell that also gives the parent pids); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
   events while agy runs, so the list reloads on `jetbox_summaries_proto.pb`, which agy swaps in at each start and finish.
   `AGY_HOME` points it elsewhere (tests).
-- **samanda-code conversations** (`src/samcode.js`) — the in-house CLI agent on the SAMANDA gateway (not `claude-samanda`, which is Claude
-  Code with a profile): listed with a `samanda-code` badge, 터미널 · 대화 · 통계 tabs. 새 세션 › **samanda-code** (shown when installed:
-  `~/.local/bin`, Homebrew, `CCM_SAMCODE_BIN`) runs `samanda-code [-auto] [-m <model>] [-i -- <first prompt>]` in a terminal tab (권한 as
-  for Codex: YOLO, `-auto`, by default); 이어가기 = `samanda-code -r <id>`. A conversation is one JSON file rewritten whole,
-  `~/.samanda-code/sessions/<id>.json`; what runs is in `run/<id>.json` (busy · idle · ask) and needs v0.1.7, as does `-i`: with an older
-  one the first-prompt field is hidden and a running conversation looks ended. No ccm-send, CCMy, 포크 or usage limits.
-  `SAMCODE_HOME` points it elsewhere (tests).
+- **AI 연결** (설정 › 연결 › AI 연결; `src/connections.js`, `docs/ai-connection-standard.md`) — other AIs are linked with one package file
+  (`….ccm.json`: name, icon, how to start it; a declaration, never code). It is checked strictly (known fields only, `bin` a bare name
+  and not a shell or interpreter, argument arrays, PNG icon ≤ 64KB), the user is shown what will run and agrees, and it is kept in the app's data
+  folder (`connections/<id>.json`). Kind `claude-profile` = Claude Code on `~/.claude-<id>`; kind `cli` = its own program, whose
+  conversations (`<home>/sessions/<id>.json`, running state `<home>/run/<id>.json`) `src/ccmsession.js` reads: badge, 터미널 · 대화 · 통계
+  tabs, 이어가기. No ccm-send, CCMy, 포크 or usage limits for a linked CLI. Unlinking removes the card (and a CLI's conversations from the
+  lists); the program and its files stay. 원격 PCs get the list when they connect (`host.js` `setConnections`), nothing is installed there.
 - **대화 tab: tool rows hidden by default** — ⚙ tool calls (Bash, Write, …) and their 도구 결과 rows are hidden
   unless the 도구 호출 checkbox in the bar is on (remembered). A full-text search hit inside a tool row reveals them.
 - **워크스페이스 view (folder icon in the toolbar)** — the folders under one or more root dirs (default `~/workspace`, change/add with
@@ -115,13 +115,13 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   memory count and output tokens; expanding it lists the sessions and offers 여기서 새 세션. Folders without sessions
   collapse into chips; sessions outside every root appear under 기타.
 - **Profiles (several Claude Code config dirs)** — besides `~/.claude`, any sibling dir named `~/.claude-<id>` that
-  holds a `settings.json` or `projects/` is a profile (e.g. `~/.claude-samanda`: the same Claude Code pointed at another
+  holds a `settings.json` or `projects/` is a profile (e.g. `~/.claude-work`: the same Claude Code pointed at another
   model/gateway, with its own sessions, transcripts, jobs and memory). Sessions, memory and stats from every profile
   appear together; sessions from a non-default profile carry a small badge (flyout, tab, head, status line). Every
   action on such a session (attach, resume, stop, respawn, rename, pin, chat send, SDK chat, the 셸 panel) runs with
   that profile's `CLAUDE_CONFIG_DIR`; when a `claude-<id>` launcher exists on PATH it is used for launches, so a
   launcher that prepares things (a local proxy, say) keeps working. 새 세션 gets 프로필 pills under 누구로 › Claude (hidden with one
-  profile; the local `samanda` profile is not one of them — it is the 누구로 › SAMANDA card), 통계 a profile filter, and memory copy/create target a (profile, project) pair.
+  profile; a linked one is not among them — it has its own 누구로 card), 통계 a profile filter, and memory copy/create target a (profile, project) pair.
 - **App themes (설정 button in the toolbar, or ⌘, → 앱 테마)** — 14 chrome themes with window-style preview
   swatches: 기본 그라파이트 (주황/파랑/초록), 모노크롬, Dracula, Nord, Tokyo Night, Catppuccin Mocha, Gruvbox, Rosé Pine,
   Solarized Dark, and light ones (라이트, Solarized Light, Catppuccin Latte). A theme sets ~12 base colours; buttons,
@@ -365,7 +365,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   checks as the skill's check.py — 문서 매핑 없음 · 문서 폴더 없음 · 문서 폴더 안 저장소 · 원격 없음 · 경로 ≠ 원격 · 소스 매핑 없음 ·
   clone 없음 (origins read from `.git/config`, normalised to host/path with any credentials dropped). A card opens a panel
   with its sessions, repos, folders and problems, and starts a session in the 문서 folder with the sources added
-  (`--add-dir`, 백그라운드 · SAMANDA; an added folder Claude Code does not trust yet is offered to be left out), in the
+  (`--add-dir`, 백그라운드 · a linked profile; an added folder Claude Code does not trust yet is offered to be left out), in the
   documents only, or in the sources. No WORKMAP.md: a card explains it and creates one in the same format (the four
   category tables, 소스만 있는 것, 예외), writing in any `biz/<구분>/<건>` folders already there (and the workspace folder itself
   if it does not exist yet); it never overwrites.
@@ -507,7 +507,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   nothing runs while it is closed, and the endless part holds still while CCM is not in front.
   A card that is not working or asking has a bin (보관 · 삭제 = session and transcript, asked first); with two or more ended ones the
   strip has one for all of them. Codex · agy sessions are deleted by their own command
-  (`codex delete`, `agy conversations clean`; `codex.js remove`; samanda-code has none, so its file is removed), never while running.
+  (`codex delete`, `agy conversations clean`; `codex.js remove`; a linked AI has none, so its file is removed), never while running.
   `ccm-send new --solo` makes one outside the family from the start (no `(회신)` asked for).
   단독 세션으로 분리 (right-click on its tab, list row or card; `solo` in ccmsend-owners.json, IPC `ccmsend:solo`): the session leaves the
   family for a tab of its own right after it, is out of 자동 정리 and the safeguard reports, and its maker can no longer stop · close ·
@@ -548,15 +548,15 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `newCliFromSession` asks the window's `ccmNewCli` for the same tab as the 새 세션 dialog's (`cliLocal`), added without
   taking the screen, its terminal started at once; the answer names the conversation (the codex · agy under that tab's pty,
   within 30 s; a folder the CLI does not trust yet waits on its question) by short id, which further messages use (the CLI
-  names it itself). Only from a session on the PC whose CCM window it is. `--samanda` (12/17): the 새 세션 › SAMANDA tab
-  (`claude-samanda --session-id <id given by main>`, no daemon) through the window's `ccmSamandaTab`, recorded at once; it ends
+  names it itself). Only from a session on the PC whose CCM window it is. `--<id>` of a linked Claude profile (12/17): its 새 세션 tab
+  (`claude-<id> --session-id <id given by main>`, no daemon) through the window's `ccmProfileTab`, recorded at once; it ends
   with CCM, and a message to it then opens the tab again with `--resume <id> -- <message>` (`wakes`: list shows it as 꺼짐 ·
-  보내면 다시 켜서 전함). auto mode's server-side check does not pass the SAMANDA gateway, so every command the session runs
+  보내면 다시 켜서 전함). auto mode's server-side check does not pass such a gateway, so every command the session runs
   waits for the user's approval in its tab — except ccm-send itself: both opening and reopening pass `--allowedTools` with the
-  skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `samandaAllow`), so its `(회신)` goes on its own. Nothing else is
+  skill's command (`ccm-send` and `ccm-send-dev`, quoted or not; `sendAllow`), so its `(회신)` goes on its own. Nothing else is
   allowed and no settings file is touched.
   편성 (`ccm-send plan`, 12/21): a session that would make two or more sub-sessions sends them at once — JSON on stdin
-  (`{"why", "sessions": [{name, cli: claude·codex·agy·samanda, model, role, task, dir}]}`, 1–8 rows, `dir` required and resolved on its PC;
+  (`{"why", "sessions": [{name, cli: claude·codex·agy·a linked profile's id, model, role, task, dir}]}`, 1–8 rows, `dir` required and resolved on its PC;
   `planCheck`). main.js `planFromSession` shows it in the window's 편성표 (squad.js `planOpen`, a Mac notification when the window is
   not in front) and answers at once, so nothing times out while the user is away. One row per session: 누구로 · 모델 · 이름 · 첫 지시 ·
   역할 (구현 · 검토 · 테스트 · 조사 · 문서: `PLAN_ROLES` puts that role's rule — 검토 · 조사 never edit files — before the task) ·
@@ -568,12 +568,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   button (「편성」, above every session's terminal while ccm-send is on) otherwise asks the session for a plan: the user writes what
   to build and how to split it, and it is typed into the session (`planAsk`) with the steps — look first, send a plan, don't build it.
   모델 고르기 (12/22): when the user names no model, the skill has the asking session pick one by the work (haiku · sonnet · opus;
-  Codex · agy · SAMANDA stay on their default) and say why — `new --model X --why "…"`, `modelWhy` in a plan (shown as 추천 under
+  Codex · agy · linked AIs stay on their default) and say why — `new --model X --why "…"`, `modelWhy` in a plan (shown as 추천 under
   the model until it is changed). No reason = the user's own choice, never touched. `ccmsend.pickModel` refuses fable from `new`
   (its weekly limit is separate: only through the 편성표) and, with 설정 › 세션 off, starts on the default instead.
-  폴더 신뢰 (`--agy` · `--samanda`, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
+  폴더 신뢰 (`--agy` · a linked profile, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
   default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
-  folder (agy `trustedWorkspaces`, SAMANDA's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
+  folder (agy `trustedWorkspaces`, the profile's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go
   and answer the question; else a Mac notification and a dialog ask the user, the maker hears the outcome as an `(알림)` and its
   `new` returns at once. Answering reads the tab's screen (`ccmPtyScreen`) until 「Yes, I trust this folder…」 is the chosen line
   (`ccmsend.trustPick`, arrows to move there), then Enter — nothing is pressed otherwise; the tool records the trust itself. Codex (every tab, 12/28): in a folder
@@ -647,7 +647,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   running background sessions were started on an older build (from `~/.claude/sessions/*.json`); "모두 재시작"
   runs `claude respawn --all` after a confirm. A session's header shows its version badge (yellow when stale).
 - **Session head** (title, badges, actions, status line) is collapsed to a thin strip under the tabs; hovering the strip slides it down over the pane (fade/slide animation, short open/close delays), so the terminal never reflows.
-- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); each tab leads with its agent's logo (Claude · Codex · agy · SAMANDA), which is also its state: an arc runs round it while it works (dim and slow once the turn is over but background work it started — a background command, background agents — still runs), a yellow edge while it waits for an answer, a green edge when it finished and you have not looked yet, grey when it is off; drag a tab to reorder (⌘1–9 follow the new order; hold ⌘ — Ctrl elsewhere — for a moment to see each tab's number on the logo's corner); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
+- **Tab strip**: open tabs, their order and the selected tab are remembered across restarts (only a first run with nothing saved opens every running session); each tab leads with its agent's logo (Claude · Codex · agy · a linked AI's), which is also its state: an arc runs round it while it works (dim and slow once the turn is over but background work it started — a background command, background agents — still runs), a yellow edge while it waits for an answer, a green edge when it finished and you have not looked yet, grey when it is off; drag a tab to reorder (⌘1–9 follow the new order; hold ⌘ — Ctrl elsewhere — for a moment to see each tab's number on the logo's corner); when tabs overflow, ‹ › arrows appear at both ends and the mouse wheel scrolls the strip sideways.
 - **Shortcuts** (app menu "탭", so they work while the terminal has focus): ⌘1–9 / ⌘0 switch tabs (⌥digit
   too, fleet-style), ⌃Tab / ⌃⇧Tab next/previous, ⌘W closes the tab (never the window), ⌘N new session,
   ⌘K opens the session list with the search box focused, ⌘⇧1–4 switch 터미널 / 대화 / 통계 / 메모리, ⌃` toggles the shell panel.
@@ -672,14 +672,14 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   writes, adds the index line, and opens it in the editor.
 - **AI 연결** (12/28) — `src/renderer/agents.js` is the one table of the AIs (name, card and tab texts, start · permission · resume
   arguments); the 새 세션 cards, badges, tab logos and terminal arguments come from it, and `data.js` `CLIS` holds their transcript
-  readers (same functions each). `docs/ai-connection-standard.md` is what an AI has to provide; loading packages from outside is not
-  built yet. A 원격 PC's stopped Codex · agy · samanda-code conversation resumes with that PC's own program (`host.js` info `clis`).
-- **새 세션** — 누구로 (cards: Claude · SAMANDA · Codex · agy · samanda-code, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
+  readers (same functions each). `docs/ai-connection-standard.md` is what an AI has to provide; linked packages join the same table
+  (`setAgents`). A 원격 PC's stopped Codex · agy · linked-CLI conversation resumes with that PC's own program.
+- **새 세션** — 누구로 (cards: Claude · Codex · agy · linked AIs, the ones installed) → 실행 방식 (Claude only: 백그라운드 ·
   챗 · 협업; the others always run in a terminal tab, shown as a fixed 「터미널 탭」 with why) → folder · 프로필 · name →
   세부 설정 (folded each time, its one-line summary beside it) → first prompt; the header line and the start button say
   what will start. 백그라운드 is `claude --bg --name <name>` in a folder you pick, then attaches. Optional model (alias or full id,
   `[1m]` suffix for the 1M context), effort, permission mode and agent map 1:1 to the CLI flags; the last
-  choices are remembered per machine (localStorage). Opened while looking at a SAMANDA session, it starts on the SAMANDA card.
+  choices are remembered per machine (localStorage). Opened while looking at a linked profile's session, it starts on that card.
   If the folder is not trusted yet, `claude` is opened interactively in the embedded terminal instead.
 
 ## Browser pane (web development)

@@ -24,14 +24,14 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
 
 - 받을 수 있는 세션 보기: \`"${bin}" list\` — 줄 끝이 그 세션이 일하는 폴더
 - 보내기: \`"${bin}" <세션 이름 또는 짧은 id> <메시지>\` — 메시지를 안 주면 표준입력 (긴 글은 heredoc)
-- 새 세션 만들기: \`"${bin}" new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --samanda] [--solo] <폴더> <세션 이름> <첫 지시>\` — 사용자가 새 세션 · 서브세션 · 하위 세션에 일을 맡기라고 할 때 (Agent 도구 대신 이것: CCM 편대에 하위 세션으로 보이고, 사용자가 직접 보고 지시할 수 있음). 그 폴더에서 백그라운드 세션이 첫 지시로 일을 시작하고, 사용자가 보는 CCM 에 탭으로 열립니다 (보던 화면은 그대로) — 따로 열어 달라고 할 필요 없습니다. 이어서 \`"${bin}" <세션 이름> <지시>\` 로 계속 지시하고, 그 세션은 일을 마치면 \`(회신)\` 으로 결과를 돌려줍니다. 폴더는 그 일의 프로젝트 폴더로 (여러 프로젝트가 같이 쓰는 최상위 폴더 말고) 미리 있어야 하고, Claude Code 가 아직 신뢰하지 않는 폴더면 사용자가 CCM 의 새 세션(+)으로 한 번 열어야 합니다.
+- 새 세션 만들기: \`"${bin}" new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --<연결한 AI>] [--solo] <폴더> <세션 이름> <첫 지시>\` — 사용자가 새 세션 · 서브세션 · 하위 세션에 일을 맡기라고 할 때 (Agent 도구 대신 이것: CCM 편대에 하위 세션으로 보이고, 사용자가 직접 보고 지시할 수 있음). 그 폴더에서 백그라운드 세션이 첫 지시로 일을 시작하고, 사용자가 보는 CCM 에 탭으로 열립니다 (보던 화면은 그대로) — 따로 열어 달라고 할 필요 없습니다. 이어서 \`"${bin}" <세션 이름> <지시>\` 로 계속 지시하고, 그 세션은 일을 마치면 \`(회신)\` 으로 결과를 돌려줍니다. 폴더는 그 일의 프로젝트 폴더로 (여러 프로젝트가 같이 쓰는 최상위 폴더 말고) 미리 있어야 하고, Claude Code 가 아직 신뢰하지 않는 폴더면 사용자가 CCM 의 새 세션(+)으로 한 번 열어야 합니다.
   - \`--model\`: 사용자가 모델을 정했으면 그 모델 그대로 (예: \`claude-sonnet-5-6\` · \`opus\`, Codex · agy 는 그 CLI 의 모델 이름), \`--why\` 없이. 정하지 않았으면 맡길 일을 보고 이 세션이 고르고 \`--why "이유 한 줄"\` 을 꼭 붙입니다:
     - \`haiku\`: 단순 반복 · 형식 변환 · 목록 정리. \`sonnet\`: 조사 · 문서 · 테스트 · 범위가 분명한 수정. \`opus\`: 구현 · 설계 · 원인 찾기 · 코드 검토. \`fable\`: opus 로 풀리지 않은 어려운 일 — 한도가 따로라 plan 에서만 추천합니다 (new 는 거절됨).
-    - 역할 이름만 보지 말고 난도와 틀렸을 때의 피해로 정합니다. 애매하면 \`--model\` 없이 (그 프로필의 기본 모델) — Codex · agy · SAMANDA 도 사용자가 정하지 않았으면 기본 모델로 둡니다.
+    - 역할 이름만 보지 말고 난도와 틀렸을 때의 피해로 정합니다. 애매하면 \`--model\` 없이 (그 프로필의 기본 모델) — Codex · agy · 연결한 AI 도 사용자가 정하지 않았으면 기본 모델로 둡니다.
     - 만든 뒤 어떤 모델을 왜 골랐는지 사용자에게 한 줄로 말합니다. CCM 설정이 「항상 기본 모델」 이면 고른 모델은 쓰이지 않습니다 (답에 나옴).
   - \`--codex\` · \`--agy\`: 사용자가 Codex · Antigravity(agy) 에 맡기라고 했을 때. CCM 창에 그 CLI 의 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만). 이어서 보낼 때는 답에 나온 짧은 id 를 씁니다 (그 CLI 가 대화 이름을 따로 정함).
   - \`--solo\`: 사용자가 단독 세션 · 별도 세션 · 새 탭으로 따로 시작해 달라고 했을 때만. 하위 세션으로 묶이지 않고 일반 탭으로 열려 사용자가 직접 진행합니다 — (회신) 이 오지 않으니 기다리지 말고, 이 세션이 멈추거나 끝낼 수 없습니다. 첫 지시에 넘길 맥락을 빠짐없이 적습니다.
-  - \`--samanda\`: 사용자가 SAMANDA(사내 SAMANDA-V3 모델의 Claude Code) 에 맡기라고 했을 때. CCM 창에 claude-samanda 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만, 그 PC 에 SAMANDA 가 설치돼 있어야 함). CCM 을 끄면 같이 끝나지만, 다시 보내면 탭을 다시 열어 이어 갑니다.
+  - \`--<연결한 AI 의 id>\`: 사용자가 CCM 에 연결한 AI (CCM 설정 › 연결 › AI 연결, 다른 게이트웨이를 쓰는 Claude Code) 에 맡기라고 했을 때. id 를 모르면 사용자가 부른 이름을 소문자로 넣어 보세요 — 없으면 쓸 수 있는 id 를 알려 줍니다. CCM 창에 그 탭이 열려 일을 시작합니다 (CCM 이 켜진 이 PC 의 세션에서만). CCM 을 끄면 같이 끝나지만, 다시 보내면 탭을 다시 열어 이어 갑니다.
 
 - 여럿에게 나눠 맡기기 (편성): \`"${bin}" plan\` + 표준입력 JSON — 하위 세션을 둘 이상 만들 때는 new 를 여러 번 부르지 말고 이것으로 한 번에 냅니다 (사용자가 CCM 의 「편성」 으로 편성을 부탁했을 때도). CCM 가운데에 편성표가 떠 사용자가 고치고 확인하면 CCM 이 그대로 만들어 시작하고, 만든 세션들의 짧은 id 를 \`(알림)\` 으로 이 세션에 알립니다. 그때까지 같은 일로 new · plan 을 다시 하지 말고 기다립니다. 사용자가 고쳐 달라고 하면 메모가 오니 고쳐서 다시 냅니다.
   \`\`\`
@@ -42,7 +42,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   ]}
   EOF
   \`\`\`
-  - \`cli\`: claude (기본) · codex · agy · samanda. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. 사용자가 정하지 않았으면 위 기준으로 골라 \`modelWhy\` 에 이유를 한 줄 (편성표에 추천으로 미리 선택되고 이유가 보임). \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 꼭 적습니다 — 그 일의 파일이 있는 프로젝트 폴더 (지시에 나오는 파일들의 폴더). \`~/workspace\` 처럼 여러 프로젝트가 같이 쓰는 최상위 폴더는 이 세션이 거기서 돌고 있어도 쓰지 않습니다. 8개까지.
+  - \`cli\`: claude (기본) · codex · agy · 연결한 AI 의 id. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. 사용자가 정하지 않았으면 위 기준으로 골라 \`modelWhy\` 에 이유를 한 줄 (편성표에 추천으로 미리 선택되고 이유가 보임). \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 꼭 적습니다 — 그 일의 파일이 있는 프로젝트 폴더 (지시에 나오는 파일들의 폴더). \`~/workspace\` 처럼 여러 프로젝트가 같이 쓰는 최상위 폴더는 이 세션이 거기서 돌고 있어도 쓰지 않습니다. 8개까지.
   - 같은 폴더에서 둘 이상이 파일을 고치면 서로 부딪힙니다 — 폴더를 나누거나, 사용자가 편성표에서 「작업 폴더 따로」 를 켭니다.
 - 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 하루 동안 지시가 없을 때 CCM 이 보관합니다.
 
@@ -353,7 +353,7 @@ const PLAN_ROLES = {
   조사: '자료와 코드를 찾아 읽고 정리해 회신한다. 파일은 만들거나 고치지 않는다.',
   문서: '문서만 쓰고 고친다. 코드는 고치지 않는다.',
 };
-const PLAN_CLIS = ['claude', 'codex', 'agy', 'samanda'], CIRC = '①②③④⑤⑥⑦⑧';
+const AI_ID = /^[a-z][a-z0-9-]{1,31}$/, CIRC = '①②③④⑤⑥⑦⑧';
 const APART = '작업 폴더 :: 같은 폴더에서 다른 하위 세션도 파일을 고치니, git worktree 로 작업 폴더를 따로 만들어 그 안에서 작업한다 (git 저장소가 아니면 하위 폴더를 따로 만든다).';
 // a model the asking session chose itself comes with its reason (--why · modelWhy); one the user named has none and is never touched.
 // pick: 설정 「하위 세션 모델을 맡긴 세션이 고름」. fable has a weekly limit of its own: only where the user confirms (the 편성표)
@@ -363,15 +363,16 @@ function pickModel({ model, why }, pick) {
   return { model, note: `모델: ${model} — ${String(why).replace(/\s+/g, ' ').slice(0, 120)}` };
 }
 // { plan: { why, sessions: [{ name, cli, model, modelWhy, role, task, dir }] } } or { error }. dir: absolute by now (the command resolved it)
-function planCheck(p) {
+// tabs: the linked Claude profiles ({ id, name }) — known only in the app; the command checks the shape alone
+function planCheck(p, tabs) {
   if (!p || typeof p !== 'object' || !Array.isArray(p.sessions)) return { error: '편성안은 {"why": "…", "sessions": [ … ]} 모양의 JSON 이어야 합니다.' };
   if (!p.sessions.length || p.sessions.length > CIRC.length) return { error: `하위 세션은 1~${CIRC.length}개까지입니다 (${p.sessions.length}개).` };
   const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : ''), seen = new Set(), sessions = [];
   for (const [i, x] of p.sessions.entries()) {
-    const no = `${i + 1}번째`, name = str(x?.name, 60), cli = str(x?.cli, 10).toLowerCase() || 'claude', model = str(x?.model, 64), role = str(x?.role, 20), task = str(x?.task, 8000), dir = str(x?.dir, 1000), modelWhy = model && str(x?.modelWhy, 120).replace(/\s+/g, ' ');
+    const no = `${i + 1}번째`, name = str(x?.name, 60), cli = str(x?.cli, 40).toLowerCase() || 'claude', model = str(x?.model, 64), role = str(x?.role, 20), task = str(x?.task, 8000), dir = str(x?.dir, 1000), modelWhy = model && str(x?.modelWhy, 120).replace(/\s+/g, ' ');
     if (!name) return { error: `${no}: name (세션 이름) 이 없습니다.` };
     if (seen.has(name)) return { error: `${no}: 이름 "${name}" 이 겹칩니다.` };
-    if (!PLAN_CLIS.includes(cli)) return { error: `${no}: 모르는 cli "${cli}" (claude · codex · agy · samanda)` };
+    if (tabs ? !['claude', 'codex', 'agy', ...tabs.map((t) => t.id)].includes(cli) : !AI_ID.test(cli)) return { error: `${no}: 모르는 cli "${cli}" (${['claude', 'codex', 'agy', ...(tabs || []).map((t) => t.id)].join(' · ')})` };
     if (model && !MODEL_RE.test(model)) return { error: `${no}: 모델 이름이 올바르지 않습니다: ${model}` };
     if (!task) return { error: `${no}: task (첫 지시) 가 없습니다.` };
     if (!path.isAbsolute(dir) && !path.win32.isAbsolute(dir)) return { error: `${no}: dir 은 절대 경로여야 합니다: ${dir || '(없음)'}` };
@@ -409,10 +410,10 @@ const REPLY = (short) => `\n(결과를 돌려줄 때는 ccm-send 스킬로 \`ccm
 // { target, text: what to type, sent: the answer }. Any running session can take it: a background one through attach, the rest by inbox
 // A stopped background session (its worker gone: a restart, a crash) still takes messages: sendFromSession wakes it (respawn)
 // first. Before, it left the list and senders took it for lost (12/17). The list shows those of the last 3 days
-const asleep = (s) => !s.live && (s.kind === 'background' || s.wakes); // wakes: a SAMANDA tab made by new (main.js withOwners), opened again when sent to
+const asleep = (s) => !s.live && (s.kind === 'background' || s.wakes); // wakes: a linked profile's tab made by new (main.js withOwners), opened again when sent to
 // what the session is doing, so a sender waiting for a (회신) can tell a session still working from one that stopped without one
 const doing = (s) => (!s.live ? '꺼짐 · 보내면 다시 켜서 전함' : s.job?.needs || s.state === 'blocked' ? '답 기다림' : s.status === 'busy' ? '일하는 중' : '쉬는 중') + (s.mark ? ` · ${s.mark}` : '');
-function resolve(all, me, { to, text, list, cwd, model, cli, act, solo }, now = Date.now()) {
+function resolve(all, me, { to, text, list, cwd, model, cli, act, solo, tabs = [] }, now = Date.now()) {
   const at = (s) => (s.machine ? ` @${s.machine}` : ''), line = (s) => `${s.short}  ${s.name}${at(s)}${s.kind === 'background' ? '' : s.kind === 'codex' ? ' (Codex)' : s.kind === 'agy' ? ' (agy)' : ' (터미널)'} · ${doing(s)} — ${s.cwd || ''}`;
   const open = all.filter((s) => (s.live || asleep(s) || s.archived) && s.sessionId !== me); // archived (보관): main takes it out and wakes it
   if (list) return { text: open.filter((s) => !s.archived && (s.live || now - (s.lastActivity || 0) < 3 * 864e5)).map(line).join('\n') || '(받을 수 있는 세션 없음 · 실행 중인 세션과 꺼진 백그라운드 세션만 받습니다)' };
@@ -424,9 +425,10 @@ function resolve(all, me, { to, text, list, cwd, model, cli, act, solo }, now = 
     if (all.some((s) => s.live && s.name === want && s.machine === mine?.machine)) return { error: `"${want}" 이름의 세션이 이미 실행 중입니다. 다른 이름으로 만드세요.` };
     // model: a value for --model / -m, never an option of its own. cli: a Codex · agy tab in this CCM's window, so not from a 원격 PC
     if (model && !MODEL_RE.test(model)) return { error: `모델 이름이 올바르지 않습니다: ${model}` };
-    if (cli && !['codex', 'agy', 'samanda'].includes(cli)) return { error: `모르는 CLI: ${cli}` };
-    if (cli && mine?.machine) return { error: `${cli === 'samanda' ? 'SAMANDA' : 'Codex · agy'} 새 세션은 CCM 이 켜진 PC 의 세션에서만 만들 수 있습니다 (CCM 창에 그 탭이 열림).` };
-    if (cli === 'samanda') return { create: { cwd, name: want, profile: 'samanda', samanda: true, ...(model && { model }) }, text: head(want), from, machine: '' }; // samanda: Claude Code on that profile, in a tab (main.js newSamanda)
+    const link = tabs.find((t) => t.id === cli); // a linked Claude profile (AI 연결): Claude Code on that profile, in a tab (main.js newProfileTab)
+    if (cli && !link && !['codex', 'agy'].includes(cli)) return { error: `모르는 AI: ${cli} (${['codex', 'agy', ...tabs.map((t) => t.id)].join(' · ')})` };
+    if (cli && mine?.machine) return { error: `${link ? link.name : 'Codex · agy'} 새 세션은 CCM 이 켜진 PC 의 세션에서만 만들 수 있습니다 (CCM 창에 그 탭이 열림).` };
+    if (link) return { create: { cwd, name: want, profile: link.id, tab: true, ...(model && { model }) }, text: head(want), from, machine: '' };
     const profile = cli || mine?.provider === 'codex' || mine?.provider === 'agy' ? undefined : mine?.profile;
     return { create: { cwd, name: want, profile, ...(model && { model }), ...(cli && { cli }) }, text: head(want), from, machine: mine?.machine || '' };
   }
@@ -516,7 +518,7 @@ function main() {
   if (sock === '--codex-hook') { const out = codexHook(fs.readFileSync(0, 'utf8')); if (out) process.stdout.write(out + '\n'); return; }
   if (sock === '--inbox') { inboxWait({ input: fs.readFileSync(0, 'utf8'), profileDir: to }).then((r) => { if (r.text) process.stderr.write(r.text); process.exit(r.code); }); return; } // Windows 의 우편함 훅
   const done = (text, code) => { process[code ? 'stderr' : 'stdout'].write(String(text).replace(/\n?$/, '\n')); process.exit(code); };
-  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --samanda] [--solo] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send plan < 편성안.json  —  하위 세션 여럿을 한 번에 (CCM 편성표에서 사용자가 확인한 뒤 시작)\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
+  if (!to || /^(-h|--help|help)$/.test(to)) done('ccm-send list  —  받을 수 있는 세션\nccm-send <세션 이름 또는 짧은 id> <메시지>  —  메시지가 없으면 표준입력\nccm-send new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --<연결한 AI>] [--solo] <폴더> <세션 이름> <첫 지시>  —  새 세션을 만들어 일을 맡김\nccm-send plan < 편성안.json  —  하위 세션 여럿을 한 번에 (CCM 편성표에서 사용자가 확인한 뒤 시작)\nccm-send stop <세션> [이유]  —  하던 일을 끊음 (이 세션이 만든 세션만)\nccm-send close <세션> [이유]  —  세션을 끝냄 (이 세션이 만든 세션만)\nccm-send remove <세션> [이유]  —  끝내고 CCM 목록에서 뺌 · 보관 (이 세션이 만든 세션만)', 0);
   const me = process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID // Codex 가 실행하는 명령에는 CODEX_THREAD_ID (= 세션 id)
     || process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID || process.env.ANTIGRAVITY_CONVERSATION_ID; // agy :: 하위 에이전트면 목록에 있는 맨 위 대화로
   if (!me) done('CLAUDE_CODE_SESSION_ID 가 없습니다. CCM 에서 보는 Claude Code · Codex · agy 세션에서만 쓸 수 있습니다.', 1);
@@ -537,11 +539,11 @@ function main() {
   let model = '', cli = '', why = '', solo = false; // ccm-send new 의 옵션 :: 폴더 앞에
   while (fresh && /^--/.test(rest[0] || '')) {
     const o = rest.shift(), eq = /^--(model|why)=(.*)$/s.exec(o);
-    if (eq) { if (eq[1] === 'model') model = eq[2]; else why = eq[2]; } else if (o === '--why') why = rest.shift() || ''; else if (o === '--model') model = rest.shift() || ''; else if (o === '--codex' || o === '--agy' || o === '--samanda') cli = o.slice(2); else if (o === '--solo') solo = true;
-    else done(`모르는 옵션: ${o}  (--model <모델> · --why <이유> · --codex · --agy · --samanda · --solo)`, 1);
+    if (eq) { if (eq[1] === 'model') model = eq[2]; else why = eq[2]; } else if (o === '--why') why = rest.shift() || ''; else if (o === '--model') model = rest.shift() || ''; else if (o === '--solo') solo = true; else if (AI_ID.test(o.slice(2))) cli = o.slice(2);
+    else done(`모르는 옵션: ${o}  (--model <모델> · --why <이유> · --codex · --agy · --<연결한 AI> · --solo)`, 1);
   }
   const [folder, name] = fresh ? rest.splice(0, 2) : [];
-  if (fresh && !name) done('ccm-send new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --samanda] [--solo] <폴더> <세션 이름> <첫 지시>  —  지시가 없으면 표준입력', 1);
+  if (fresh && !name) done('ccm-send new [--model <모델> [--why <고른 이유>]] [--codex | --agy | --<연결한 AI>] [--solo] <폴더> <세션 이름> <첫 지시>  —  지시가 없으면 표준입력', 1);
   const cwd = fresh && path.resolve(folder.replace(/^~(?=$|\/)/, os.homedir())); // a path on this PC, where the session starts
   if (fresh && !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) done(`폴더가 없습니다: ${cwd}`, 1);
   const target = act && rest.shift(); // stop · close: the reason is optional, never read from stdin
@@ -578,7 +580,7 @@ const ask = (sock, q, tidy) => new Promise((resolve) => {
 });
 
 if (require.main === module) main();
-// the folder-trust question of agy and Claude Code (SAMANDA) on a tab's screen (its lines): 'yes' when 「Yes, I trust this folder…」
+// the folder-trust question of agy and Claude Code (a linked profile) on a tab's screen (its lines): 'yes' when 「Yes, I trust this folder…」
 // is the chosen line (❯ · > · ›), 'down' · 'up' to move there, null when the question is not on screen. The default differs —
 // agy's is Yes, Claude Code's in a repository is 「No, exit」 — so nothing is pressed before Yes is seen chosen
 function trustPick(lines) {

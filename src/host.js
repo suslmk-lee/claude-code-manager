@@ -84,7 +84,7 @@ async function info() {
     tailscale: tailscaleIp(),
     platform: process.platform, hostname: os.hostname(), user: os.userInfo().username, home: os.homedir(), node: process.version,
     claude: data.findClaude(), cliVersion: await data.cliVersion(), path: hostPath(), daemon: await daemonState(),
-    clis: { codex: require('./codex').bin(), agy: require('./agy').bin(), samcode: require('./samcode').bin() }, // 꺼진 대화의 이어가기 (machines.js ptySpec)
+    clis: { codex: require('./codex').bin(), agy: require('./agy').bin() }, // 꺼진 대화의 이어가기 (machines.js ptySpec)
     profiles: data.profiles().map(({ id, name, dir, model }) => ({ id, name, dir, model })),
   };
 }
@@ -207,7 +207,8 @@ function showServer() {
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'sessionOpts', 'cliVersion', 'repoDiff']);
-const HOST_FNS = { info, setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, inboxCli: ccmsend.postCli, putShot, // + 스킬 보관함 (skillstore.js): 이 PC 의 스킬 자리
+const HOST_FNS = { info, setConnections: (list) => { data.setConnections(list); return Object.fromEntries(data.linked().map((c) => [c.id, c.bin()])); }, // 붙은 CCM 의 AI 연결 → 그 프로그램이 이 PC 의 어디에 있는지
+  setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, inboxCli: ccmsend.postCli, putShot, // + 스킬 보관함 (skillstore.js): 이 PC 의 스킬 자리
   skillScan: () => skills.scan(), skillRead: (id, name) => skills.read(id, name), skillWrite: (id, name, fl, expect) => skills.write(id, name, fl, expect), skillRemove: (id, name, expect) => skills.remove(id, name, expect) }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
 async function handle(fn, args) {
   if (!Array.isArray(args)) throw new Error('bad args');

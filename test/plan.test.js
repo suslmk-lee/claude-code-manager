@@ -10,7 +10,8 @@ test('planCheck: names, CLI, model, task and an absolute folder per row; 1~8 row
   assert.deepEqual(ok.plan, { why: '나눔', sessions: [
     { name: '구현', cli: 'claude', model: '', role: '', task: '만들기', dir: '/w' },
     { name: '검토', cli: 'codex', model: 'gpt-5.5', role: '검토', task: '읽기', dir: 'C:\\w' }] });
-  const err = (sessions) => ccmsend.planCheck({ sessions }).error;
+  const err = (sessions) => ccmsend.planCheck({ sessions }, []).error; // [] :: in the app, no linked AI
+  assert.equal(ccmsend.planCheck({ sessions: [{ name: 'a', task: 't', dir: '/w', cli: 'work' }] }, [{ id: 'work', name: 'Work AI' }]).plan.sessions[0].cli, 'work');
   assert.match(ccmsend.planCheck({ sessions: 'x' }).error, /JSON/);
   assert.match(err([]), /1~8/);
   assert.match(err(Array.from({ length: 9 }, (_, i) => ({ name: `s${i}`, task: 't', dir: '/w' }))), /1~8/);

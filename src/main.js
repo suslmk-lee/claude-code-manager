@@ -7,7 +7,7 @@ const pty = require('node-pty');
 const data = require('./data');
 const codex = require('./codex');
 const agy = require('./agy');
-const samcode = require('./samcode'); // samanda-code 대화 · 탭
+const connections = require('./connections'); // AI 연결 꾸러미
 const chat = require('./chat');
 const ccmy = require('./ccmy');
 const ccmymem = require('./ccmymem');
@@ -90,8 +90,24 @@ ipcMain.handle('stats:global', (_e, opts) => data.globalStats(opts || {}));
 ipcMain.handle('codex:bin', () => codex.bin());
 ipcMain.handle('codex:models', () => codex.models());
 ipcMain.handle('agy:bin', () => agy.bin());
-ipcMain.handle('samcode:bin', async () => { const b = samcode.bin(); return b && { bin: b, prompt: await samcode.promptArg(), models: await samcode.models() }; }); // prompt :: 첫 프롬프트를 -i 로 받는 버전 (v0.1.7~)
-ipcMain.handle('cli:delete', (_e, kind, id) => (kind === 'samcode' ? samcode.remove(String(id)) : kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
+// AI 연결 :: 꾸러미의 AI 가 이 PC 에 있는지 (프로그램 · 프로필 폴더) 와 모델
+ipcMain.on('conn:list', (e) => { e.returnValue = connections.list(); }); // 창이 카드 · 배지를 그리기 전에 필요해 동기로
+ipcMain.handle('conn:state', async () => Object.fromEntries(await Promise.all(connections.list().map(async (c) => { const t = data.linkedCli(c.id); return [c.id, t ? { found: !!t.bin(), models: await t.models() } : { found: data.profiles().some((p) => p.id === c.id), models: [] }]; }))));
+function useConnections() { const l = connections.list(); data.setConnections(l); machines.setConnections(l).then(() => send('sessions:changed')); watchLinked(); send('conn:changed', l); }
+ipcMain.handle('conn:add', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'AI 연결 꾸러미', extensions: ['json'] }], message: 'AI 연결 꾸러미 파일 (….ccm.json)' });
+  if (r.canceled || !r.filePaths[0]) return null;
+  try {
+    if (fs.statSync(r.filePaths[0]).size > 256 * 1024) throw new Error('꾸러미를 읽을 수 없습니다 — 파일이 너무 큽니다 (256KB 까지)');
+    const c = connections.check(fs.readFileSync(r.filePaths[0], 'utf8')), old = connections.get(c.id);
+    const a = await dialog.showMessageBox(win, { type: 'question', buttons: [old ? '바꾸기' : '연결', '취소'], defaultId: 1, cancelId: 1,
+      message: old ? `${old.name} 연결을 이 꾸러미로 바꿀까요?` : `${c.name} 을(를) 연결할까요?`, detail: `${connections.summary(c)}\n\n세션을 시작하면 이 프로그램이 내 권한으로 실행됩니다. 믿을 수 있는 곳에서 받은 파일만 연결하세요.` });
+    if (a.response !== 0) return null;
+    connections.add(c); useConnections(); return { ok: true, name: c.name };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('conn:remove', (_e, id) => { connections.remove(String(id)); useConnections(); return true; }); // 프로그램과 대화 기록은 그대로
+ipcMain.handle('cli:delete', (_e, kind, id) => (data.linkedCli(kind) ? data.linkedCli(kind).remove(String(id)) : kind === 'agy' ? codex.remove(String(id), { exe: agy.bin(), args: ['conversations', 'clean', '--yes'], list: agy.listSessions, label: 'agy' }) : codex.remove(String(id))));
 ipcMain.handle('agy:usage', () => agy.usage());
 // 계정 창 :: 설치된 CLI (Codex · agy) 만 · 버전은 10분 캐시 (실행 파일을 띄워야 알 수 있음)
 const cliVer = new Map();
@@ -106,7 +122,7 @@ ipcMain.handle('cli:info', async () => {
   const cb = codex.bin(), ab = agy.bin();
   return { codex: cb ? { version: await cliVersion(cb), account: codex.account() } : null, agy: ab ? { version: await cliVersion(ab) } : null };
 });
-ipcMain.handle('claude:flags', (_e, opts) => data.sessionFlags(opts)); // 새 세션 › SAMANDA :: 탭에서 직접 띄우는 claude 의 --model · --effort … (--bg 와 같은 검사)
+ipcMain.handle('claude:flags', (_e, opts) => data.sessionFlags(opts)); // 새 세션 › 연결한 Claude 프로필 :: 탭에서 직접 띄우는 claude 의 --model · --effort … (--bg 와 같은 검사)
 ipcMain.handle('cli:ptyOf', (_e, pid, kind) => cliPty(Number(pid), kind)); // 새 Codex · agy 탭 합치기 (renderer adoptCliTabs)
 ipcMain.handle('profiles:list', () => [...data.profiles(), ...machines.profiles()]);
 ipcMain.handle('workspace:scan', (_e, root) => data.scanWorkspace(root));
@@ -322,7 +338,7 @@ const ptyLast = new Map();    // ptyId → { at, sawPrompt }
 function openPty(args, cwd, cols, rows, shell = false, profile) {
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
-  const tool = { codex, agy, samcode }[profile]?.bin; // Codex · agy 탭 (src/codex.js · src/agy.js)
+  const tool = ({ codex, agy }[profile] || data.linkedCli(profile))?.bin; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
   if (profile === 'codex' && !shell && exe) args = [...codex.skillDescArgs(), ...(data.trusts(cwd || '', { up: true }) ? codex.trustArgs(cwd) : []), ...args]; // its model sees what each skill is for (ccm-browser)
   if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);
@@ -365,7 +381,7 @@ ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profi
 });
 // a Codex session's lock holder → the CCM Codex tab it runs under. CCM 탭은 codex --no-daemon 으로 띄워 그 탭의 codex 가 잠금을 직접 쥔다;
 // 공유 백그라운드 서버 (codex app-server) 가 쥔 대화는 그 서버를 띄운 터미널 아래로 보여 탭과 짝지으면 안 된다 → Codex 탭 터미널만 본다
-const cliPtys = new Map(); // pty id → 'codex' | 'agy' | 'samcode'
+const cliPtys = new Map(); // pty id → 'codex' | 'agy' | 연결한 AI 의 id
 async function cliPty(pid, kind) {
   if (!pid) return null;
   const parent = isWin ? await require('./winproc').parents() : await new Promise((res) => require('child_process').execFile('ps', ['-axo', 'pid=,ppid='], (_e, out) =>
@@ -430,12 +446,12 @@ const ccmyDeps = {
   dismiss: (ids) => win.webContents.executeJavaScript(`setNeedsOff(${JSON.stringify(ids)})`),
   workRoot: () => win.webContents.executeJavaScript('wsRoots()[0]'), // 업무 등록 :: 워크스페이스 첫 루트 (업무 건 화면과 같은 WORKMAP.md)
   // start_session in a folder Claude Code does not trust yet but trusts one above (one CCMy just made under the workspace): as a tab
-  // whose trust question CCM answers — trustGate's rule for SAMANDA · agy. → the session id | null
+  // whose trust question CCM answers — trustGate's rule for a linked profile · agy. → the session id | null
   tabSession: async ({ cwd, name, profile, prompt, opts = {} }) => {
     if (!data.trusts(cwd, { up: true })) return null;
     const id = require('crypto').randomUUID();
     trustYes.set(`${profile}\n${cwd}`, Date.now());
-    const ptyId = await samandaTab({ id, cwd, name, profile, args: ['--session-id', id, ...data.sessionFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, addDirs: opts.addDirs }), '--', prompt] });
+    const ptyId = await profileTab({ id, cwd, name, profile, args: ['--session-id', id, ...data.sessionFlags({ name, model: opts.model, effort: opts.effort, permissionMode: opts.permissionMode, addDirs: opts.addDirs }), '--', prompt] });
     return ptyId ? id : null;
   },
   discard: (sessionId) => win.webContents.executeJavaScript(`ccmyDiscard(${JSON.stringify(sessionId)})`), // discard_session :: 카드에서 확인한 뒤 (묻지 않고 지움)
@@ -555,7 +571,7 @@ let FORK = null;
 const forks = () => { if (!FORK) try { FORK = JSON.parse(fs.readFileSync(FORKS, 'utf8')) || {}; } catch { FORK = {}; } return FORK; };
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
-const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => s.provider !== 'samcode' && ((s.provider !== 'codex' && s.provider !== 'agy') || !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · samanda-code 는 ccm-send 를 아직 못 씀
+const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => !s.provider || (['codex', 'agy'].includes(s.provider) && !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · 연결한 CLI 는 ccm-send 를 아직 못 씀
 async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
@@ -565,11 +581,11 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
     return r.text ? { ...r, text: `${r.text} · ${m.note}` } : r;
   }
   const all = withOwners(await allSessions());
-  const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo });
+  const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo, tabs: tabProfiles() });
   if (r.act) return haltFromSession(r);
   const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); if (extra?.cli && !solo) watchNewCli(r, short); };
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
-  if (r.create?.samanda) return trustGate('samanda', r, () => newSamanda(r.create, r.text, own));
+  if (r.create?.tab) return trustGate(r.create.profile, r, () => newProfileTab(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
     const c = await data.newSession({ ...r.create, prompt: r.text });
     if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
@@ -604,13 +620,13 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
 // the maker had sent it — and the maker hears which, and what the user changed, by (알림)
 const PLANS = new Map(); // id → { me, plan, name, machine }
 async function planFromSession(me, input) {
-  const c = ccmsend.planCheck(input); if (c.error) return c;
+  const c = ccmsend.planCheck(input, tabProfiles()); if (c.error) return c;
   if (!pickModels) for (const x of c.plan.sessions) if (x.modelWhy) { x.model = ''; delete x.modelWhy; } // 항상 기본 모델
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
   const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
   const id = `plan-${Date.now().toString(36)}`;
   PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '' });
-  send('plan:show', { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : lead.profile === 'samanda' ? 'samanda' : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan });
+  send('plan:show', { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : tabProfile(lead.profile) ? lead.profile : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan });
   if (!win.isFocused()) notify('ccm-send :: 편성 확인', `${name} 가 하위 세션 ${n}개를 맡기려 합니다 — CCM 창의 편성표에서 확인해 주세요`);
   return { text: `편성안 (하위 세션 ${n}개) 을 CCM 창의 편성표에 띄웠습니다. 사용자가 확인하면 CCM 이 만들어 시작하고 그 세션들의 짧은 id 를 (알림) 으로 알립니다 — 그동안 같은 일로 new · plan 을 다시 하지 말고 기다리세요.` };
 }
@@ -622,7 +638,7 @@ ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
     await tell(memo ? `[CCM 편성표 → ${p.name}] 사용자가 편성안을 고쳐 달라고 합니다: ${String(memo).slice(0, 2000)}\n고친 편성안을 ccm-send plan 으로 다시 내 주세요.` : `(알림) [CCM → ${p.name}] 사용자가 편성안을 취소했습니다. 하위 세션은 만들지 않았습니다.`);
     return { text: memo ? `${p.name} 에게 메모를 보냈습니다` : '편성안을 취소했습니다' };
   }
-  const c = ccmsend.planCheck({ sessions: rows }); if (c.error) return c; // the window's edits, checked like the command's
+  const c = ccmsend.planCheck({ sessions: rows }, tabProfiles()); if (c.error) return c; // the window's edits, checked like the command's
   PLANS.delete(id);
   const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 })), out = [];
   let bad = 0;
@@ -654,10 +670,10 @@ async function deliver(t, text, sent) {
     const p = ptys.get(id); p.write('\x1b[200~' + text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: sent };
   }
-  const sam = !t.live && owns()[ccmsend.ownKey(t)];
-  if (sam?.samanda) { // a SAMANDA tab made by new that ended (CCM quit, close, 보관): its tab again, --resume with the message as the prompt
-    const id = await samandaTab({ id: t.sessionId, cwd: t.cwd, name: t.name, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: sam.model || undefined, allowedTools: samandaAllow() }), '--', text] });
-    return id ? { text: `${sent} · 꺼져 있어 SAMANDA 탭을 다시 열고 보냄` } : { error: `${t.name} 는 꺼져 있고 SAMANDA 탭을 다시 열지 못해 보내지 않았습니다 (CCM 창이 닫혀 있거나 claude-samanda 가 없음).` };
+  const link = !t.live && !t.machine && t.kind !== 'background' && tabProfile(t.profile), mine = link && owns()[ccmsend.ownKey(t)];
+  if (mine) { // a linked profile's tab made by new that ended (CCM quit, close, 보관): its tab again, --resume with the message as the prompt
+    const id = await profileTab({ id: t.sessionId, cwd: t.cwd, name: t.name, profile: link.id, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: mine.model || undefined, allowedTools: sendAllow(link.id) }), '--', text] });
+    return id ? { text: `${sent} · 꺼져 있어 ${link.name} 탭을 다시 열고 보냄` } : { error: `${t.name} 는 꺼져 있고 ${link.name} 탭을 다시 열지 못해 보내지 않았습니다 (CCM 창이 닫혀 있거나 claude-${link.id} 가 없음).` };
   }
   if (t.kind !== 'background') return { text: ccmsend.posted(sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, text]) : ccmsend.post(t.sessionId, text)) }; // no attach: its inbox, on its PC
   if (!t.live) { // stopped background session: back where it was (respawn, the phone's 켜기), then sent like the rest
@@ -683,7 +699,7 @@ async function haltFromSession({ target: t, act, reason, from }) {
   const h = await halt(t, act);
   if (!h.ok) return { error: `${t.name} 를 ${act === 'close' ? '끝내지' : '멈추지'} 못했습니다: ${h.note}` };
   stopped(e, t, { act, reason, by: from.name });
-  return { text: act === 'close' ? `끝냄: ${t.name} (${t.short}) — 기록은 남아 있고, ${t.kind === 'background' ? `다시 보내면 켜집니다 (ccm-send ${t.short} <지시>)` : e.samanda ? `다시 보내면 SAMANDA 탭을 다시 열어 이어 갑니다 (ccm-send ${t.short} <지시>)` : 'CCM 에서 이어 열 수 있습니다'}`
+  return { text: act === 'close' ? `끝냄: ${t.name} (${t.short}) — 기록은 남아 있고, ${t.kind === 'background' ? `다시 보내면 켜집니다 (ccm-send ${t.short} <지시>)` : tabProfile(t.profile) ? `다시 보내면 탭을 다시 열어 이어 갑니다 (ccm-send ${t.short} <지시>)` : 'CCM 에서 이어 열 수 있습니다'}`
     : `멈춤: ${t.name} (${t.short}) — 하던 일을 끊었습니다. 이어 가려면 ccm-send ${t.short} <지시>` };
 }
 // Esc into the session (its turn ends, it stays) or its process ended: background · CCM tab · Codex · agy tab. { ok, note }
@@ -721,7 +737,7 @@ const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.execute
 // what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
   const o = owns();
-  for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.name && (s.provider === 'codex' || s.provider === 'agy')) s.name = e.name; /* Codex · agy name a session by its first prompt: the name it was made with */ if (e.samanda) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
+  for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.name && (s.provider === 'codex' || s.provider === 'agy')) s.name = e.name; /* Codex · agy name a session by its first prompt: the name it was made with */ if (!s.machine && s.kind !== 'background' && tabProfile(s.profile)) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
 // 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 24). 회신한 것은 보관, 회신 없이 꺼진 것은 만든 세션에 물음
@@ -762,7 +778,7 @@ ipcMain.handle('ccmsend:unarchive', async (_e, sessionId) => {
   if (e?.archived) { delete e.archived; delete e.repliedAt; saveOwns(); }
   return true;
 });
-// 단독 세션으로 분리 · 다시 묶기 (the window's menu) :: the record stays (다시 묶기, SAMANDA's wake), marked solo: out of the maker's family,
+// 단독 세션으로 분리 · 다시 묶기 (the window's menu) :: the record stays (다시 묶기, a linked profile's wake), marked solo: out of the maker's family,
 // 자동 정리, the safeguard reports and the maker's stop · close · remove. The maker hears it once; not woken when it is off
 ipcMain.handle('ccmsend:solo', async (_e, sessionId, on) => {
   const all = await allSessions(), t = all.find((s) => s.sessionId === sessionId), e = t && owns()[ccmsend.ownKey(t)];
@@ -844,7 +860,7 @@ async function cliConv(ptyId, cli) {
   for (const s of (await (cli === 'codex' ? codex : agy).listSessions().catch(() => [])).filter((x) => x.live && x.pid)) if ((await cliPty(s.pid, cli)) === ptyId) return s;
   return null;
 }
-// 폴더 신뢰 (12/17) :: agy and SAMANDA (Claude Code) ask on a folder's first run, and in a tab nobody watches the job waited. Before
+// 폴더 신뢰 (12/17) :: agy and a linked Claude profile ask on a folder's first run, and in a tab nobody watches the job waited. Before
 // starting: the tool trusts the folder → go. Claude Code (the default profile) trusts it or one above → go, CCM answering the tool's
 // question. Else the user is asked here (Mac notification + dialog) and the maker hears the outcome as an (알림). Answering: within a
 // minute of the tab's start, its screen (the window's terminal) is read until 「Yes, I trust this folder…」 is the chosen line — the
@@ -862,8 +878,8 @@ function confirmTrust(id) {
   setTimeout(tick, 700);
 }
 async function trustGate(profile, r, start) {
-  const { cwd, name } = r.create, label = profile === 'samanda' ? 'SAMANDA' : 'agy';
-  if (profile === 'samanda' ? data.trusts(cwd, { profile }) : agy.trusts(cwd)) return start();
+  const { cwd, name } = r.create, link = tabProfile(profile), label = link ? link.name : 'agy';
+  if (link ? data.trusts(cwd, { profile }) : agy.trusts(cwd)) return start();
   const go = async (why) => { trustYes.set(`${profile}\n${cwd}`, Date.now()); const x = await start(); return x.text ? { text: `${x.text} · ${why}` } : x; };
   if (data.trusts(cwd, { up: true })) return go(`Claude Code 가 신뢰한 폴더라 ${label} 도 신뢰하게 했습니다`);
   if (!win || win.isDestroyed()) return { error: `${label} 가 아직 신뢰하지 않은 폴더인데 (${cwd}) CCM 창이 닫혀 있어 사용자에게 물을 수 없습니다.` };
@@ -871,34 +887,36 @@ async function trustGate(profile, r, start) {
   (async () => {
     const a = await dialog.showMessageBox(win, { type: 'question', buttons: ['신뢰하고 시작', '거절'], defaultId: 0, cancelId: 1,
       message: `${r.from.name} 가 ${label} 에게 이 폴더에서 일을 맡기려 합니다`,
-      detail: `${cwd}\n세션 이름: ${name}\n\n${label} 도 Claude Code 도 아직 신뢰하지 않은 폴더입니다. 신뢰하면 ${label} 가 이 폴더의 파일을 읽고 고치고 실행할 수 있습니다.${profile === 'samanda' ? ' git 저장소 안의 폴더면 그 저장소 전체를 신뢰합니다.' : ''}` });
+      detail: `${cwd}\n세션 이름: ${name}\n\n${label} 도 Claude Code 도 아직 신뢰하지 않은 폴더입니다. 신뢰하면 ${label} 가 이 폴더의 파일을 읽고 고치고 실행할 수 있습니다.${link ? ' git 저장소 안의 폴더면 그 저장소 전체를 신뢰합니다.' : ''}` });
     const x = a.response === 0 ? await go('사용자가 폴더 신뢰를 승인했습니다') : { error: `사용자가 ${cwd} 를 ${label} 가 신뢰하는 것을 거절해 ${name} 를 시작하지 않았습니다.` };
     const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === r.from.sessionId);
     if (o?.live) await deliver(o, `(알림) [CCM → ${o.name}] ${x.text || x.error}`, '').catch(() => {});
   })().catch(() => {});
   return { text: `${label} 가 아직 신뢰하지 않은 폴더라 (${cwd}) 사용자에게 CCM 창에서 묻고 있습니다. 답이 나오면 결과를 (알림) 으로 이 세션에 알립니다 — 그동안 같은 일로 new 를 다시 하지 마세요.` };
 }
-// ccm-send new --samanda (12/17) :: the 새 세션 › SAMANDA tab — claude-samanda in a terminal tab of this window, no daemon (that
-// profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends with CCM and a
-// message to it then opens the tab again (deliver)
-// auto mode's server-side check does not pass the SAMANDA gateway, so every command waits for the user in the tab: ccm-send alone
+// ccm-send new --<연결한 프로필의 id> (12/17) :: the 새 세션 tab of a linked Claude profile (AI 연결) — claude-<id> in a terminal tab of this window,
+// no daemon (that profile's has no service behind it and quits when idle). Its id is given here, so it is recorded at once; it ends
+// with CCM and a message to it then opens the tab again (deliver)
+const tabProfiles = () => connections.list().filter((c) => c.kind === 'claude-profile').map(({ id, name }) => ({ id, name })), tabProfile = (id) => tabProfiles().find((c) => c.id === id) || null;
+// auto mode's server-side check does not pass such a gateway, so every command waits for the user in the tab: ccm-send alone
 // (its (회신)) is allowed at launch — the skill's own command, quoted as the skill writes it or not; nothing else, settings untouched.
 // Both names: a profile may hold the DEV build's skill too, and the model picks either
-const samandaAllow = () => { const p = data.profiles().find((x) => x.id === 'samanda'); return p ? ['ccm-send', 'ccm-send-dev'].flatMap((n) => { const bin = path.join(p.dir, 'skills', n, 'ccm-send'); return [`Bash(${bin}:*)`, `Bash("${bin}":*)`]; }).join(',') : ''; };
-const samandaTab = (o) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmSamandaTab(${JSON.stringify(o)})`).catch(() => null) : Promise.resolve(null));
-async function newSamanda({ cwd, name, model }, prompt, own) {
-  if (!data.profiles().some((p) => p.id === 'samanda')) return { error: '이 PC 에 SAMANDA 가 없습니다 (~/.claude-samanda · claude-samanda 설치 필요).' };
-  if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 SAMANDA 탭을 열 수 없습니다.' };
-  let flags; try { flags = data.sessionFlags({ name, model, allowedTools: samandaAllow() }); } catch (e) { return { error: e.message }; }
+const sendAllow = (id) => { const p = data.profiles().find((x) => x.id === id); return p ? ['ccm-send', 'ccm-send-dev'].flatMap((n) => { const bin = path.join(p.dir, 'skills', n, 'ccm-send'); return [`Bash(${bin}:*)`, `Bash("${bin}":*)`]; }).join(',') : ''; };
+const profileTab = (o) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`ccmProfileTab(${JSON.stringify(o)})`).catch(() => null) : Promise.resolve(null));
+async function newProfileTab({ cwd, name, model, profile }, prompt, own) {
+  const { name: label } = tabProfile(profile);
+  if (!data.profiles().some((p) => p.id === profile)) return { error: `이 PC 에 ${label} 가 없습니다 (~/.claude-${profile} · claude-${profile} 설치 필요).` };
+  if (!win || win.isDestroyed()) return { error: `CCM 창이 닫혀 있어 ${label} 탭을 열 수 없습니다.` };
+  let flags; try { flags = data.sessionFlags({ name, model, allowedTools: sendAllow(profile) }); } catch (e) { return { error: e.message }; }
   const id = require('crypto').randomUUID(), short = id.slice(0, 8);
-  const ptyId = await samandaTab({ id, cwd, name, args: ['--session-id', id, ...flags, '--', prompt] });
-  if (!ptyId) return { error: 'SAMANDA 탭을 열지 못했습니다.' };
-  own(short, { samanda: true, model: model || null });
+  const ptyId = await profileTab({ id, cwd, name, profile, args: ['--session-id', id, ...flags, '--', prompt] });
+  if (!ptyId) return { error: `${label} 탭을 열지 못했습니다.` };
+  own(short, { model: model || null });
   for (const t0 = Date.now(); Date.now() - t0 < 30000 && ptys.has(ptyId); await sleep(1000)) {
-    if ((await data.listSessions().catch(() => [])).some((s) => s.sessionId === id)) return { text: `만듦: ${name} (SAMANDA · ${short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${short} <지시> · 멈출 때: ccm-send stop ${short} [이유]. CCM 을 끄면 같이 끝나고, 그 뒤 보내면 탭을 다시 열어 이어 갑니다` };
+    if ((await data.listSessions().catch(() => [])).some((s) => s.sessionId === id)) return { text: `만듦: ${name} (${label} · ${short}) — ${cwd} 의 CCM 탭에서 첫 지시로 일을 시작했습니다. 이어서 보낼 때: ccm-send ${short} <지시> · 멈출 때: ccm-send stop ${short} [이유]. CCM 을 끄면 같이 끝나고, 그 뒤 보내면 탭을 다시 열어 이어 갑니다` };
   }
-  return ptys.has(ptyId) ? { text: `만듦: ${name} (SAMANDA · ${short}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화가 시작되지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리는 중일 수 있음). 사용자에게 그 탭을 확인해 달라고 하세요` }
-    : { error: 'SAMANDA 탭의 claude-samanda 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.' };
+  return ptys.has(ptyId) ? { text: `만듦: ${name} (${label} · ${short}) — ${cwd} 의 CCM 탭에서 시작했지만 30초 안에 대화가 시작되지 않았습니다 (처음 여는 폴더라 신뢰할지 묻는 등, 그 탭에서 답을 기다리는 중일 수 있음). 사용자에게 그 탭을 확인해 달라고 하세요` }
+    : { error: `${label} 탭의 claude-${profile} 가 시작하자마자 끝났습니다. CCM 의 그 탭에서 이유를 확인하세요.` };
 }
 // 브라우저 조작 (src/browserctl.js, 실험 기능 'browser'): a session's ccm-browser command drives the pane beside it
 const browserctl = require('./browserctl');
@@ -1062,6 +1080,7 @@ async function showFromPc({ sessionId, files }) {
   } catch { /* a bad message from the other PC, or a document Quick Look could not read: nothing to show */ }
 }
 function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }
+data.setConnections(connections.init(app.getPath('userData'))); machines.setConnections(connections.list());
 remotePc(lab.enabled('remote'));
 app.on('will-quit', () => machines.stop());
 ipcMain.handle('machines:list', () => machines.list());
@@ -1107,10 +1126,15 @@ ipcMain.on('pty:resize', (_e, { id, cols, rows }) => { try { ptys.get(id)?.resiz
 ipcMain.on('pty:kill', (_e, { id }) => ptys.get(id)?.kill());
 
 // ---- change notifications: fs.watch, debounced ----
+let linkWatch = [];
+function watchLinked() { // 연결한 AI 의 대화가 생기고 바뀜 · 실행 상태 (run/<id>.json)
+  for (const w of linkWatch) w?.close();
+  linkWatch = data.linked().map((c) => watch(c.HOME, { recursive: true }, 'sessions:changed', (n) => /^(sessions|run)\/[^/]+\.json$/.test(n)));
+}
 function watch(dir, opts, event, filter) {
   let t;
   try {
-    fs.watch(dir, opts, (_ev, name) => {
+    return fs.watch(dir, opts, (_ev, name) => {
       if (filter && !filter((name || '').replace(/\\/g, '/'))) return; // Windows reports backslashes
       clearTimeout(t);
       t = setTimeout(() => send(event), 500);
@@ -1191,7 +1215,7 @@ app.whenReady().then(() => {
   watch(codex.LOCKS, {}, 'sessions:changed'); // Codex 세션이 켜지고 꺼짐
   watch(codex.SESSIONS, { recursive: true }, 'sessions:changed', (n) => n.endsWith('.jsonl')); // Codex 의 작업 중 · 완료 (목록은 덧붙은 부분만 읽음)
   watch(agy.PRESENCE, {}, 'sessions:changed'); // agy 대화가 열리고 닫힘
-  watch(samcode.HOME, { recursive: true }, 'sessions:changed', (n) => /^(sessions|run)\/[^/]+\.json$/.test(n)); // samanda-code 대화가 생기고 바뀜 · 실행 상태 (run/<id>.json)
+  watchLinked();
   watch(agy.HOME, {}, 'sessions:changed', agy.changed); // agy 의 작업 중 · 완료 · 제목
   watch(path.join(data.HOME, 'jobs'), { recursive: true }, 'sessions:changed', (n) => n.endsWith('state.json') || n.endsWith('pins.json'));
   watch(data.PROJECTS, { recursive: true }, 'memory:changed', (n) => n.includes('/memory/'));

@@ -103,16 +103,16 @@ header button.sq { width:calc(1.3em + 12px); height:calc(1.3em + 12px); padding:
 .tab-arrow:hover { color:var(--fg); border-color:var(--line); background:color-mix(in srgb, var(--fg) 6%, transparent); box-shadow:none; }
 .tab { user-select:none; } /* drag to reorder */
 #tabs .tic { position:relative; flex:none; width:16px; height:16px; margin:0 2px 0 1px; } /* 탭 맨 앞의 로고 = 상태 (app.js tabIcon) */
-#tabs .tic img { display:block; width:100%; height:100%; border-radius:3.6px; } #tabs .tic.samanda img { border-radius:50%; }
+#tabs .tic img { display:block; width:100%; height:100%; border-radius:3.6px; } #tabs .tic.round img { border-radius:50%; }
 #tabs .tic.off img { filter:grayscale(1); opacity:.45; }
 #tabs .tic::before { content:''; position:absolute; inset:-3.5px; padding:1.75px; border-radius:7.1px; pointer-events:none; -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; } /* a ring the icon's own shape, 1.75px off it */
-#tabs .tic.samanda::before { border-radius:50%; }
+#tabs .tic.round::before { border-radius:50%; }
 #tabs .tic .arc { position:absolute; inset:-3.5px; overflow:hidden; pointer-events:none; } /* the same ring, turning: app.js arcStrips draws every step of it side by side, and the strip moves one step at a time. A masked turning disc took five times the GPU (12/24) */
 #tabs .tic .arc::before { content:''; position:absolute; left:0; top:0; height:100%; width:3300%; background:var(--arc-sq) 0 0 / 100% 100% no-repeat; animation:tic-strip 2.75s steps(11) infinite var(--rest, running) var(--tic-t, 0s); } /* 4 moves a second, three of the 33 drawn steps each: every move redraws the window */
 #tabs .tab.active .tic .arc::before { animation:none; } /* the tab being looked at: its ring says working, its screen shows it */
-#tabs .tic.samanda .arc::before { background-image:var(--arc-ro); }
-#tabs .tgroup.team .tic .arc::before { background-image:var(--arc-team-sq); } #tabs .tgroup.team .tic.samanda .arc::before { background-image:var(--arc-team-ro); }
-#tabs .tic.bgw .arc::before { background-image:var(--arc-dim-sq) !important; animation-duration:5.5s; } #tabs .tic.bgw.samanda .arc::before { background-image:var(--arc-dim-ro) !important; } /* turn over, background work still running: dim and slow */
+#tabs .tic.round .arc::before { background-image:var(--arc-ro); }
+#tabs .tgroup.team .tic .arc::before { background-image:var(--arc-team-sq); } #tabs .tgroup.team .tic.round .arc::before { background-image:var(--arc-team-ro); }
+#tabs .tic.bgw .arc::before { background-image:var(--arc-dim-sq) !important; animation-duration:5.5s; } #tabs .tic.bgw.round .arc::before { background-image:var(--arc-dim-ro) !important; } /* turn over, background work still running: dim and slow */
 #tabs .tic.blocked::before { background:var(--warn); }
 #tabs .tic.fresh::before { background:var(--ok); }
 @keyframes tic-strip { to { transform:translateX(-100%); } }
@@ -315,6 +315,7 @@ html .st-q { all:unset; display:inline-grid; place-items:center; width:15px; hei
 .st :is(.st-c, .ccmy-note, .ccmy-note-add, .plug-line, .plug-info, .plug-top) > button:not(.x, .st-q, .plug-main, .plug-more) { border-radius:999px; padding:5px 14px; font-size:12.5px; }
 input.st-sw { appearance:none; flex:none; position:relative; width:40px; height:23px; margin:0; padding:0; border:0; border-radius:999px; background:color-mix(in srgb, var(--fg) 20%, transparent); cursor:pointer; transition:background .15s; } input.st-sw::after { content:''; position:absolute; left:3px; top:3px; width:17px; height:17px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.35); transition:transform .15s; }
 input.st-sw:checked { background:var(--acc); } input.st-sw:checked::after { transform:translateX(17px); } input.st-sw:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+.st-row > .cn-ic { width:32px; height:32px; flex:none; border-radius:7px; } .st-row > .cn-ic.round { border-radius:50%; } /* AI 연결 */
 .st-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; margin-top:8px; }
 html .st-card { all:unset; box-sizing:border-box; display:flex; flex-direction:column; gap:7px; padding:9px 9px 10px; border:1px solid transparent; border-radius:16px; background:var(--field); font-size:12.5px; cursor:pointer; } html .st-card:hover { background:color-mix(in srgb, var(--fg) 6%, var(--field)); }
 html .st-card[aria-pressed="true"] { border-color:var(--acc); background:color-mix(in srgb, var(--acc) 13%, var(--field)); } .st-card small { color:var(--dim); font-size:11.5px; line-height:1.45; } .st-card :is(.theme-name, small) { padding:0 3px; }
@@ -1383,7 +1384,7 @@ html .acct-two nav button[aria-current] { background:color-mix(in srgb, var(--fg
 #addr-acts button.br-bg .br-act { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dim); font-size:11px; }
 @media (prefers-reduced-motion: reduce) { #addr-acts button.br-bg .ring { animation:none; } }
 .pbadge.codex { background:color-mix(in srgb, #10a37f 22%, var(--panel)); color:#10a37f; } /* Codex CLI 세션 */
-.pbadge.samcode { background:color-mix(in srgb, #4075ee 22%, transparent); color:color-mix(in srgb, #4075ee 60%, var(--fg)); } /* samanda-code 대화 (CI :: 천지인 고리의 파랑, who-icons/samcode.png) */
+.pbadge.ai { background:color-mix(in srgb, var(--ai) 22%, transparent); color:color-mix(in srgb, var(--ai) 60%, var(--fg)); } /* 연결한 AI :: 꾸러미의 color */
 .pbadge.agy { background:color-mix(in srgb, #a855f7 22%, transparent); color:color-mix(in srgb, #a855f7 55%, var(--fg)); } /* Antigravity CLI 대화 (Mate 의 파랑과 겹치지 않게 보라) */
 .pbadge.mate { background:color-mix(in srgb, #4aa3df 22%, var(--panel)); color:#4aa3df; cursor:help; } /* Mate 팀앱이 실행한 세션 */
 

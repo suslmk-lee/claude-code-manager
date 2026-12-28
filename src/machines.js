@@ -15,7 +15,7 @@ const TARGET = /^(?!-)([A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+$/; // user@host 또는 
 const TS_IP = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/, isTail = (h) => TS_IP.test(h) || h.endsWith('.ts.net'); // Tailscale: 100.64.0.0/10 · MagicDNS
 const PROF = /^@([A-Za-z0-9_-]{1,24})(?:\/([A-Za-z0-9_.-]+))?$/;
 let SSH = fs.existsSync('/usr/bin/ssh') ? '/usr/bin/ssh' : 'ssh';
-const BUNDLE = ['winproc.js', 'codex.js', 'agy.js', 'samcode.js', 'data.js', 'ccmshow.js', 'ccmsend.js', 'skills.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
+const BUNDLE = ['winproc.js', 'codex.js', 'agy.js', 'ccmsession.js', 'data.js', 'ccmshow.js', 'ccmsend.js', 'skills.js', 'host.js'].map((f) => [f, fs.readFileSync(path.join(__dirname, f))]);
 const STAMP = crypto.createHash('sha256').update(Buffer.concat(BUNDLE.map(([, b]) => b))).digest('hex').slice(0, 16); // 올린 판이 다르면 다시 올린다
 
 let file = null, hooks = { changed() {}, event() {} }, running = false;
@@ -83,6 +83,10 @@ function sshError(err, code) {
   return e;
 }
 
+// AI 연결 꾸러미 :: 붙을 때와 바뀔 때 그 PC 의 host.js 에 넘긴다 (파일로 두지 않음: 꾸러미가 다른 CCM 둘이 같은 PC 에 붙어도 서로 안 건드림)
+let conns = [];
+async function sendConns(m) { m.bins = conns.length || m.bins ? await call(m, 'setConnections', [conns], 30000).catch(() => ({})) : null; }
+function setConnections(list) { conns = list; return Promise.all([...M.values()].filter((m) => m.status === 'online').map(sendConns)); }
 const view = (m) => ({ name: m.name, target: m.target, alts: m.alts || [], at: m.status === 'online' ? m.at : '', tail: m.status === 'online' && isTail(hostOf(m.at)), status: m.status, error: m.error || '', info: m.info && { platform: m.info.platform, hostname: m.info.hostname, user: m.info.user, cliVersion: m.info.cliVersion, node: m.info.node, daemon: m.info.daemon } });
 function set(m, status, error) { m.status = status; m.error = error || ''; hooks.changed(); }
 
@@ -126,7 +130,7 @@ async function connect(m) {
       set(m, 'offline', (m.stderr || '').trim().split('\n').pop());
       retry(m);
     });
-    m.info = await call(m, 'info', [], 30000);
+    m.info = await call(m, 'info', [], 30000); await sendConns(m);
     m.tries = 0;
     const ip = m.info.tailscale; // its Tailscale address is kept as another way in (its last one replaced), so leaving this network just works
     if (TS_IP.test(ip) && !addrs(m).some((a) => hostOf(a) === ip || a.endsWith('.ts.net'))) { m.alts = [...(m.alts || []).filter((a) => !TS_IP.test(hostOf(a))), `${m.target.includes('@') ? m.target.split('@')[0] + '@' : m.info.user + '@'}${ip}`].filter((a) => TARGET.test(a)); save(); }
@@ -180,8 +184,8 @@ function ptySpec(profile, args, cwd, shell) {
   const h = byProfile(profile), m = h && M.get(h.name);
   if (!h) return null;
   if (!m?.info) throw new Error(`원격 PC ${h.name} 에 연결되어 있지 않습니다`);
-  const p = m.info.profiles.find((x) => x.id === h.profile), cli = !shell && ['codex', 'agy', 'samcode'].includes(h.profile); // '@이름/codex' :: 그 PC 의 Codex 대화
-  const exe = cli ? m.info.clis?.[h.profile] : m.info.claude;
+  const p = m.info.profiles.find((x) => x.id === h.profile), bins = { ...m.info.clis, ...m.bins }, cli = !shell && (['codex', 'agy'].includes(h.profile) || conns.some((c) => c.kind === 'cli' && c.id === h.profile)); // '@이름/codex' :: 그 PC 의 Codex 대화
+  const exe = cli ? bins[h.profile] : m.info.claude;
   if (!shell && !exe) throw new Error(`원격 PC ${h.name} 에서 ${h.profile} 실행 파일을 찾지 못했습니다`);
   const env = [`PATH=${q(m.info.path)}`, ...(p && p.id !== 'default' ? [`CLAUDE_CONFIG_DIR=${q(p.dir)}`] : [])].join(' ');
   const cmd = `${cwd ? `cd ${q(cwd)} 2>/dev/null; ` : ''}exec env ${env} ${shell ? '"$SHELL" -l' : [exe, ...args].map(q).join(' ')}`;
@@ -231,4 +235,4 @@ function retarget(name, target) {
 }
 const list = () => [...M.values()].map(view);
 
-module.exports = { tailnet, tailPeers, init, start, stop, add, remove, reconnect, retarget, list, listSessions, profiles, byProfile, bySession, ptySpec, call: (name, fn, args) => call(M.get(name), fn, args) };
+module.exports = { setConnections, tailnet, tailPeers, init, start, stop, add, remove, reconnect, retarget, list, listSessions, profiles, byProfile, bySession, ptySpec, call: (name, fn, args) => call(M.get(name), fn, args) };
