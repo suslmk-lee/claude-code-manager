@@ -51,9 +51,28 @@ test('문서 보기: the page follows its file, and only a page made here is a d
   fs.writeFileSync(file, '# 하나\n'); mv.init({ dir: path.join(dir, 'shown'), send: (ch, m) => got.push([ch, m]) });
   const page = mv.open(file), url = pathToFileURL(page).href;
   assert.equal(mv.open(file), page, 'the same page again');
-  assert.deepEqual(mv.info(url + '#a'), { file, name: '보고서.md', copied: false }); assert.equal(mv.info('https://example.com/a.md.html'), null);
+  assert.deepEqual(mv.info(url + '#a'), { kind: 'md', file, name: '보고서.md', copied: false }); assert.equal(mv.info('https://example.com/a.md.html'), null);
   fs.writeFileSync(file, '# 둘\n\n새 줄\n'); fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
   for (let i = 0; i < 40 && !got.length; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(got[0][0], 'md:changed'); assert.equal(got[0][1].url, url); assert.match(got[0][1].body, /새 줄/); assert.match(fs.readFileSync(page, 'utf8'), /새 줄/);
+  mv.close(); fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const SVG = '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><g data-id="a"><rect/><text>승인</text></g><g data-id="b"><text> 승인 </text><text>A &amp; B</text></g></svg>\n';
+test('도표 보기: one text is changed where it was pressed, or nothing is', () => {
+  assert.equal(mv.retext(SVG, { old: '승인', at: 1, of: 2, to: '확인 <$&>' }), SVG.replace('> 승인 <', () => '> 확인 &lt;$&amp;&gt; <'));
+  assert.equal(mv.retext(SVG, { old: 'A & B', at: 0, of: 1, to: 'C' }), SVG.replace('A &amp; B', 'C'));
+  assert.throws(() => mv.retext(SVG, { old: '승인', at: 0, of: 1, to: 'x' }), /바뀌었습니다/, 'the page counted another number of them');
+});
+test('도표 보기: a page for an svg with data-id only, with nothing in it that runs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-dg-')), file = path.join(dir, '결재.svg'), other = path.join(dir, 'logo.svg');
+  fs.writeFileSync(file, SVG.replace('<rect/>', '<rect onclick="x()"/><script>x()</script><a href="javascript:x()"><meta http-equiv="refresh" content="0;url=https://e.com"></a>')); fs.writeFileSync(other, '<svg viewBox="0 0 1 1"/>');
+  let sent = 0; mv.init({ dir: path.join(dir, 'shown'), send: () => { sent++; } });
+  assert.equal(mv.can(file), true); assert.equal(mv.can(other), false);
+  const page = mv.open(file), url = pathToFileURL(page).href, html = fs.readFileSync(page, 'utf8');
+  assert.match(html, /class="ccm-dg"/); assert.match(html, /data-id="b"/); assert.doesNotMatch(html, /<script|onclick|javascript:|http-equiv="refresh"/);
+  assert.equal(mv.info(url).kind, 'dg'); assert.match(mv.svg(url), /^<svg[\s\S]*<\/svg>$/); assert.equal(mv.svg('https://e.com'), null);
+  mv.setText(url, { old: 'A & B', at: 0, of: 1, to: '끝' }); assert.match(fs.readFileSync(file, 'utf8'), /<text>끝<\/text>/);
+  mv.setText(url, { old: '끝', at: 0, of: 1, to: '끝' }); assert.equal(sent, 1, 'told once: the same text again is no change');
   mv.close(); fs.rmSync(dir, { recursive: true, force: true });
 });

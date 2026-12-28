@@ -142,6 +142,7 @@ function brNewTab(b, url, bg) {
     else if (e.channel === 'pick-cancel') { t.picking = false; bar(); }
     else if (e.channel === 'cred') offerSave(t, e.args[0]);
     else if (e.channel === 'mdsel') mdAsk(t, e.args[0]); // 문서 보기 (mdview.js)
+    else if (e.channel === 'dgact') dgAct(t, e.args[0]); // 도표 보기 (mdview.js)
   });
   v.addEventListener('focus', () => { t.w.querySelector('.br-keys:not(.busy)')?.remove(); if (b.cur !== t) brFocusTab(t); }); // a click into the other half of 나란히 makes it the toolbar's
   v.addEventListener('did-navigate', (e) => {

@@ -140,7 +140,45 @@ addEventListener('DOMContentLoaded', () => {
   });
   mdSpy();
 });
+// ---------- 도표 보기 (body.ccm-dg) :: a shape (its data-id group) pressed goes to the host with its words and, when one piece of text was
+// meant, which one it is; 스타일 · 그림 복사 · PNG로 저장 are the host's to do
+const isDg = () => !!document.body?.classList.contains('ccm-dg');
+const dgTexts = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.trim() && !n.parentElement.closest('style')) out.push(n); return out; };
+const dgSay = (s) => s.map((n) => n.data.trim().replace(/\s+/g, ' ')).join(' ');
+const dgRect = (el) => { const q = el.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; };
+function dgOff() { document.querySelector('#dg .on')?.classList.remove('on'); if (mdHad) { mdHad = false; ipcRenderer.sendToHost('mdsel', null); } }
+const dgFar = (n, p) => { const r = document.createRange(); r.selectNode(n); const q = r.getBoundingClientRect(); return Math.hypot(Math.max(q.left - p.x, 0, p.x - q.right), Math.max(q.top - p.y, 0, p.y - q.bottom)); };
+function dgPick(el, at) { // at: where it was pressed (the nearest text is the one meant); null from the keyboard
+  dgOff(); el.classList.add('on');
+  const all = dgTexts(el), hit = at ? all.toSorted((a, b) => dgFar(a, at) - dgFar(b, at))[0] : all[0];
+  let edit = null;
+  if (hit) { const old = hit.data.trim(), same = dgTexts(document.querySelector('#dg svg')).filter((n) => n.data.trim() === old); edit = { old, at: same.indexOf(hit), of: same.length }; }
+  mdHad = true; ipcRenderer.sendToHost('mdsel', { id: el.dataset.id.slice(0, 80), text: dgSay(all).slice(0, 600), edit, rect: dgRect(el) });
+}
+let dgWas = new Map(); // id → its markup as drawn, before the attributes below
+function dgMarkup() { const all = [...document.querySelectorAll('#dg [data-id]')]; dgWas = new Map(all.map((e) => [e.dataset.id, e.outerHTML])); for (const e of all) { e.setAttribute('tabindex', '0'); e.setAttribute('role', 'button'); e.setAttribute('aria-label', dgSay(dgTexts(e)).slice(0, 120) || e.dataset.id); } }
+addEventListener('DOMContentLoaded', () => {
+  if (!isDg()) return;
+  dgMarkup();
+  document.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]'), el = e.target.closest('#dg [data-id]');
+    if (e.target.closest('a')) e.preventDefault();
+    if (act) { dgOff(); ipcRenderer.sendToHost('dgact', { act: act.dataset.act, rect: dgRect(act) }); } else if (el) dgPick(el, { x: e.clientX, y: e.clientY }); else dgOff();
+  });
+  document.addEventListener('keydown', (e) => { const el = e.target.closest?.('#dg [data-id]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); dgPick(el, null); } else if (e.key === 'Escape') dgOff(); });
+  addEventListener('scroll', dgOff, { passive: true });
+});
+ipcRenderer.on('dgsay', (_e, text) => { if (isDg()) document.querySelector('#info').textContent = text; });
+function dgDraw(m) {
+  const box = document.querySelector('#dg'), was = dgWas, y = scrollY;
+  box.innerHTML = m.body; document.querySelector('#info').textContent = m.info;
+  const now = [...box.querySelectorAll('[data-id]')].filter((e) => was.get(e.dataset.id) !== e.outerHTML);
+  dgMarkup();
+  for (const e of now) if (!now.some((x) => x !== e && e.contains(x))) e.classList.add('new'); // the innermost that changed
+  scrollTo({ top: y, behavior: 'instant' });
+}
 ipcRenderer.on('md', (_e, m) => { // the file changed: drawn again where it was, what is new lit for a moment
+  if (isDg()) return dgDraw(m);
   if (!isMd()) return;
   const was = new Set(mdUnits().map((e) => e.textContent)), y = scrollY, fresh = [];
   $m('#doc').innerHTML = m.body; $m('#toc').innerHTML = m.toc; $m('#raw').textContent = m.raw; $m('#info').textContent = m.info;

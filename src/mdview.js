@@ -6,6 +6,9 @@ const fs = require('fs'), path = require('path');
 const { pathToFileURL } = require('url');
 const { Marked, Renderer } = require('marked');
 const MD = /\.(md|markdown|mdx)$/i;
+// 도표 보기 (12/28) :: an .svg whose parts carry data-id (drawn as the skill's diagram.md says) is a page too: a shape pressed in it is sent the same way
+const DG = (f) => /\.svg$/i.test(f) && /\sdata-id=/.test(fs.readFileSync(f, 'utf8'));
+const can = (f) => MD.test(f) || DG(f);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const okUrl = (u) => !/^\s*[a-z][a-z0-9+.-]*:/i.test(u) || /^\s*(https?|mailto|file):/i.test(u);
 const TAGS = /^(a|b|i|u|s|em|strong|br|hr|p|div|span|sub|sup|kbd|img|details|summary|table|thead|tbody|tr|td|th|ul|ol|li|h[1-6]|blockquote|code|pre|picture)$/i;
@@ -69,16 +72,41 @@ function page(text, { name, dir }) {
 <body class="ccm-md"><nav id="toc">${nav(r.toc)}</nav><main><header><span id="info">${esc(name)} · ${r.lines}줄</span><div class="seg" role="group" aria-label="보기"><button data-view="doc" aria-pressed="true">문서</button><button data-view="raw" aria-pressed="false">원문</button></div></header><article id="doc">${r.body}</article><pre id="raw" data-l="1" hidden>${esc(text)}</pre></main></body></html>` };
 }
 
+// ---------- 도표 ----------
+const svgOf = (text) => /<svg[\s>][\s\S]*<\/svg>/i.exec(text)?.[0] || '';
+// into the page: nothing that runs or leads elsewhere (the CSP stops scripts too, but an update is written by the preload)
+const safeSvg = (s) => s.replace(/<\/?(script|iframe|object|embed|meta|link|base|form)\b[^>]*>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/(href\s*=\s*["']?)\s*javascript:/gi, '$1#');
+const DG_CSS = `body{display:block;height:100vh}main{max-width:none;padding:0;min-height:100%}header{margin:0;padding:8px 14px}header button{flex:none;padding:3px 13px;border-radius:9px;background:var(--soft);color:var(--fg)}#dg{padding:14px}#dg>svg{display:block;width:100%;height:auto;border-radius:12px}
+#dg [data-id]{cursor:pointer;outline:0 solid transparent;outline-offset:5px}#dg [data-id]:hover{outline:1.5px dashed color-mix(in srgb,var(--acc) 70%,transparent)}#dg [data-id].on,#dg [data-id]:focus-visible{outline:2.5px solid var(--acc)}#dg [data-id].new{animation:lit 5s ease-out both}@keyframes lit{0%,55%{outline:4px solid #4caf7d}to{outline:4px solid transparent}}`;
+function dgPage(text, name) {
+  const body = safeSvg(svgOf(text));
+  return { body, toc: [], lines: 0, html: `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'"><title>${esc(name)}</title><style>${CSS}${DG_CSS}</style></head>
+<body class="ccm-dg"><main><header><span id="info" role="status">${esc(name)} · 도형을 눌러 고칠 수 있습니다</span><button data-act="style">스타일</button><button data-act="copy">그림 복사</button><button data-act="save">PNG로 저장</button></header><div id="dg">${body}</div></main></body></html>` };
+}
+const plain = (s) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi, (m, d, x, n) => (n ? { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }[n.toLowerCase()] : String.fromCodePoint(parseInt(d || x, d ? 10 : 16))));
+// one piece of text changed by hand, without the session: the at-th of the `of` pieces that read `old`, as the page counted them.
+// Another count here means the page and the file differ: nothing is written
+function retext(text, { old, at, of, to }) {
+  const svg = svgOf(text), hits = [...svg.matchAll(/>([^<]+)(?=<)/g)].filter((m) => plain(m[1]).trim() === old), m = hits[at];
+  if (!m || hits.length !== of) throw new Error('파일이 그사이 바뀌었습니다. 다시 눌러 주세요.');
+  const i = m.index + 1, raw = m[1], put = /^\s*/.exec(raw)[0] + esc(to) + /\s*$/.exec(raw)[0];
+  return text.replace(svg, () => svg.slice(0, i) + put + svg.slice(i + raw.length));
+}
+
 // ---------- open files: page url → { file, html }; the last ten are watched ----------
 const OPEN = new Map(); let deps = { dir: null, send: () => {} };
-function write(o) { const text = fs.readFileSync(o.file, 'utf8'), p = page(text, { name: path.basename(o.file), dir: path.dirname(o.file) }); fs.writeFileSync(o.html, p.html); return { ...p, raw: text }; }
+function write(o) {
+  const text = fs.readFileSync(o.file, 'utf8'), p = MD.test(o.file) ? page(text, { name: path.basename(o.file), dir: path.dirname(o.file) }) : dgPage(text, path.basename(o.file));
+  if (!p.body && !MD.test(o.file)) throw new Error('도표가 비어 있습니다'); // half written: the page stays as it was
+  fs.writeFileSync(o.html, p.html); o.raw = text; return { ...p, raw: text };
+}
 function open(file) { // → the page's path
   if (fs.statSync(file).size > 5e6) throw new Error('문서가 너무 큽니다 (5MB 넘음)');
   let o = [...OPEN.values()].find((x) => x.file === file);
   if (!o) {
     fs.mkdirSync(deps.dir, { recursive: true });
     o = { file, html: path.join(fs.mkdtempSync(path.join(deps.dir, 'md-')), path.basename(file) + '.html') };
-    o.seen = () => { try { const p = write(o); deps.send('md:changed', { url: pathToFileURL(o.html).href, body: p.body, toc: nav(p.toc), raw: p.raw, info: `${path.basename(file)} · ${p.lines}줄` }); } catch { /* removed, or being replaced: the page stays as it was */ } };
+    o.seen = () => { try { const was = o.raw, p = write(o); if (p.raw !== was) deps.send('md:changed', { url: pathToFileURL(o.html).href, body: p.body, toc: nav(p.toc), raw: p.raw, info: MD.test(file) ? `${path.basename(file)} · ${p.lines}줄` : `${path.basename(file)} · 바뀐 곳을 표시했습니다` }); } catch { /* removed, or being replaced: the page stays as it was */ } };
     fs.watchFile(file, { interval: 700, persistent: false }, (a, b) => { if (a.mtimeMs && a.mtimeMs !== b.mtimeMs) o.seen(); }); // by time: an editor that replaces the file is seen too
     OPEN.set(pathToFileURL(o.html).href, o);
     if (OPEN.size > 10) { const [k, x] = OPEN.entries().next().value; fs.unwatchFile(x.file, undefined); OPEN.delete(k); }
@@ -87,7 +115,9 @@ function open(file) { // → the page's path
   return o.html;
 }
 // what a page of the pane shows: only one made here (a web page cannot pass itself off as a document). copied: came from another PC
-const info = (url) => { const o = OPEN.get(String(url || '').split('#')[0]); return o ? { file: o.file, name: path.basename(o.file), copied: o.file.startsWith(deps.dir + path.sep) } : null; };
+const info = (url) => { const o = OPEN.get(String(url || '').split('#')[0]); return o ? { kind: MD.test(o.file) ? 'md' : 'dg', file: o.file, name: path.basename(o.file), copied: o.file.startsWith(deps.dir + path.sep) } : null; };
+const svg = (url) => { const i = info(url); return i?.kind === 'dg' ? svgOf(fs.readFileSync(i.file, 'utf8')) : null; };
+function setText(url, q) { const i = info(url); if (i?.kind !== 'dg') throw new Error('도표가 아닙니다'); fs.writeFileSync(i.file, retext(fs.readFileSync(i.file, 'utf8'), q)); OPEN.get(String(url).split('#')[0]).seen(); }
 const init = (d) => { deps = d; };
 const close = () => { for (const o of OPEN.values()) fs.unwatchFile(o.file); OPEN.clear(); };
-module.exports = { MD, render, page, open, info, init, close, safeHtml };
+module.exports = { MD, can, svg, setText, retext, safeSvg, render, page, open, info, init, close, safeHtml };

@@ -121,6 +121,20 @@ const onlyNote = (text, ...btns) => { const n = onlyMain.querySelector('.o-note'
 
 // ---------- 새 일 ----------
 const onlyWhere = () => (ONLY.cwd ? { cwd: ONLY.cwd, profile: ONLY.at || 'default' } : null);
+// 「도표 만들기」 :: a kind picked under the box goes with the request; how each is drawn is the ccm-show skill's diagram.md (src/ccmshow.js)
+const MAKE = [['흐름도', '결재 · 업무 절차', '<rect x="44" y="3" width="32" height="12" rx="3"/><path d="M60 15v6M60 21l-17 10 17 10 17-10zM43 31H22v10M77 31h21v10"/><rect x="8" y="42" width="28" height="12" rx="3"/><rect x="84" y="42" width="28" height="12" rx="3"/>', '휴가 신청 절차를 그려 줘. 3일이 넘으면 본부장 승인도 받아야 해.'],
+  ['부서별 흐름', '담당이 나뉜 일', '<path d="M6 4h108v50H6zM6 21h108M6 37h108"/><circle cx="26" cy="12.5" r="4"/><circle cx="56" cy="29" r="4"/><circle cx="90" cy="45.5" r="4"/><path d="M30 12.5h26V25M60 29h30v12"/>', '신규 입사자 온보딩을 인사팀 · 총무팀 · 소속 팀으로 나눠 그려 줘.'],
+  ['시스템 구성도', '서버 · 데이터 흐름', '<rect x="44" y="3" width="32" height="12" rx="3"/><rect x="10" y="24" width="28" height="12" rx="3"/><rect x="46" y="24" width="28" height="12" rx="3"/><rect x="82" y="24" width="28" height="12" rx="3"/><ellipse cx="60" cy="46" rx="16" ry="4"/><path d="M44 46v6c0 5 32 5 32 0v-6"/>', '이 폴더의 코드를 보고 시스템 구성도를 그려 줘.'],
+  ['조직도', '팀 · 보고 체계', '<rect x="46" y="3" width="28" height="12" rx="3"/><path d="M60 15v17M22 32v-9h76v9"/><rect x="8" y="32" width="28" height="12" rx="3"/><rect x="46" y="32" width="28" height="12" rx="3"/><rect x="84" y="32" width="28" height="12" rx="3"/>', '우리 회사 조직도를 그려 줘. 대표이사 아래에 '],
+  ['일정표', '단계 · 기간', '<path d="M8 6v48M8 54h106"/><rect x="14" y="10" width="38" height="8" rx="3"/><rect x="38" y="23" width="44" height="8" rx="3"/><rect x="70" y="36" width="38" height="8" rx="3"/>', '1월부터 6월까지 프로젝트 일정표를 그려 줘. 1월은 ']];
+function onlyMake(chip) {
+  const set = (name) => { ONLY.make = name; chip.hidden = !name; chip.textContent = name ? `도표 · ${name} ×` : ''; chip.setAttribute('aria-label', `도표 · ${name} 빼기`); for (const b of box.querySelectorAll('.o-kind')) b.setAttribute('aria-pressed', String(b.dataset.k === name)); };
+  chip.onclick = () => { set(''); onlyMain.querySelector('textarea').focus(); };
+  const box = el('div', { class: 'o-make' }, el('h5', { text: '도표 만들기' }), el('div', { class: 'o-kinds' }, ...MAKE.map(([name, hint, art, eg]) => {
+    const b = el('button', { class: 'o-kind', 'data-k': name, onclick: () => { const ta = onlyMain.querySelector('textarea'), on = ONLY.make !== name; set(on ? name : ''); if (!ta.value.trim() || MAKE.some((m) => m[3] === ta.value)) { ta.value = on ? eg : ''; ta.dispatchEvent(new Event('input')); ta.focus(); if (on) ta.setSelectionRange(/ $/.test(eg) ? eg.length : 0, eg.length); } else ta.focus(); } }, el('i', { 'aria-hidden': 'true' }), el('b', { text: name }), el('small', { text: hint }));
+    b.firstChild.innerHTML = `<svg viewBox="0 0 120 58">${art}</svg>`; return b; })));
+  set(''); return box;
+}
 function onlyHome() {
   const dir = pickBtn('p-dir', '어느 PC 의 어느 폴더에서 할지', (at) => {
     const seen = new Set(), by = new Map([['', []]]);
@@ -138,8 +152,9 @@ function onlyHome() {
   const face = () => pickFace(dir, ...(ONLY.cwd ? [svgIcon(ONLY.at ? ICON.pc : ICON.folder), el('span', { text: (ONLY.at ? `${ONLY.at.slice(1)} · ` : '') + baseName(ONLY.cwd) })] : [svgIcon(ICON.folder), el('span', { text: '폴더는 CCMy가 고르기' })]));
   face();
   const o = pickOpts(pickNew, pickNewSet, '다음에 새로 시작하는 일에도 이대로 씁니다');
+  const chip = el('button', { class: 'o-chip', hidden: '' }), make = LAB_ON.has('browser') ? onlyMake(chip) : (ONLY.make = ''); // drawn and shown through ccm-show, which comes with 브라우저 조작
   onlyMain.replaceChildren(el('div', { class: 'o-top' }), el('div', { class: 'o-scroll' }, el('div', { class: 'o-col o-home' }, el('div', { class: 'o-hi' }, ccmyIcon(), el('span', { text: '무엇을 만들어 볼까요?' })),
-    onlyBox('맡길 일을 적어 주세요', onlyStart, { left: [dir], right: [o.model, o.perm], skills: onlyWhere }), el('div', { class: 'o-note', role: 'status' }), el('div', { class: 'o-now' }), el('div', { class: 'o-late' }))));
+    onlyBox('맡길 일을 적어 주세요', onlyStart, { left: [dir, chip], right: [o.model, o.perm], skills: onlyWhere }), el('div', { class: 'o-note', role: 'status' }), make || '', el('div', { class: 'o-now' }), el('div', { class: 'o-late' }))));
   onlyNow();
 }
 function onlyNow() {
@@ -160,6 +175,7 @@ function onlyLate() { // the last three that answered and are at rest: what each
     el('p', { text: ccmyPlain(s.lastReply).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) }), el('span', {}, pickWho(s), el('b', { text: s.name }), pickPc(s), el('time', { text: fmtAgo(s.lastActivity) })))))] : []));
 }
 async function onlyStart(text, pics) {
+  if (ONLY.make) text += `\n\n(도표 · ${ONLY.make} :: ccm-show 스킬의 diagram.md 를 먼저 읽고 그대로 따라 SVG 로 그려, ccm-show 로 띄워 주세요)`;
   if (!ONLY.cwd) { ONLY.drafts.delete('new'); onlyMain.querySelector('textarea').value = ''; onlyGo('ccmy'); ccmyAsk(text, pics.slice()); return true; }
   onlyNote('시작하는 중…');
   const cwd = ONLY.cwd, at = ONLY.at, o = pickNew(), files = await onlyPics(pics, at || undefined), full = onlyWith(text, files);
@@ -181,17 +197,18 @@ function onlyFrom(text) {
   const body = m[3].replace(/\n?\(결과를 돌려줄 때는 ccm-send 스킬로[^\n]*\)\s*$/, '').trim(), kind = m[1] || /^\(알림\)/.test(body) ? '알림' : /^\(회신\)/.test(body) ? '회신' : '메시지';
   return { from: m[2], kind, text: body.replace(/^\((알림|회신)\)\s*/, '') };
 }
+const ONLY_MAKE = /\n*\((도표 · [^:\n]+?) :: [^\n]*\)[ \t]*(?=\n|$)/; // what 「도표 만들기」 adds under the request (onlyStart)
 const ONLY_SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
 const ONLY_TOOL = { Bash: '명령', Read: '파일 읽기', Edit: '파일 고치기', MultiEdit: '파일 고치기', Write: '파일 고치기', Grep: '찾기', Glob: '찾기', WebSearch: '웹 찾기', WebFetch: '웹 읽기', Agent: '도우미', Task: '도우미' };
-const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').trim(); // a path pasted into the terminal becomes [Image #1]
+const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').replace(ONLY_MAKE, '\n($1)').trim(); // a path pasted into the terminal becomes [Image #1]
 // what the user said: its pictures small under the words (main.js shots:thumb — files of this PC's own shots folder; one on another PC
 // or gone stays the count 「(사진 n장)」). A slot has its size before the picture comes, so nothing moves. Pressed: large, in the browser pane
 const ONLY_TH = new Map(); // path → Promise<{ url, width, height } | null>
 // a phrase picked in a document (mdview.js): shown as a quote with its place, the request under it
-const ONLY_DOC = /^\[문서에서 고른 부분\] (.+) · (\d+(?:~\d+)?번째 줄)\n((?:>.*\n?)+)\n([\s\S]*)$/;
+const ONLY_DOC = /^\[(?:문서|도표)에서 고른 부분\] (.+) · (\d+(?:~\d+)?번째 줄|도형 \S+|전체)\n((?:>.*\n?)+)\n([\s\S]*)$/;
 function onlyMe(b) {
   const q = ONLY_DOC.exec(b.me || '');
-  if (q) return el('div', { class: 'ccmy-msg me' }, el('div', { class: 'o-quote' }, el('small', { text: `${baseName(q[1])} · ${q[2]}`, 'data-tip': q[1] }), el('div', { text: q[3].replace(/^> ?/gm, '').trim() })), el('div', { text: q[4].replace(/\n\((?:이 파일에서 고른|질문입니다\.)[^\n]*\)\s*$/, '').trim() }));
+  if (q) return el('div', { class: 'ccmy-msg me' }, el('div', { class: 'o-quote' }, el('small', { text: `${baseName(q[1])} · ${q[2]}`, 'data-tip': q[1] }), el('div', { text: q[3].replace(/^> ?/gm, '').trim() })), el('div', { text: q[4].replace(/\n\((?:이 파일에서 고른|이 도표 ::|질문입니다\.)[^\n]*\)\s*$/, '').trim() }));
   if (!b.pics?.length) return el('div', { class: 'ccmy-msg me', text: b.me });
   const say = b.me.replace(/\n?\(사진 \d+장\)$/, ''), box = el('div', { class: 'o-thumbs' }), no = el('div', { class: 'o-thumb-no' });
   let gone = 0;
@@ -285,12 +302,12 @@ async function onlyResult(s, turns, total, menu) {
   if (ONLY.res !== mine) return;
   const row = (icon, text, more, onclick, cls = '') => el('button', { class: 'o-rr ' + cls, onclick }, svgIcon(ICON[icon]), el('span', { text }), el('em', { text: more }));
   // the documents it wrote (its own Write · Edit, and what git saw): one row each, opened as a page (mdview.js)
-  const docs = s.machine ? [] : [...new Set([...last.filter((x) => x.role === 'tool' && /^(Write|Edit|MultiEdit)$/.test(x.name)).map((x) => String(x.text)), ...(mine.diff?.files || []).filter((f) => !f.gone && mine.diff.top).map((f) => `${mine.diff.top}/${f.path}`)])].filter((f) => /^(\/|[A-Za-z]:)[^\n]*\.(md|markdown|mdx)$/i.test(f)).slice(0, 4);
+  const docs = s.machine ? [] : [...new Set([...last.filter((x) => x.role === 'tool' && /^(Write|Edit|MultiEdit)$/.test(x.name)).map((x) => String(x.text)), ...(mine.diff?.files || []).filter((f) => !f.gone && mine.diff.top).map((f) => `${mine.diff.top}/${f.path}`)])].filter((f) => /^(\/|[A-Za-z]:)[^\n]*\.(md|markdown|mdx|svg)$/i.test(f)).slice(0, 4);
   const d = mine.diff, t = mine.test, unit = t?.unit || '개', page = BR.get(s.sessionId)?.tabs.length;
   const rows = [
     d?.count ? row('code', `바뀐 파일 ${d.count}개`, `${d.add}줄 추가, ${d.del}줄 삭제`, () => onlyPaneShow('diff')) : null,
     t ? row(t.fail ? 'x' : 'check', t.fail ? `테스트 ${t.fail}${unit} 실패, ${t.pass}${unit} 통과` : `테스트 ${t.pass}${unit} 통과`, '출력 보기', () => onlyPaneShow('test'), t.fail ? 'bad' : '') : null,
-    ...docs.map((f) => row('doc', baseName(f), '문서 보기', () => mdShow(s.sessionId, f))),
+    ...docs.map((f) => row('doc', baseName(f), /\.svg$/i.test(f) ? '그림 보기' : '문서 보기', () => mdShow(s.sessionId, f))),
     mine.url || page ? row('eye', mine.url ? `${mine.url.replace(/^https?:\/\//, '').slice(0, 60)} 미리보기` : '브라우저 칸에 띄운 화면', '열기', () => onlyBrowser(mine.url)) : null].filter(Boolean);
   const sc = onlyMain.querySelector('.o-scroll'), stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
   box.replaceChildren(...(rows.length ? [el('div', { class: 'o-card' }, ...rows)] : []),

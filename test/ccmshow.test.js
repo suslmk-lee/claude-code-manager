@@ -37,6 +37,7 @@ test('ccm-show · ccm-browser from Codex · agy: ccm-show installs under ~/.code
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-cx-')), dir = path.join(home, '.codex', 'skills', 'ccm-show');
   ccmshow.install(dir, 'ccm-show', 'exec true', '\n## Codex 에서\n샌드박스 밖 실행 승인\n');
   assert.match(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /## Codex 에서/);
+  assert.match(fs.readFileSync(path.join(dir, 'diagram.md'), 'utf8'), /data-id/);
   assert.ok(!fs.existsSync(path.join(dir, 'open-guard')) && !fs.existsSync(path.join(home, '.codex', 'settings.json')), 'Codex has no settings.json hook to put');
   const socks = path.join(home, '.ccm-host', 'show'), got = [];
   fs.mkdirSync(socks, { recursive: true });

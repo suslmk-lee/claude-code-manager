@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard, ClipboardItem, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -1032,8 +1032,20 @@ fs.rmSync(SHOWN, { recursive: true, force: true });
 // 문서 보기 (src/mdview.js) :: a .md as a page of the browser pane, made again when the file changes
 const mdview = require('./mdview');
 mdview.init({ dir: SHOWN, send });
-ipcMain.handle('md:open', (_e, file) => { try { const f = String(file || ''); if (!path.isAbsolute(f) || !mdview.MD.test(f)) throw new Error('md 파일이 아닙니다'); return { url: pathToFileURL(mdview.open(f)).href, name: path.basename(f) }; } catch (e) { return { error: e.code === 'ENOENT' ? '파일이 없습니다 (옮겼거나 지웠습니다)' : e.message }; } });
+ipcMain.handle('md:open', (_e, file) => { try { const f = String(file || ''); if (!path.isAbsolute(f) || !(mdview.MD.test(f) || /\.svg$/i.test(f))) throw new Error('문서나 도표가 아닙니다'); return { url: pathToFileURL(mdview.can(f) ? mdview.open(f) : f).href, name: path.basename(f) }; } catch (e) { return { error: e.code === 'ENOENT' ? '파일이 없습니다 (옮겼거나 지웠습니다)' : e.message }; } });
 ipcMain.handle('md:info', (_e, url) => mdview.info(url));
+// 도표 보기 :: its SVG for the window to draw as a PNG (renderer/mdview.js dgPng), that PNG copied or saved, and one text changed in the file
+ipcMain.handle('dg:svg', (_e, url) => mdview.svg(url));
+ipcMain.handle('dg:text', (_e, url, q) => { try { mdview.setText(url, q); return {}; } catch (e) { return { error: e.message }; } });
+ipcMain.handle('dg:png', async (_e, url, png, copy) => {
+  try {
+    const i = mdview.info(url); if (i?.kind !== 'dg') throw new Error('도표가 아닙니다');
+    if (copy) { await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]); return { ok: true }; }
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.join(i.copied ? app.getPath('downloads') : path.dirname(i.file), i.name.replace(/\.svg$/i, '') + '.png'), filters: [{ name: 'PNG', extensions: ['png'] }] });
+    if (r.canceled) return {};
+    fs.writeFileSync(r.filePath, Buffer.from(png)); return { ok: true, name: path.basename(r.filePath) };
+  } catch (e) { return { error: e.message }; }
+});
 async function showFromPc({ sessionId, files }) {
   try {
     const dir = path.join(SHOWN, String(Date.now()));

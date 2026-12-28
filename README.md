@@ -277,6 +277,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   place, what changed lit for a moment. The page runs no script (CSP), raw HTML is cut to plain formatting, and only pages made here take
   part (`md:info`). A document from another PC is a copy: it can be asked about, but does not follow the file. A background session in a git
   repository edits in a worktree of its own, so its change shows in that copy, not in the original.
+- **도표** (`src/mdview.js`, `src/renderer/mdview.js`, `DIAGRAM` in `src/ccmshow.js`) — a diagram is an SVG file whose shapes carry `data-id`, drawn by
+  the session as the ccm-show skill's `diagram.md` says (rules · five styles). It opens in the browser pane: press a shape to ask for a change or to
+  change its words by hand (written straight to the file), 「스타일」 for another look, 「그림 복사」 · 「PNG로 저장」 to share. 「도표 만들기」 under the box
+  of 새 일 (CCMy 모드) starts one. Needs 브라우저 조작. A diagram from a remote PC is a copy: its session is asked to show it again.
 - **포크** (`data.forkSession`, `src/renderer/transcript.js`) — 「포크」 under an answer (대화 tab, CCMy 모드) or a session's right-click
   menu: the conversation up to that answer (from the menu: all of it) copied to a new idle session, `<name> (fork)`, listed under its source.
   In the same folder, or in its own git worktree (`.claude/worktrees/fork-<id>`, from the last commit). Only Claude sessions of this PC's

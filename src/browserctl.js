@@ -452,7 +452,7 @@ async function show(me, args) {
 // 보는 쪽 CCM 에서 바꾸므로 원격 PC 의 문서도 같다 (main.js showFromPc). shortcut: macOS 만, 다른 OS 면 LibreOffice 같은 변환기가 필요
 const OFFICE = /\.(pptx?|pptm|ppsx|docx?|docm|xlsx?|xlsm)$/i;
 async function viewable(file) {
-  if (mdview.MD.test(file)) return mdview.open(file); // 문서 보기
+  if (mdview.can(file)) return mdview.open(file); // 문서 보기 · 도표 보기
   if (!OFFICE.test(file)) return file;
   if (process.platform !== 'darwin') throw new Error('Office 문서 미리보기는 macOS 의 CCM 에서만 됩니다. PDF 나 PNG 로 만들어 보내세요.');
   fs.mkdirSync(path.join(deps.userData, 'shown'), { recursive: true }); // emptied at each start (main.js)
