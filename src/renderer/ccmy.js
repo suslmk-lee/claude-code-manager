@@ -47,8 +47,9 @@ const ccmyBadge = el('span', { class: 'pill', hidden: '' });
 const ccmyPeekEl = el('div', { class: 'ccmy-peek', hidden: '', onclick: () => ccmyToggle(true) });
 const ccmyList = el('div', { class: 'ccmy-list' });
 const ccmyThread = el('div', { class: 'ccmy-thread' });
-const ccmyInput = el('textarea', { rows: '1', placeholder: '일을 맡기거나 물어보세요', onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
-  oninput: () => { ccmyInput.style.height = 'auto'; ccmyInput.style.height = Math.min(ccmyInput.scrollHeight, 120) + 'px'; } });
+const ccmyInput = el('textarea', { rows: '1', placeholder: '일을 맡기거나 물어보세요', 'aria-label': 'CCMy 에게 할 말', onkeydown: (e) => { if (ccmyAtKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ccmyAsk(); } },
+  oninput: () => { try { localStorage.setItem('ccmyDraft', ccmyInput.value); } catch { /* not kept */ } ccmyFit(); } });
+try { ccmyInput.value = localStorage.getItem('ccmyDraft') || ''; } catch { /* none kept */ }
 // like a chat app: the panel opens on the latest message, and a pill says how many unread ones sit above it
 const ccmyNewPill = el('div', { class: 'ccmy-new', hidden: '' },
   el('button', { onclick: () => { const d = ccmyThread.querySelector('.ccmy-newline'); if (d) ccmyThread.scrollTo({ top: d.offsetTop - ccmyThread.offsetTop - 8, behavior: 'smooth' }); } }),
@@ -62,10 +63,60 @@ const ccmyView = (v) => { CCMY.view = v; ccmyRender(); if (v === 'chat') ccmyInp
 const ccmyListBtn = el('button', { class: 'x', 'aria-label': '세션 목록', 'data-tip': '세션 목록 (기다리는 · 끝난 · 최근 세션)', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') }, ccmySvg('list'));
 // under the head: in the chat what is waiting or has finished (opens the list), in the list the way back
 const ccmyStrip = el('button', { class: 'ccmy-strip', onclick: () => ccmyView(CCMY.view === 'list' ? 'chat' : 'list') });
-const ccmyQuick = el('div', { class: 'ccmy-chips' }, ...[['상황 정리', '지금 상황 정리해줘'], ['입력 대기', '입력 기다리는 세션 뭐야?'], ['방금 끝난 일', '방금 끝난 작업 요약해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']].map(([t, q]) => el('button', { text: t, onclick: () => ccmyAsk(q) })));
-// one box: the text on top, quick questions and send on the row below
-ccmyChat.append(el('div', { class: 'ccmy-ask', onclick: (e) => { if (!e.target.closest('button, .att')) ccmyInput.focus(); } }, ccmyPics, ccmyInput,
-  el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '사진 넣기', 'data-tip': '사진 넣기 (붙여넣기나 끌어다 놓기도 됩니다)', onclick: () => ccmyFile.click() }, svgIcon(ICON.plus)), ccmyFile, ccmyQuick, ccmyPick.model, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() }))));
+// quick questions, over the box: the two with a count only while there is something. They leave what is being written alone
+const CCMY_Q = [['입력 대기', '입력 기다리는 세션 뭐야?', () => ccmyWaiting().length], ['방금 끝난 일', '방금 끝난 작업 요약해줘', () => CCMY.done.length], ['상황 정리', '지금 상황 정리해줘'], ['오늘 한 일', '오늘 한 일을 작업 일지로 정리해줘']];
+const ccmyQuick = el('div', { class: 'ccmy-chips' });
+function ccmyQuickDraw() {
+  const l = CCMY_Q.map(([t, q, n]) => [t, q, n && n()]).filter(([, , n]) => (n == null ? CCMY.msgs.length : n)), sig = JSON.stringify(l); // an empty chat has the other two as cards
+  if (ccmyQuick.dataset.sig === sig) return; ccmyQuick.dataset.sig = sig;
+  ccmyQuick.replaceChildren(...l.map(([t, q, n]) => el('button', { onclick: () => ccmyAsk(q) }, t, n ? el('b', { class: t === '입력 대기' ? 'wait' : '', text: String(n) }) : null)));
+}
+// @ :: the session the words are for, picked from the list CCMy itself sees; its id goes along, so two alike names are not mixed up
+const ccmyTo = [], ccmyToRow = el('div', { class: 'ccmy-to' });
+const ccmyToDraw = () => ccmyToRow.replaceChildren(...ccmyTo.map((t, i) => el('span', {}, `@ ${t.name} · ${t.pc || '이 PC'}`, el('button', { text: '×', 'aria-label': `${t.name} 빼기`, onclick: () => { ccmyTo.splice(i, 1); ccmyToDraw(); ccmyInput.focus(); } }))));
+const CCMY_AT = /(^|\s)@([^\s@]*)$/, ccmyAt = () => CCMY_AT.exec(ccmyInput.value.slice(0, ccmyInput.selectionStart));
+const ccmyAtKey = pickTyped(ccmyInput, () => {
+  const m = ccmyAt(); if (!m) return null;
+  const q = m[2].toLowerCase(), order = (s) => (s.needs ? 0 : s.state === 'working' ? 1 : s.live ? 2 : 3);
+  const hit = ccmySnapshot().filter((s) => s.name.toLowerCase().includes(q) && !ccmyTo.some((t) => t.id === s.id)).sort((a, b) => order(a) - order(b));
+  return hit.length ? [{ title: '어느 세션에 할 말인가요?' }, ...hit.map((s) => ({ icon: el('i', { class: 'at-dot s' + order(s) }), text: s.name, note: `${['답을 기다림', '일하는 중', '쉬는 중', '멈춤'][order(s)]} · ${s.pc || '이 PC'}${s.canSend ? '' : ' · 읽기만'}`, fn: () => {
+    const now = ccmyAt(), end = ccmyInput.selectionStart; if (now) ccmyInput.setRangeText('', end - now[2].length - 1, end, 'end');
+    ccmyTo.push({ id: s.id, name: s.name, pc: s.pc }); ccmyToDraw(); ccmyInput.focus(); ccmyInput.dispatchEvent(new Event('input'));
+  } }))] : [{ foot: '맞는 세션이 없습니다' }];
+});
+const ccmyAtStart = () => { // the @ button
+  ccmyInput.focus();
+  if (!ccmyAt()) { const a = ccmyInput.selectionStart; ccmyInput.setRangeText((/\S$/.test(ccmyInput.value.slice(0, a)) ? ' ' : '') + '@', a, ccmyInput.selectionEnd, 'end'); }
+  ccmyInput.dispatchEvent(new Event('input'));
+};
+const ccmyPlus = (e) => pickMenu(e.currentTarget, [{ icon: svgIcon(ICON.camera), text: '사진 넣기', note: '붙여넣기나 끌어다 놓기도 됩니다', fn: () => ccmyFile.click() }, { icon: el('i', { class: 'at-sign', text: '@' }), text: '세션 고르기', note: '글에서 @ 를 쳐도 나옵니다', fn: ccmyAtStart },
+  { title: '물어보기' }, ...CCMY_Q.map(([t, q, n]) => ({ text: n && n() ? `${t} ${n()}` : t, fn: () => ccmyAsk(q) }))]);
+// one line to begin with, the buttons at its ends. Words that no longer fit take the whole width over the buttons: the line glides
+// from behind the buttons to the top left, and the box grows upward with each line (style.css .ccmy-ask.flow)
+const ccmyBox = el('div', { class: 'ccmy-ask flow', onclick: (e) => { if (!e.target.closest('button, .att')) ccmyInput.focus(); } }, el('div', { class: 'ccmy-ask-top' }, ccmyToRow, ccmyPics), ccmyInput,
+  el('div', { class: 'ccmy-ask-row' }, el('button', { class: 'pick-add', 'aria-label': '더하기', 'aria-haspopup': 'menu', 'data-tip': '사진 · 세션 · 자주 묻는 것', onclick: ccmyPlus }, svgIcon(ICON.plus)), el('button', { class: 'pick-add at', text: '@', 'aria-label': '세션 고르기', 'data-tip': '세션 고르기', onclick: ccmyAtStart }), ccmyFile, ccmyPick.model, el('button', { class: 'ccmy-go', 'aria-label': '보내기', onclick: () => ccmyAsk() })));
+let ccmyMoves = [];
+function ccmyFit(move = true) {
+  for (const a of ccmyMoves) a.cancel(); ccmyMoves = [];
+  const at = () => { const b = ccmyBox.getBoundingClientRect(), t = ccmyInput.getBoundingClientRect(), p = getComputedStyle(ccmyInput); return { h: b.height, x: t.left + parseFloat(p.paddingLeft), y: t.top + parseFloat(p.paddingTop) - b.bottom }; };
+  const was = at(), top = ccmyInput.scrollTop;
+  ccmyBox.classList.remove('tall'); ccmyInput.style.height = 'auto';
+  ccmyBox.classList.toggle('tall', !!ccmyInput.value && ccmyInput.scrollHeight > 44); // a second line at the width between the buttons
+  ccmyInput.style.height = ccmyInput.scrollHeight + 'px'; ccmyInput.scrollTop = top; // max-height stops it, then it scrolls
+  const now = at(), o = { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  if (!move || !was.h || Math.abs(was.h - now.h) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  ccmyMoves = [ccmyBox.animate([{ height: was.h + 'px' }, { height: now.h + 'px' }], o), ccmyInput.animate([{ transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)` }, { transform: 'none' }], o)];
+}
+let ccmyBoxW = 0; new ResizeObserver(() => { const w = ccmyBox.clientWidth; if (w && w !== ccmyBoxW) { ccmyBoxW = w; ccmyFit(false); } }).observe(ccmyBox); // shown, or another width
+const ccmyThink = el('div', { class: 'ccmy-think', role: 'status', hidden: '' }); // what it is doing, and 중지: over the box, whatever part of the chat is on screen
+function ccmyThinkDraw() {
+  const say = CCMY.status.replace(/…$/, ''); ccmyThink.hidden = !say; ccmyQuick.hidden = !!say; ccmyQuickDraw();
+  if (!say || ccmyThink.dataset.say === say) return; ccmyThink.dataset.say = say;
+  const t = ccmyThink.querySelector('.ccmy-think-text'); if (t) { t.textContent = say; return; }
+  ccmyThink.replaceChildren(ccmyIcon('work'), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: say }),
+    el('button', { text: '중지', onclick: () => api.ccmyInterrupt(CCMY.turns.some((x) => x.conv === 'chat') ? 'chat' : null) }))); // the user's own question first: alerts and 이어서 진행 go on
+}
+ccmyChat.append(ccmyThink, ccmyQuick, ccmyBox);
 const ccmyBigBtn = el('button', { class: 'x', onclick: () => {
   CCMY.stick = ccmyThread.scrollHeight - ccmyThread.scrollTop - ccmyThread.clientHeight < 60; // on the latest message: still there at the other size
   CCMY.big = !CCMY.big; try { localStorage.setItem('ccmyBig', CCMY.big ? '1' : ''); } catch { /* not kept */ }
@@ -543,14 +594,17 @@ function ccmyPrompt(text, turn = {}) {
   ccmyThreadRender();
   api.ccmySend(text, turn.conv === 'auto' || turn.conv === 'lead' ? ccmyAutoModel() : ccmyModel(), turn.conv, turn.images).catch((e) => { CCMY.turns = CCMY.turns.filter((t) => t !== turn); CCMY.status = ''; if (turn.link) { const l = CCMY.links.get(turn.link); if (l) { l.busy = false; l.again = null; } } CCMY.msgs.push({ who: 'error', text: '시작 실패: ' + e.message }); ccmyThreadRender(); });
 }
-async function ccmyAsk(text = ccmyInput.value.trim(), pics = ccmyAtt.list.slice()) {
-  if (!text && !pics.length) return;
-  ccmyInput.value = ''; ccmyInput.style.height = ''; ccmyAtt.clear();
+// without text: what is in the box. With it (a quick question, an answer picked, CCMy 모드's 새 일): the box keeps what is being written
+async function ccmyAsk(text, pics = [], to = []) {
+  if (text == null) {
+    text = ccmyInput.value.trim(); pics = ccmyAtt.list.slice(); if (!text && !pics.length) return;
+    to = ccmyTo.splice(0); ccmyToDraw(); ccmyAtt.clear(); ccmyInput.value = ''; ccmyInput.dispatchEvent(new Event('input'));
+  }
   let files = ''; // it sees the pictures; the paths are for a session it hands the work to
   if (pics.length) try { files = `\n\n[사진 파일 :: 세션에 맡길 때는 이 경로를 함께 적는다]\n${(await Promise.all(pics.map((p) => api.saveImage(p.dataUrl, 'only')))).join('\n')}`; } catch { /* seen, not kept as files */ }
   for (const c of CCMY.msgs) if (c.who === 'confirm' && (c.kind === 'work' || c.start) && c.state === 'ask') { c.state = 'no'; api.ccmyConfirm(c.id, false, { talk: true, now: c.edit }); } // 「말로 고쳐도 됩니다」: the card steps aside so the message reaches CCMy
-  CCMY.msgs.push({ who: 'me', text: [text, pics.length ? `(사진 ${pics.length}장)` : ''].filter(Boolean).join('\n') }); CCMY.stick = true;
-  text = (text || '이 사진을 봐 주세요.') + files;
+  CCMY.msgs.push({ who: 'me', text: [[...to.map((t) => '@' + t.name), text].join(' ').trim(), pics.length ? `(사진 ${pics.length}장)` : ''].filter(Boolean).join('\n') }); CCMY.stick = true;
+  text = (to.length ? `[사용자가 고른 세션 :: ${to.map((t) => `"${t.name}" (id ${t.id})`).join(', ')}. 이름으로 다시 찾지 말고 이 id 를 쓴다. 보낼지 읽을지는 아래 글을 따른다]\n` : '') + (text || '이 사진을 봐 주세요.') + files;
   const briefs = CCMY.briefs.splice(0);
   ccmyPrompt(briefs.length ? `[최근 알림 :: 네가 알림 요약으로 사용자에게 이미 알린 내용이다. 참고용]\n${briefs.map((b) => '- ' + b).join('\n')}\n\n${text}` : text, pics.length ? { images: pics.map((p) => ({ type: p.type, data: p.data })) } : {});
 }
@@ -605,9 +659,15 @@ const ccmyShownRow = (m) => el('div', { class: 'ccmy-shown' }, ...m.pics.map((p)
   CCMY_TH.get(p.id).then((t) => { if (t) slot.append(el('img', { src: t.url, alt: '' })); else slot.remove(); }); // gone: the file was deleted
   return slot;
 }));
+// an empty chat: what can be asked of it. The first two begin a sentence in the box, the others ask at once
+const ccmyHello = () => el('div', { class: 'ccmy-hello' }, el('div', { class: 'hi' }, ccmyIcon(), '무엇을 도와드릴까요?'), el('div', { class: 'cards' }, ...[
+  ['일 맡기기', '새 세션을 만들어 시작합니다', () => { if (!ccmyInput.value.trim()) ccmyInput.value = '새 세션에 맡겨줘: '; ccmyInput.focus(); ccmyInput.dispatchEvent(new Event('input')); }], ['세션에 전달', '하던 일에 이어서 지시합니다', ccmyAtStart],
+  ['상황 정리', '지금 무엇이 돌고 있는지', () => ccmyAsk(CCMY_Q[2][1])], ['오늘 한 일', '작업 일지로 정리합니다', () => ccmyAsk(CCMY_Q[3][1])]].map(([t, n, fn]) => el('button', { onclick: fn }, el('b', { text: t }), el('small', { text: n })))),
+  el('p', { text: '입력 대기나 작업 완료가 생기면 내용을 읽고 여기에 알려 드립니다.' }));
 function ccmyThreadRender() {
   ccmyRoot.classList.toggle('busy', !!CCMY.status); ccmyMood();
   try { localStorage.setItem('ccmyMsgs', JSON.stringify(CCMY.msgs.slice(-60))); } catch { /* not kept */ }
+  ccmyThinkDraw();
   if (!CCMY.open) return;
   const go = (id) => id ? el('button', { text: '세션 열기', onclick: () => ccmyGo(id) }) : null;
   const answer = async (c, ok, edit, open) => {
@@ -638,10 +698,7 @@ function ccmyThreadRender() {
         : el('div', { class: 'ccmy-sent', text: m.state === 'yes' ? (CCMY_CARD[m.kind] || CCMY_CARD.send)[3] : m.state === 'wait' ? '보내는 중…' : '취소함' }),
       CCMY_CARD[m.kind]?.[4] && m.sessionId && [...S.sessions, ...S.local].some((x) => x.sessionId === m.sessionId) ? el('div', { class: 'ccmy-acts' }, go(m.sessionId), ccmyPeekBtn(m.sessionId)) : null)
     : bot(m))
-    : [el('div', { class: 'ccmy-msg bot' }, el('div', { class: 'ccmy-msg-body' }, '안녕하세요, CCMy입니다. 세션들을 지켜보다가 입력 대기나 작업 완료가 생기면 내용을 읽고 알려 드립니다. 세션에 시킬 일을 말하면 대신 전달합니다.'))]));
-  // working: the character with three bouncing dots and what it is doing, as the last bubble of the thread
-  if (CCMY.status) ccmyThread.append(el('div', { class: 'ccmy-think' }, ccmyIcon('work'), el('div', { class: 'ccmy-think-bubble' }, el('span', { class: 'ccmy-dots' }, el('i'), el('i'), el('i')), el('span', { class: 'ccmy-think-text', text: CCMY.status.replace(/…$/, '') }),
-    el('button', { 'aria-label': '중지', 'data-tip': '중지', onclick: () => api.ccmyInterrupt() }))));
+    : [ccmyHello()]));
   if (keep?.[0].isConnected) { keep[0].focus({ preventScroll: true }); try { keep[0].setSelectionRange(keep[1], keep[2]); } catch { /* not a text field */ } }
   const first = CCMY.newFrom ? ccmyThread.children[CCMY.msgs.indexOf(CCMY.newFrom)] : null;
   if (first) first.before(el('div', { class: 'ccmy-newline' }, el('span', { text: '새 메시지' })));
@@ -694,7 +751,7 @@ function ccmyRender() {
   const n = needs.length + CCMY.done.length;
   ccmyBadge.textContent = String(n); ccmyBadge.hidden = !n;
   ccmyFab.classList.toggle('alert', needs.length > 0); ccmyMood();
-  ccmyPick.draw();
+  ccmyPick.draw(); ccmyQuickDraw();
   if (!CCMY.open) return;
   ccmyChat.hidden = CCMY.view !== 'chat'; ccmyList.hidden = CCMY.view !== 'list';
   const inList = CCMY.view === 'list', say = inList ? '대화로 돌아가기' : [needs.length ? `답을 기다리는 세션 ${needs.length}개` : '', CCMY.done.length ? `끝난 세션 ${CCMY.done.length}개` : ''].filter(Boolean).join(', ');

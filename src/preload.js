@@ -127,7 +127,7 @@ contextBridge.exposeInMainWorld('api', {
   onlyReplies: (text) => ipcRenderer.invoke('only:replies', text),
   onlyMenu: (sessionId) => ipcRenderer.invoke('only:menu', sessionId),
   onlyKey: (req) => ipcRenderer.invoke('only:key', req),
-  ccmyInterrupt: () => ipcRenderer.invoke('ccmy:interrupt'),
+  ccmyInterrupt: (key) => ipcRenderer.invoke('ccmy:interrupt', key),
   ccmyClose: (conv) => ipcRenderer.invoke('ccmy:close', conv),
   onCcmyEvent: on('ccmy:event'),
   ccmyNotes: () => ipcRenderer.invoke('ccmy:notes'),

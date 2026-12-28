@@ -468,7 +468,7 @@ const ccmyDeps = {
 ipcMain.handle('ccmy:send', (_e, { text, model, conv, images }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model, images));
 ipcMain.handle('ccmy:startPlan', (_e, { folder, handoff }) => ccmy.startPlan({ folder, handoff }, null, ccmyDeps)); // 새 세션 카드에서 폴더를 고칠 때마다
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
-ipcMain.handle('ccmy:interrupt', () => ccmy.interrupt());
+ipcMain.handle('ccmy:interrupt', (_e, key) => ccmy.interrupt(key));
 ipcMain.handle('ccmy:close', (_e, conv) => ccmy.close(conv));
 // CCMy's memory folder (src/ccmymem.js): 지침 for 설정 › CCMy › 기억, and the 작업 일지 line when a session finishes
 ipcMain.handle('ccmy:notes', () => ({ home: ccmymem.home(), notes: ccmymem.load() }));

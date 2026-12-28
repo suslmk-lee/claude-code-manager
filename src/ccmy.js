@@ -503,7 +503,7 @@ function talked(inp, now) {
   return d ? ` 카드에서 이미 고친 값도 그대로 쓰세요 :: ${d}${p(u) && p(u) !== p(inp) ? `\n[고친 할 일]\n${p(u)}` : ''}` : '';
 }
 function confirm(id, ok, edit) { for (const c of convs.values()) { const r = c.pending.get(id); if (r) { c.pending.delete(id); r(ok, edit && typeof edit === 'object' ? edit : null); return true; } } return false; }
-const interrupt = () => { for (const c of convs.values()) c.q.interrupt(); };
+const interrupt = (key) => { for (const [k, c] of convs) if (!key || k === key) c.q.interrupt(); };
 function close(key) { // one conversation ("새 대화", a model change), or all of them without a key; the next send starts fresh
   for (const [k, me] of [...convs]) {
     if (key && k !== key) continue;

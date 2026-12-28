@@ -5,14 +5,14 @@
 let pickPop = null;
 function pickClose() { if (!pickPop) return; const p = pickPop; pickPop = null; p.box.remove(); p.at.setAttribute?.('aria-expanded', 'false'); document.removeEventListener('mousedown', p.out, true); removeEventListener('resize', pickClose); removeEventListener('blur', pickClose); }
 // rows: { text, note, icon, on, fn } · { title } · { foot } · { seg: [{ text, on, fn }] } (one line of choices; picking one leaves the menu open); at: the button it belongs to. The focus goes in, and back to `at` on Esc.
-function pickMenu(at, rows, { keepFocus = false } = {}) {
+function pickMenu(at, rows, { keepFocus = false, cls = '' } = {}) {
   const again = pickPop?.at === at && !keepFocus; pickClose(); if (again) return null;
   const done = (r) => { pickClose(); if (!keepFocus) (at.closest('.ccmy-ask')?.querySelector('textarea') || at).focus(); r.fn(); };
-  const box = el('div', { class: 'pick', role: 'menu', onkeydown: (e) => {
+  const box = el('div', { class: `pick ${cls}`, role: 'menu', onkeydown: (e) => {
     const all = [...box.querySelectorAll('button')], i = all.indexOf(document.activeElement);
     if (/^Arrow/.test(e.key)) { e.preventDefault(); all[(i + (/Down|Right/.test(e.key) ? 1 : -1) + all.length) % all.length]?.focus(); }
     else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); pickClose(); at.focus?.(); }
-  } }, ...rows.filter(Boolean).map((r) => r.title ? el('h6', { text: r.title }) : r.foot ? el('p', { text: r.foot })
+  } }, ...rows.filter(Boolean).map((r) => r.title ? el('h6', { text: r.title }) : r.foot ? el('p', { class: r.warn ? 'warn' : '', text: r.foot })
     : r.seg ? el('div', { class: 'pick-seg' }, ...r.seg.map((x) => el('button', { role: 'menuitemradio', 'aria-checked': String(!!x.on), text: x.text, onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', String(b === e.currentTarget)); x.fn(); } })))
     : el('button', { role: r.on == null ? 'menuitem' : 'menuitemradio', ...(r.on == null ? {} : { 'aria-checked': String(!!r.on) }), onclick: () => done(r) },
       r.icon || null, el('span', {}, el('b', { text: r.text }), r.note ? el('small', { text: r.note }) : null), r.on ? svgIcon(ICON.check) : null)));
@@ -65,7 +65,7 @@ function pickNewSet(part) {
 // CCMy's own model
 function pickCcmy() {
   const b = pickBtn('p-model', 'CCMy가 쓰는 모델', (at) => pickMenu(at, [{ title: 'CCMy의 모델' }, ...['haiku', 'sonnet', 'opus', 'fable'].map((m) => ({ text: pickName(m), note: PICK_FOR[m], on: ccmyModel() === m, fn: () => { if (ccmyModel() === m) return; LOOK.ccmyModel = m; applyLook(); ccmyApplyLook(true); } })),
-    { foot: '바꾸면 지금 대화를 비우고 새로 시작합니다' }]));
+    { foot: '바꾸면 지금 대화를 비우고 새로 시작합니다', warn: true }]));
   return { model: b, draw: () => pickFace(b, el('span', { text: pickName(ccmyModel()) })) };
 }
 
@@ -76,19 +76,17 @@ async function pickSkills(where) {
   if (had && Date.now() - had.at < 60000) return had.list;
   const list = await api.onlySkills(where).catch(() => []); pickSkillsKept.set(key, { at: Date.now(), list }); return list;
 }
-// where() → { profile, cwd } or null (no skills here). Returns the key handler the box calls first: true = the key was for the list
-function pickSlash(ta, where) {
+// a list that follows what is typed. find() → the menu's rows (or a promise of them), null: nothing to list now.
+// Returns the key handler the box calls first: true = the key was for the list
+function pickTyped(ta, find) {
   let box = null, sel = 0, n = 0;
   const close = () => { if (box && pickPop?.box === box) pickClose(); box = null; };
   const mark = () => { const all = [...box.querySelectorAll('button')]; all.forEach((b, i) => b.classList.toggle('sel', i === sel)); all[sel]?.scrollIntoView({ block: 'nearest' }); };
   const show = async () => {
-    const m = /^\/([^\s/]*)$/.exec(ta.value), w = m && where(), my = ++n;
-    if (!w) return close();
-    const list = await pickSkills(w); if (my !== n || !ta.isConnected) return;
-    const q = m[1].toLowerCase(), hit = list.filter((s) => s.name.toLowerCase().includes(q)).sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q));
-    close();
-    box = pickMenu(ta.closest('.ccmy-ask'), hit.length ? [{ title: '스킬' }, ...hit.slice(0, 40).map((s) => ({ text: '/' + s.name, note: s.desc, fn: () => { ta.value = `/${s.name} `; ta.dispatchEvent(new Event('input')); ta.focus(); } }))] : [{ foot: list.length ? '맞는 스킬이 없습니다' : '이 세션에서 쓸 스킬이 없습니다' }], { keepFocus: true });
-    box.classList.add('skills'); sel = 0; if (hit.length) mark();
+    const my = ++n, rows = await find(); if (my !== n || !ta.isConnected) return;
+    close(); if (!rows) return;
+    box = pickMenu(ta.closest('.ccmy-ask'), rows, { keepFocus: true, cls: 'skills' }); // its height is known before its place is
+    sel = 0; if (box.querySelector('button')) mark();
   };
   ta.addEventListener('input', show); ta.addEventListener('blur', () => setTimeout(() => { if (box && !box.contains(document.activeElement)) close(); }, 150));
   return (e) => {
@@ -104,3 +102,9 @@ function pickSlash(ta, where) {
 // which AI, and on which PC: the same marks wherever a session is listed
 const pickWho = (s) => el('img', { class: 'who', src: agentIcon(cliKey(s)), alt: AGENTS[cliKey(s)].name });
 const pickPc = (s) => (isAway(s) ? el('span', { class: 'pc', 'data-tip': `원격 PC ${s.machine || s.profile.slice(1)} 에서 도는 세션` }, svgIcon(ICON.pc), s.machine || s.profile.slice(1).split('/')[0]) : null);
+// where() → { profile, cwd } or null (no skills here)
+const pickSlash = (ta, where) => pickTyped(ta, async () => {
+  const m = /^\/([^\s/]*)$/.exec(ta.value), w = m && where(); if (!w) return null;
+  const list = await pickSkills(w), q = m[1].toLowerCase(), hit = list.filter((s) => s.name.toLowerCase().includes(q)).sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q));
+  return hit.length ? [{ title: '스킬' }, ...hit.slice(0, 40).map((s) => ({ text: '/' + s.name, note: s.desc, fn: () => { ta.value = `/${s.name} `; ta.dispatchEvent(new Event('input')); ta.focus(); } }))] : [{ foot: list.length ? '맞는 스킬이 없습니다' : '이 세션에서 쓸 스킬이 없습니다' }];
+});
