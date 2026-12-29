@@ -245,6 +245,9 @@ body.resizing { cursor:ns-resize; user-select:none; }
 /* 나란히 보기: two sessions' terminals side by side */
 .pane.term.split { display:grid; gap:6px; grid-auto-rows:minmax(0, 1fr); position:relative; overflow:hidden; } /* tracks come from S.sizes (inline) */
 .pane.term.split.lay-tile.n3 > .split-col:first-child { grid-row:span 2; } /* one tall pane + two stacked */
+.pane.term.split.lay-flip > .split-col:nth-child(2) { grid-area:2 / 1; } .pane.term.split.lay-flip > .split-col:nth-child(3) { grid-area:1 / 2 / span 2; } /* the tall one on the right */
+.pane.term { position:relative; } .drop-spot { position:absolute; z-index:6; box-sizing:border-box; display:grid; place-items:center; pointer-events:none; border:2px solid var(--acc); border-radius:8px; background:color-mix(in srgb, var(--acc) 20%, transparent); color:var(--fg); font-weight:600; transition:left .12s, top .12s, width .12s, height .12s; } /* where a dragged tab would go */
+.drop-spot.no { border:1px dashed var(--dim); background:color-mix(in srgb, var(--bg) 78%, transparent); } @media (prefers-reduced-motion: reduce) { .drop-spot { transition:none; } }
 .split-col { position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:6px; padding:0 4px 4px; overflow:hidden; }
 .split-col.on { border-color:var(--gc, var(--acc)); } /* the active pane: header, shell and browser follow it */
 .split-tools { position:absolute; top:5px; right:6px; display:flex; gap:4px; }

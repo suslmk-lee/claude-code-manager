@@ -122,7 +122,7 @@ async function loadSessions(quiet) { // quiet: from a file change or the clock, 
     { const ok = (ids) => Array.isArray(ids) && ids.length >= 1 && ids.length <= SPLIT_MAX && ids.every((id) => typeof id === 'string'), old = saved?.group || saved?.pair; // one: a team with only its lead (pruned below otherwise)
       S.groups = (Array.isArray(saved?.groups) ? saved.groups : ok(old) ? [{ ids: old }] : []).filter((g) => ok(g?.ids)) // group · pair: one group, before 묶음 여러 개
         .map((g) => ({ ids: [...g.ids], name: typeof g.name === 'string' && g.name ? g.name : undefined, color: GCOL.includes(g.color) ? g.color : null,
-          layout: (g.layout || saved.layout) === 'cols' ? 'cols' : 'tile', sizes: sizesOf(g.sizes || saved.sizes) })); } // before: one layout and sizes for all
+          layout: ['cols', 'rows', 'flip'].find((l) => l === (g.layout || saved.layout)) || 'tile', sizes: sizesOf(g.sizes || saved.sizes) })); } // before: one layout and sizes for all
     if (Array.isArray(saved?.paneShells)) S.paneShells = new Set(saved.paneShells);
   }
   trackNeedsInput();
@@ -300,7 +300,7 @@ function renderTabs() {
       ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId || (g && takes(g))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
       ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
       ondrop: (e) => { if (g && takes(g)) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
-      ondragend: () => { S.dragTab = null; renderTabs(); } },
+      ondragend: () => { S.dragTab = null; $('.drop-spot')?.remove(); renderTabs(); } },
       subTwig(s),
       tabIcon(s, st, n),
       el('span', { class: 'label' }, el('span', { class: 'txt', text: forkName.get(s.sessionId) || s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
@@ -438,8 +438,8 @@ function closeTab(id) {
 // ---------- 나란히 보기: 2 ~ 4 sessions as a fixed group, in order (terminal sub-tab only) ----------
 // The group shows whenever one of its tabs is selected, always in the same order; the selected one is the active pane
 // (header, sub-tabs, shell and browser follow it). Any other tab shows alone; coming back to a grouped tab brings the group back.
-// Layouts: 2 → side by side; 3 and 4 → layout 'tile' (3: one tall pane + two stacked, 4: 2×2) or 'cols' (all in columns, for wide screens).
-// Borders drag (sizes: x / y = the column / row split, c / d = the first two of three / three of four columns); a double click evens them out.
+// Layouts: splitlay.js (tile · flip · cols · rows). A tab dropped on a pane's edge goes there (dropTab).
+// Borders drag (sizes: x / y = the column / row split, c / d = the first two of three / three of four in a line); a double click evens them out.
 // Each group keeps its own layout and sizes (zOf); the empty pane picked from a lone tab uses S's.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -450,29 +450,31 @@ function sizesOf(z) { // saved sizes, checked: anything off is even
   return s;
 }
 const zOf = () => { const g = curG(); if (g && !g.sizes) Object.assign(g, { layout: 'tile', sizes: sizesOf() }); return g || S; }; // a new group starts even, in tiles
-const inCols = (n) => n > 2 && zOf().layout === 'cols';
+const layOf = (n) => layoutOn(zOf().layout, n);
+const inLine = (n) => n > 2 && ['cols', 'rows'].includes(layOf(n)); // three or four in a line: sizes c / d
 const colsOf = (n) => (n === 3 ? zOf().sizes.c : zOf().sizes.d); // the last column takes the rest
 function applySplitSizes(pane, n) {
   const z = zOf().sizes, fr = (...f) => f.map((v) => `minmax(0, ${v}fr)`).join(' ');
-  pane.style.gridTemplateColumns = inCols(n) ? fr(...colsOf(n), 1 - sum(colsOf(n))) : fr(z.x, 1 - z.x);
-  pane.style.gridTemplateRows = n > 2 && !inCols(n) ? fr(z.y, 1 - z.y) : '';
+  const line = inLine(n) && fr(...colsOf(n), 1 - sum(colsOf(n))), rows = layOf(n) === 'rows';
+  pane.style.gridTemplateColumns = rows ? fr(1) : line || fr(z.x, 1 - z.x);
+  pane.style.gridTemplateRows = rows ? line || fr(z.y, 1 - z.y) : n > 2 && !line ? fr(z.y, 1 - z.y) : '';
 }
 function placeGrips(pane) { // each grip sits on the gap between the two panes it divides
   const k = [...pane.querySelectorAll('.split-col')].map((c) => c.getBoundingClientRect()), p = pane.getBoundingClientRect(), n = k.length;
   for (const g of pane.querySelectorAll('.split-grip')) {
-    const key = g.dataset.k;
-    if (key === 'y') { const [a, b] = n === 3 ? [k[1], k[2]] : [k[0], k[2]]; Object.assign(g.style, { top: `${(a.bottom + b.top) / 2 - p.top - 4}px`, left: `${(n === 3 ? a.left : k[0].left) - p.left}px`, width: `${n === 3 ? a.width : k[1].right - k[0].left}px` }); }
-    else { const i = key === 'x' ? 0 : +key[1], [a, b] = [k[i], k[i + 1]]; Object.assign(g.style, { left: `${(a.right + b.left) / 2 - p.left - 4}px`, top: `${k[0].top - p.top}px`, height: `${k[n - 1].bottom - k[0].top}px` }); }
+    const key = g.dataset.k, l = layOf(n), i = +key[1] || 0;
+    if (g.classList.contains('h')) { const [a, b, w = a] = l === 'rows' ? [k[i], k[i + 1]] : l === 'flip' ? [k[0], k[1]] : n === 3 ? [k[1], k[2]] : [k[0], k[2], k[1]]; Object.assign(g.style, { top: `${(a.bottom + b.top) / 2 - p.top - 4}px`, left: `${a.left - p.left}px`, width: `${w.right - a.left}px` }); }
+    else { const [a, b] = [k[i], k[l === 'flip' ? 2 : i + 1]]; Object.assign(g.style, { left: `${(a.right + b.left) / 2 - p.left - 4}px`, top: `${k[0].top - p.top}px`, height: `${k[n - 1].bottom - k[0].top}px` }); }
   }
 }
 function splitGrip(pane, key, n) {
-  const g = el('div', { class: 'split-grip ' + (key === 'y' ? 'h' : 'v'), 'data-k': key, 'data-tip': '끌어서 크기 조절 · 두 번 눌러 균등하게' });
+  const flat = key === 'y' || layOf(n) === 'rows', g = el('div', { class: 'split-grip ' + (flat ? 'h' : 'v'), 'data-k': key, 'data-tip': '끌어서 크기 조절 · 두 번 눌러 균등하게' });
   const set = (fx, fy) => {
     const z = zOf().sizes;
     if (key === 'x') z.x = clamp(fx, 0.2, 0.8); else if (key === 'y') z.y = clamp(fy, 0.2, 0.8);
-    else { // grip ci sits between columns i and i+1: only those two trade width
+    else { // grip ci sits between panes i and i+1: only those two trade room
       const c = colsOf(n), i = +key[1], pair = c[i] + (c[i + 1] ?? 1 - sum(c));
-      c[i] = clamp(fx - sum(c.slice(0, i)), 0.15, pair - 0.15);
+      c[i] = clamp((flat ? fy : fx) - sum(c.slice(0, i)), 0.15, pair - 0.15);
       if (i + 1 < c.length) c[i + 1] = pair - c[i];
     }
     applySplitSizes(pane, n); placeGrips(pane);
@@ -480,7 +482,7 @@ function splitGrip(pane, key, n) {
   g.onmousedown = (e) => {
     e.preventDefault();
     const r = pane.getBoundingClientRect(), pad = parseFloat(getComputedStyle(pane).paddingLeft) || 0;
-    document.body.classList.add('resizing', key === 'y' ? 'row' : 'col');
+    document.body.classList.add('resizing', flat ? 'row' : 'col');
     const move = (ev) => set((ev.clientX - r.left - pad) / (r.width - 2 * pad), (ev.clientY - r.top - pad) / (r.height - 2 * pad));
     const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('resizing', 'row', 'col'); saveTabs(); };
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
@@ -498,17 +500,46 @@ const pruneGroups = () => { S.groups = S.groups.filter((g) => g.ids.length >= (g
 const groupShown = () => !!(S.view === 'sessions' && S.tab === 'terminal' && groupSessions()); // panes on screen (a team with only its lead shows alone)
 const panesOn = () => (groupShown() && groupSessions()?.map((s) => s.sessionId).join()) || ''; // the panes on screen now
 const groupSessions = () => { const all = [...S.local, ...S.sessions], g = (curG()?.ids || []).map((id) => all.find((s) => s.sessionId === id)).filter(Boolean); return g.length >= 2 ? g : null; };
-function setGroup(ids, g = curG()) { // the panes of group g (null: a new group); null or fewer than two ends it. The tabs leave any other group
+function setGroup(ids, g = curG(), layout) { // the panes of group g (null: a new group); null or fewer than two ends it. The tabs leave any other group
   ids = [...new Set(ids || [])].slice(0, SPLIT_MAX);
   if (!S.groups.includes(g)) g = null; // gone while its menu was open: a new group
   for (const x of S.groups) if (x !== g) x.ids = x.ids.filter((id) => !ids.includes(id));
   if (!g && ids.length >= 2) S.groups.push(g = { ids, color: GCOL.find((c) => !S.groups.some((x) => x.color === c)) ?? null });
   if (g) g.ids = ids;
+  if (g && layout) Object.assign(g, { layout, sizes: g.sizes || sizesOf() });
   pruneGroups();
   if (ids.length >= 2) { for (const id of ids) if (!S.tabs.includes(id) && !S.held.some((h) => h.id === id)) S.tabs.push(id); if (!ids.includes(S.sel)) S.sel = ids.filter((id) => S.tabs.includes(id)).at(-1) ?? S.sel; S.tab = 'terminal'; if (S.view !== 'sessions') setView('sessions'); }
   renderTabs(); renderDetail();
 }
 const addSplit = (id, g = curG()) => setGroup(g ? [...g.ids.filter((x) => x !== id), id] : [S.sel, id], g); // joins as the last pane
+// a tab dragged over the terminals: what dropping it here makes, shown as the place it would take; { no } says why not
+function dropPlan(e, pane) {
+  const from = S.dragTab, col = e.target.closest?.('.split-col'), to = col ? col.dataset.id : S.sel; if (!from || !to || from === to) return null;
+  const g = curG(), ids = groupSessions()?.map((s) => s.sessionId) || [S.sel]; // only the panes on screen
+  if (groupTeam(g) || teamOf(from)) return { no: '협업 묶음은 끌어서 바꿀 수 없습니다' };
+  if (!ids.includes(from) && (g?.ids.length || 1) >= SPLIT_MAX) return { no: `나란히 보기는 ${SPLIT_MAX}개까지입니다` };
+  const r = (col || pane).getBoundingClientRect(), side = sideAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  const plan = side || (ids.includes(from) && ids.length > 2) ? dropOn(ids, zOf().layout, from, to, side) : null;
+  return plan && { ...plan, cell: cellsOf(plan.layout, plan.ids.length, g ? zOf().sizes : sizesOf())[plan.ids.indexOf(from)] };
+}
+function dropPane(pane) {
+  const clear = () => pane.querySelector('.drop-spot')?.remove();
+  pane.addEventListener('dragover', (e) => {
+    if (!S.dragTab) return;
+    const p = dropPlan(e, pane); if (!p) return clear();
+    e.preventDefault(); e.dataTransfer.dropEffect = p.no ? 'none' : 'move';
+    let d = pane.querySelector('.drop-spot'); if (!d) pane.append(d = el('div', { class: 'drop-spot' }));
+    const [x, y, w, h] = p.cell || [0, 0, 1, 1]; d.classList.toggle('no', !!p.no); d.textContent = p.no || '';
+    Object.assign(d.style, { left: `calc(${x * 100}% + 6px)`, top: `calc(${y * 100}% + 6px)`, width: `calc(${w * 100}% - 12px)`, height: `calc(${h * 100}% - 12px)` });
+  });
+  pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget)) clear(); });
+  pane.addEventListener('drop', (e) => {
+    if (!S.dragTab) return;
+    e.preventDefault(); const p = dropPlan(e, pane), g = curG(), id = S.dragTab; clear(); S.dragTab = null; if (!p || p.no) return;
+    S.picker = false; S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
+    setGroup([...p.ids, ...(g?.ids || []).filter((x) => !p.ids.includes(x))], g, p.layout); // a pane waiting for its 원격 PC stays in the group
+  });
+}
 const dropSplit = (id) => { const g = gOf(id); setGroup(g.ids.filter((x) => x !== id), g); };
 // 협업 모드 (src/team.js): a team is the group — lead first, in the team's order (the numbers its tools use). The selected tab's team
 // takes the group when opened (force); otherwise a team already shown just follows its members (one added, one taken out)
@@ -565,7 +596,9 @@ function swapSplit(id = S.sel) {
   g.ids = g.ids[0] === id ? [rest[0], id, ...rest.slice(1)] : [id, ...rest];
   renderTabs(); renderDetail();
 }
-function toggleLayout() { const z = zOf(); z.layout = z.layout === 'cols' ? 'tile' : 'cols'; saveTabs(); renderDetail(); }
+const LAY = { tile: (n) => (n === 2 ? ['halves', '좌우'] : n === 3 ? ['tile', '긴 창 왼쪽 + 짧은 창 2'] : ['grid', '2×2']), flip: () => ['tileR', '긴 창 오른쪽 + 짧은 창 2'], cols: (n) => ['cols', `세로로 긴 창 ${n}열`], rows: (n) => ['rows', n === 2 ? '위아래' : `가로로 긴 창 ${n}줄`] };
+const nextLay = (n) => { const l = layoutsOf(n); return l[(l.indexOf(layOf(n)) + 1) % l.length]; };
+function toggleLayout() { const n = (groupSessions()?.length || 1) + (S.picker ? 1 : 0); if (n < 2) return; zOf().layout = nextLay(n); saveTabs(); renderDetail(); }
 // the active side follows focus (a click into the other terminal, or ⌘⌥←/→) without rebuilding the pane
 function activatePane(id, refocus = true) { // refocus false: the click already put focus where the user wants it (terminal or its shell)
   const t = S.terms.get(id);
@@ -896,6 +929,7 @@ function renderDetail() {
     usageStrip(), typeof planBtn === 'function' ? planBtn(s) : null, shellToggleBtn()); // 편성 (squad.js)
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
   const squad = el('div', { id: 'squad' }); squad.hidden = true; // 편대: 이 세션이 맡긴 하위 세션 카드 (squad.js)
+  if (S.tab === 'terminal') dropPane(pane);
   sec.replaceChildren(squad, tabs, pane); // the session head lives in the tool row now (renderAddr)
   if (typeof renderSquad === 'function') renderSquad(true);
   moveIn(tabs.querySelector('.seg'), pane, s);
@@ -906,10 +940,10 @@ function renderDetail() {
   if (!picking) S.picker = false;
   if (group || picking) {
     const shown = group || [s], n = shown.length + (picking ? 1 : 0);
-    pane.classList.add('split', `n${n}`, inCols(n) ? 'lay-cols' : 'lay-tile');
+    pane.classList.add('split', `n${n}`, `lay-${layOf(n)}`);
     if (group && curG().color) pane.style.setProperty('--gc', curG().color); // the panes' band in the group's colour
     applySplitSizes(pane, n);
-    if (n > 2) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 · 지금: ${inCols(n) ? `긴 창 ${n}열` : n === 3 ? '긴 창 1 + 짧은 창 2' : '2×2'}`, onclick: toggleLayout }, svgIcon(inCols(n) ? ICON.cols : n === 3 ? ICON.tile : ICON.grid)), tabs.lastChild);
+    tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': `배치 바꾸기 (⌘⌥\\) · 지금: ${LAY[layOf(n)](n)[1]} → ${LAY[nextLay(n)](n)[1]}\n탭을 터미널 가장자리로 끌어다 놓아도 됩니다`, onclick: toggleLayout }, svgIcon(ICON[LAY[layOf(n)](n)[0]])), tabs.lastChild);
     const gt = group && groupTeam();
     if (group && !picking && n < SPLIT_MAX && !gt) tabs.insertBefore(el('button', { class: 'split-layout ico', 'data-tip': '창 추가 · 빈 창을 열고 세션을 골라 넣기', onclick: openPicker }, svgIcon(ICON.addPane)), tabs.lastChild);
     shown.forEach((x, i) => {
@@ -926,14 +960,14 @@ function renderDetail() {
       if (group && S.paneShells.has(x.sessionId)) { const f = S.focusShell === x.sessionId; col.append(shellPanel(x, col, { key: 'shellHPane', def: 170, min: 80, room: 100, focus: f })); }
       if (group) col.append(el('div', { class: 'split-tools' },
         el('button', { class: S.paneShells.has(x.sessionId) ? 'toggled' : '', 'data-tip': '이 창의 셸 열기/숨기기 (⌃`)', onclick: () => toggleShell(x.sessionId) }, svgIcon(ICON.shell)),
-        i && !gt ? el('button', { 'data-tip': '첫 번째 자리로 (긴 창)', onclick: () => swapSplit(x.sessionId) }, svgIcon(ICON.first)) : null,
+        i && !gt ? el('button', { 'data-tip': '첫 번째 자리로', onclick: () => swapSplit(x.sessionId) }, svgIcon(ICON.first)) : null,
         tm ? el('button', { 'data-tip': tm.lead ? '협업 끝내기 (세션과 탭은 그대로)' : '팀에서 빼기 (세션과 탭은 그대로)', onclick: () => (tm.lead ? endTeam(gt) : api.teamRemove(gt.id, tm.short)) }, svgIcon(ICON.x))
           : el('button', { 'data-tip': '나란히 보기에서 빼기 (탭은 그대로)', onclick: () => dropSplit(x.sessionId) }, svgIcon(ICON.x))));
     });
     S.focusShell = null;
     if (group && !picking) { pane.style.setProperty('--folds', n - 1); pane.classList.toggle('focus', typeof BR !== 'undefined' && !!BR.get(S.sel)?.open); paintFolds(); }
     if (picking) pane.append(pickerPane(shown.map((x) => x.sessionId)));
-    pane.append(...(inCols(n) ? colsOf(n).map((_, i) => 'c' + i) : n > 2 ? ['x', 'y'] : ['x']).map((k) => splitGrip(pane, k, n)));
+    pane.append(...(inLine(n) ? colsOf(n).map((_, i) => 'c' + i) : n > 2 ? ['x', 'y'] : [layOf(n) === 'rows' ? 'y' : 'x']).map((k) => splitGrip(pane, k, n)));
     new ResizeObserver(() => pane.isConnected && placeGrips(pane)).observe(pane);
   } else if (S.tab === 'terminal') showTerminal(s, pane);
   else if (S.tab === 'transcript') showTranscript(s, pane);
@@ -1209,7 +1243,7 @@ const ICON = { // 24×24 stroke icons for the terminal bar and the pane tools
   down: '<path d="M6 9.5l6 6 6-6"/>', folder: '<path d="M3.5 8a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   branch: '<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 3.5-5 3-9 5"/>',
   addPane: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>', pc: '<rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8M12 16v4"/>',
-  tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
+  tileR: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h9"/>', tile: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M12 12h9"/>', grid: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M3 12h18"/>', cols: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14M15 5v14"/>',
   crown: '<path d="M4 18h16M5 15l-1-8 5 4 3-6 3 6 5-4-1 8z"/>',
   team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.4 4.3 4"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
@@ -2030,7 +2064,7 @@ function runAction(action, arg) {
   else if (action === 'split') toggleSplit();
   else if (action === 'splitFocus') focusSplit(arg);
   else if (action === 'splitSwap') swapSplit();
-  else if (action === 'splitLayout') { if (groupShown() && (groupSessions()?.length || 0) > 2) toggleLayout(); }
+  else if (action === 'splitLayout') { if (groupShown()) toggleLayout(); }
   else if (action === 'needs') { if (S.view !== 'sessions') setView('sessions'); ccmyNextWaiting(); }
   else if (action === 'keys') openLook('keys');
   else if (action === 'settings') openLook();

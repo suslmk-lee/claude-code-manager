@@ -183,8 +183,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   묶음 풀기 (tabs stay) · 묶음 닫기 (closes its tabs). Each group remembers its own layout and sizes.
   A 원격 PC's pane keeps its place while that PC reconnects after a restart.
   Selecting a grouped tab (or clicking into a terminal) only moves the active pane — header, shell and browser follow it.
-  Any other tab shows alone and the group returns when one of its tabs is selected. Layouts: 2 = side by side; 3 and 4 = 타일
-  (3: one tall + two stacked, 4: 2×2) ↔ 세로 (all in columns, for wide screens) by the layout button (⌘⌥\).
+  Any other tab shows alone and the group returns when one of its tabs is selected. Drag a tab onto a
+  terminal's left, right, top or bottom edge: the place it would take lights up, and dropping it there makes or joins the group
+  (`src/renderer/splitlay.js`; the middle does nothing, a pane already in the group trades places). Layouts, also by the layout button
+  (⌘⌥\): 2 = side by side or stacked; 3 = one tall (left or right) + two stacked; 4 = 2×2; 3 and 4 also all in columns or all in rows.
   Drag a border to resize (double-click evens it out; sizes are remembered). Per pane: ⇤ moves it to the first place, × takes it out.
   When the active pane has its 브라우저 open, the group slides into 브라우저 배치: that pane fills the left, the page the right
   (50%, 56% on a 16:10+ window; dragging the edge is remembered), the others fold to their heads below it (state, 「입력」,
