@@ -720,10 +720,6 @@ webview.wv { flex:1; min-width:0; min-height:0; }
 .lock .flow.b::before { background:radial-gradient(50% 100% at 50% 100%, #c9fffb, rgba(0,214,204,.75) 22%, rgba(37,99,235,.4) 55%, transparent); animation:flow-x 6.4s linear -3.2s infinite reverse var(--rest, running); }
 .lock .flow.l::before { background:radial-gradient(100% 50% at 0 50%, #c9fffb, rgba(0,214,204,.75) 22%, rgba(37,99,235,.4) 55%, transparent); animation:flow-y 6.4s linear -1.6s infinite reverse var(--rest, running); }
 @keyframes flow-x { from { transform:translateX(-105%); } to { transform:translateX(385%); } } @keyframes flow-y { from { transform:translateY(-105%); } to { transform:translateY(385%); } }
-.lock .tag { position:absolute; top:0; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:6px 16px 7px 14px; border-radius:0 0 16px 16px; background:#0c2034; color:#eefcff; font-size:12px; font-weight:600; white-space:nowrap; box-shadow:0 1.5px 0 rgba(46,232,220,.6), 0 5px 16px rgba(8,24,42,.3); pointer-events:none; }
-.lock .tag::before, .lock .tag::after { content:''; position:absolute; top:0; width:14px; height:14px; background:radial-gradient(circle at 0 100%, transparent 13.5px, #0c2034 14px); } .lock .tag::before { right:100%; } .lock .tag::after { left:100%; transform:scaleX(-1); } /* it hangs from the edge like a drop */
-.lock .tag i { flex:none; width:7px; height:7px; border-radius:50%; background:#5ff5ea; animation:agent-breath 2.8s ease-in-out infinite var(--rest, running); }
-@keyframes agent-breath { 50% { opacity:.35; transform:scale(.7); } }
 #br-cursor { position:absolute; left:0; top:0; z-index:6; pointer-events:none; transition:transform .45s cubic-bezier(.3,.7,.3,1); } #br-cursor[hidden] { display:none; }
 #br-cursor > svg { position:absolute; left:-2px; top:-2px; width:24px; height:24px; fill:#fff; stroke:#102944; stroke-width:1.7; stroke-linejoin:round; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 #br-cursor .halo { position:absolute; left:-18px; top:-18px; box-sizing:border-box; width:36px; height:36px; border-radius:50%; border:2px solid; border-color:#00cfc4 transparent; animation:ccm-spin 9s linear infinite var(--rest, running); }
@@ -743,7 +739,7 @@ webview.wv { flex:1; min-width:0; min-height:0; }
 html #br-ctl button { flex:none; padding:6px 13px; border-radius:999px; font-size:12px; font-weight:650; color:#10253b; background:#e6fbfa; border:1px solid transparent; box-shadow:none; transform:none; }
 html #br-ctl button:hover { background:#fff; } html #br-ctl button.stop { color:#ffb3ab; background:rgba(255,255,255,.08); } html #br-ctl button.stop:hover { background:rgba(255,120,105,.28); color:#fff; } html #br-ctl button:focus-visible { outline:2px solid #2ee8dc; outline-offset:2px; }
 #br-ctl.user .ring { border-top-color:#e0b341; border-right-color:#e0b341; } #br-ctl.user .ti span { color:#e6c07b; } #br-ctl.stopped .ti span { color:#aab0bd; }
-@media (prefers-reduced-motion: reduce) { .lock .flow { display:none; } .lock .tag i, #br-cursor .halo, #br-cursor.click .ripple::before, #br-cursor.click .ripple::after, #br-cursor.click .tip .ccmy-ico { animation:none; } #br-cursor { transition:none; } }
+@media (prefers-reduced-motion: reduce) { .lock .flow { display:none; } #br-cursor .halo, #br-cursor.click .ripple::before, #br-cursor.click .ripple::after, #br-cursor.click .tip .ccmy-ico { animation:none; } #br-cursor { transition:none; } }
 #tabs .tab .pill.ag { background:linear-gradient(90deg, #0fa79f, #2f74e0); color:#fff; font-weight:600; }
 button.toggled { color:var(--acc); border-color:var(--acc); }
 .br-error { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:24px; background:var(--bg); color:var(--fg); text-align:center; z-index:2; }

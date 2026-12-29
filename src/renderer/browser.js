@@ -131,7 +131,7 @@ function brNewTab(b, url, bg) {
   const v = t.view = el('webview', { src: url, preload: api.webviewPreload, partition: 'persist:browser', allowpopups: '', class: 'wv' }); // popups reach main.js, which makes them tabs
   // while Claude works this page (light running round its edge) the user's mouse lands here, not in the page; a click hands it over (= 직접 하기)
   const lock = el('div', { class: 'lock', 'data-tip': '누르면 직접 조작합니다 (그동안 Claude 는 기다림)', onmousedown: (e) => { e.preventDefault(); b.mode = 'user'; renderAgent(b); renderTabs(); v.focus(); } },
-    el('i', { class: 'edge' }), ...['t', 'r', 'b', 'l'].map((x) => el('i', { class: `flow ${x}` })), el('span', { class: 'tag' }, el('i'), 'CCM 이 조작 중'));
+    el('i', { class: 'edge' }), ...['t', 'r', 'b', 'l'].map((x) => el('i', { class: `flow ${x}` })));
   t.w = el('div', { class: 'tabv hidden' }, v, lock);
   const bar = () => { if (t === b.cur) renderToolbar(b); }, strip = () => { if (shown(b)) renderBrTabs(b); };
   const clearError = () => { t.error = null; t.w.querySelector('.br-error')?.remove(); };
@@ -288,7 +288,7 @@ function renderToolbar(b) {
 
 // ---- 브라우저 조작 (실험 기능 'browser', src/browserctl.js): main calls these around each ccm-browser command. What Claude does
 // shows the way a person would see it: a cursor that travels to what it presses (and says what it is doing), light running round the
-// edge of the page it works (b.tab) with 「CCM 이 조작 중」, and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
+// edge of the page it works (b.tab; no words there, they would cover the page's menu), and a bar with 직접 하기 / 멈추기; a tab whose pane is being driven carries 「▸ 브라우저」.
 const AGENT_IDLE = 15000; // no command for this long: the glow, cursor and bar go
 const driving = (b) => !!b && !b.mode && !!b.agent && (b.busy || Date.now() - b.agent.at < AGENT_IDLE);
 function brDriving(id) { return driving(BR.get(id)); } // app.js renderTabs
