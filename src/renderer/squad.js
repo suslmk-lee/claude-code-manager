@@ -31,7 +31,7 @@ function renderSquad(force) {
   const p = up || s, kids = p ? kidsOf(p.sessionId) : [];
   const rows = kids.map((x) => { const st = sqState(x); return [x, st, sqAct(x, st), sqLast(p.sessionId, x)]; });
   const key = JSON.stringify([p?.sessionId, S.sel, SQ.fold, rows.map(([x, st, act, m]) => [x.sessionId, x.name, x.lastModel, st, act, m?.at, fmtAgo(x.lastActivity)])]);
-  drawMap();
+  drawMap(); planBtnSync();
   if (key === SQ.key && !force) return; // unchanged: the cards keep running their animations
   SQ.key = key; box.hidden = !kids.length;
   if (!kids.length) return box.replaceChildren();
@@ -195,16 +195,12 @@ const PL = { list: [], cur: null };
 const plClis = () => Object.entries(AGENTS).filter(([k, a]) => !(a.linked && isCli(k))).map(([k, a]) => [k, a.name]); // ccm-send plan 이 만들 수 있는 것 (연결한 CLI 는 아직)
 const PL_ICON = '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h7.6M6 8.2v4.3a5.5 5.5 0 0 0 5.5 5.5h4.3"/>';
 const plOf = (id) => PL.list.filter((p) => p.lead.sessionId === id);
-api.onPlanShow((p) => {
-  p.rows = p.sessions.map((x, i) => ({ ...x, on: true, apart: false, from: i }));
-  PL.list.push(p); planBtnSync();
-  if (!PL.cur) planOpen(p);
-});
+function planAdd(p, shown) { p.rows = p.sessions.map((x, i) => ({ ...x, on: true, apart: false, from: i })); p.shown = shown; PL.list.push(p); planWait(p.lead.sessionId); }
+api.onPlanShow((p) => { planAdd(p, false); if (!PL.cur) planOpen(p); });
 function planOpen(p) {
   const d = $('#dlg-plan'); PL.cur = p; p.shown = true;
-  $('#plan-lead').src = sqLogo(p.lead.cli);
-  $('#plan-title').textContent = `「${p.lead.name}」 가 하위 세션 ${p.sessions.length}개로 나눠 맡기려 합니다`;
-  $('#plan-why').textContent = p.why || '';
+  $('#plan-title').textContent = `편성안 확인 — 하위 세션 ${p.sessions.length}개`; planSteps($('#plan-steps'), 2);
+  $('#plan-lead').replaceChildren(planLead(S.sessions.find((x) => x.sessionId === p.lead.sessionId) || { ...p.lead, provider: isCli(p.lead.cli) ? p.lead.cli : undefined, profile: p.lead.cli, live: true }, p.why || '시작하면 하위 세션들의 회신을 모아 검토합니다'));
   $('#plan-memo-box').hidden = true; $('#plan-memo').value = ''; $('#plan-fix').textContent = '고쳐 달라고 하기…';
   $('#plan-err').hidden = !p.err; $('#plan-err').textContent = p.err || ''; delete p.err;
   if (!CODEX_MODELS.length) api.codexModels().then((l) => { CODEX_MODELS = l || []; }).catch(() => {});
@@ -256,7 +252,10 @@ $('#plan-fix').onclick = async () => {
   const box = $('#plan-memo-box'), memo = $('#plan-memo').value.trim();
   if (box.hidden) { box.hidden = false; $('#plan-fix').textContent = '메모 보내기'; $('#plan-memo').focus(); return; }
   if (!memo) { $('#plan-memo').focus(); return; }
-  const p = PL.cur; if (!p) return; planDone(p); await api.planAnswer({ id: p.id, memo });
+  const p = PL.cur; if (!p) return; planDone(p);
+  const r = await api.planAnswer({ id: p.id, memo }).catch((e) => ({ error: e.message }));
+  if (r.error && !/이미 답한/.test(r.error)) { p.err = `메모를 보내지 못했습니다: ${r.error}`; PL.list.push(p); planOpen(p); $('#plan-memo').value = memo; $('#plan-memo-box').hidden = false; $('#plan-fix').textContent = '메모 보내기'; return; }
+  if (!r.error) planWait(p.lead.sessionId, { at: Date.now(), goal: memo, mail: !!r.mail });
 };
 $('#plan-go').onclick = async () => {
   const p = PL.cur; if (!p) return;
@@ -267,22 +266,77 @@ $('#plan-go').onclick = async () => {
   if (r.error && !/이미 답한/.test(r.error)) { p.err = r.error; PL.list.push(p); planOpen(p); return; } // a row the check refused: back to the table
   if (r.bad) askConfirm(`편성: ${r.text}`, { title: '편성', notice: true });
 };
-function planBtn(s) { // above the terminal, beside 셸: the plans waiting on this session, else a request for one
+// 편성을 부탁하고 기다리는 세션 :: id → { at, goal, mail: in its inbox, not typed in }. Until its plan comes, a day at most; kept over a restart
+const PW = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('planWait')) || {}).filter(([, w]) => Date.now() - w.at < 864e5)); } catch { return {}; } })();
+function planWait(id, w) { if (w) PW[id] = w; else delete PW[id]; localStorage.setItem('planWait', JSON.stringify(PW)); planBtnSync(); }
+function planBtn(s) { // above the terminal, beside 셸: the plans waiting on this session, the one it is making, else a request for one
   if (!s?.sessionId || s.local || typeof LAB_ON === 'undefined' || (!LAB_ON.has('team') && !LAB_ON.has('browser'))) return null;
-  const n = plOf(s.sessionId).length;
-  return toolBtn(PL_ICON, n ? '편성 확인 대기' : '편성', { cls: 'plan-btn', n, 'data-id': s.sessionId, onclick: () => planBtnClick(s.sessionId),
-    'data-tip': n ? `편성 확인 대기 ${n} — 눌러서 편성표 열기` : '편성 — 이 세션에게 할 일을 적어 보내면, 하위 세션 여럿으로 나눈 편성안을 냅니다 (편성표에서 확인한 뒤 시작)' });
+  const n = plOf(s.sessionId).length, w = !n && PW[s.sessionId], min = w ? Math.floor((Date.now() - w.at) / 60000) : 0;
+  const say = w && `${activity(s) === 'blocked' ? '편성 · 세션이 답을 기다림' : w.mail ? '편성 부탁 · 우편함에 넣음' : activity(s) === 'working' ? '편성안 만드는 중' : '편성안 기다리는 중'}${min ? ` · ${min < 60 ? '' : `${Math.floor(min / 60)}시간 `}${min % 60}분` : ''}`;
+  const o = { 'data-id': s.sessionId, 'data-key': JSON.stringify([n, say]), onclick: (e) => planBtnClick(s.sessionId, e) };
+  if (n || w) return el('button', { class: `plan-btn pill ${n ? 'ready' : 'wait'}`, ...o, 'data-tip': n ? '눌러서 편성표를 열고 확인하기' : '누르면 부탁한 내용과 시각' }, n ? svgIcon(PL_ICON) : el('i', { class: activity(s) === 'working' && !w.mail ? 'ring' : 'dot' }), n ? `편성 확인 ${n}` : say);
+  return toolBtn(PL_ICON, '편성', { cls: 'plan-btn', ...o, 'data-tip': '편성 — 이 세션이 일을 하위 세션 여럿으로 나눈 편성안을 냅니다 (확인한 뒤 시작)' });
 }
-function planBtnSync() { for (const b of document.querySelectorAll('.plan-btn')) { const nb = planBtn(S.sessions.find((x) => x.sessionId === b.dataset.id)); if (nb) b.replaceWith(nb); } }
-function planBtnClick(id) {
-  const wait = plOf(id)[0];
+function planBtnSync() { for (const b of document.querySelectorAll('.plan-btn')) { const nb = planBtn(S.sessions.find((x) => x.sessionId === b.dataset.id)); if (nb && nb.dataset.key !== b.dataset.key) b.replaceWith(nb); } }
+function planBtnClick(id, e) {
+  const wait = plOf(id)[0], w = PW[id];
   if (wait) { if (!PL.cur) planOpen(wait); return; }
-  const s = S.sessions.find((x) => x.sessionId === id), d = $('#dlg-plan-ask'); if (!s) return;
-  $('#plan-ask-to').textContent = s.name; $('#plan-ask-goal').value = '';
-  d.onclose = async () => {
-    const goal = $('#plan-ask-goal').value.trim(); if (d.returnValue !== 'ok' || !goal) return;
-    const r = await api.planAsk(id, goal).catch((e) => ({ error: e.message }));
-    if (r.error) askConfirm(r.error, { title: '편성', notice: true });
-  };
-  d.returnValue = ''; d.showModal(); $('#plan-ask-goal').focus();
+  if (!w) return planAskOpen(id);
+  const r = e.currentTarget.getBoundingClientRect(); hideTip();
+  showMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
+    el('div', { class: 'hd pw-hd' }, el('b', { text: w.mail ? '우편함에 넣었습니다' : '편성을 부탁했습니다' }), el('span', { text: `${new Date(w.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} · 편성안이 오면 편성표가 뜹니다` }), el('p', { text: w.goal })), ctxSep(),
+    ctxItem(PL_ICON, '다시 부탁하기…', () => planAskOpen(id)),
+    ctxItem(ICON.x, '표시 지우기', () => planWait(id), '보낸 부탁은 그대로'),
+  ]);
 }
+// the session that hands the work out, as a card: both 편성 windows show it first
+const planSteps = (box, at) => box.replaceChildren(...['부탁', '편성안 만들기', '확인', '시작'].map((t, i) => el('span', { class: i < at ? 'ok' : i === at ? 'on' : '' }, el('b', { text: i < at ? '✓' : String(i + 1) }), t)));
+function planLead(s, say, btn) {
+  const st = sqState(s), kids = kidsOf(s.sessionId).length;
+  return el('div', { class: 'pa-lead' }, el('img', { src: sqLogo(cliKey(s)), alt: '' }),
+    el('div', { class: 'g' }, el('div', { class: 'cap', text: '맡기는 세션 (부모)' }), el('div', { class: 'nm' }, el('b', { text: s.name }), el('span', { class: st }, el('i'), st === 'off' ? '꺼짐 · 보내면 다시 켭니다' : st === 'done' ? SQ_SAY.idle : SQ_SAY[st])),
+      el('div', { class: 'at' }, isAway(s) ? el('em', { text: `원격 PC · ${s.machine}` }) : '이 PC', ` · ${shortPath(s.cwd || '')}${kids ? ` · 하위 세션 ${kids}개` : ''}`), el('div', { class: 'say', text: say })), btn);
+}
+// 나누는 방법: one line in the goal, put in and taken out by its button
+const PA_HOW = { '구현 + 검토': '나누는 방법: 구현과 검토를 다른 세션에 맡기고, 검토는 가능하면 다른 AI 로', '여러 AI 로 비교 검토': '나누는 방법: 같은 내용을 여러 AI 가 따로 검토하고 의견을 비교', '조사 후 문서': '나누는 방법: 먼저 조사하고, 그 결과로 문서를 작성' };
+const planGoal = (text) => text.split('\n').filter((l) => !Object.values(PA_HOW).includes(l.trim())).join('\n').trim(); // without that line
+const planHow = (text, how) => [planGoal(text), text.includes(how) ? '' : how].filter(Boolean).join('\n');
+const PA = { id: null, from: null, busy: false };
+const planCan = (x) => !x.local && (x.live || x.kind === 'background') && (!foreign(x) || (['codex', 'agy'].includes(x.provider) && !isAway(x))); // main.js allSessions · deliver
+function planAskOpen(id) {
+  const s = S.sessions.find((x) => x.sessionId === id), d = $('#dlg-plan-ask'); if (!s || PA.busy) return;
+  const up = s.madeBy && S.sessions.find((x) => x.sessionId === s.madeById && planCan(x)); // a sub-session: its maker is the likely parent
+  Object.assign(PA, { from: s, up, id: (up || s).sessionId });
+  $('#plan-ask-goal').value = localStorage.getItem('planDraft') || ''; $('#plan-ask-pick').hidden = true; $('#plan-ask-err').hidden = true;
+  planSteps($('#plan-ask-steps'), 0); planAskDraw();
+  if (!d.open) d.showModal(); $('#plan-ask-goal').focus();
+}
+function planAskDraw() {
+  const s = S.sessions.find((x) => x.sessionId === PA.id) || PA.from, pick = $('#plan-ask-pick'), text = $('#plan-ask-goal').value;
+  $('#plan-ask-lead').replaceChildren(planLead(s, '이 세션이 일을 나누고, 회신을 모아 검토합니다', el('button', { text: pick.hidden ? '바꾸기 ▾' : '닫기 ▴', 'aria-expanded': String(!pick.hidden), onclick: () => { pick.hidden = !pick.hidden; planAskDraw(); if (!pick.hidden) { $('#plan-ask-q').value = ''; planAskList(); $('#plan-ask-q').focus(); } } })));
+  const note = s.sessionId !== PA.from.sessionId && s === PA.up ? `지금 보던 「${PA.from.name}」 는 하위 세션이라, 그 세션을 맡긴 「${s.name}」 를 골랐습니다` : s.madeBy ? '이 세션도 다른 세션이 맡긴 하위 세션입니다 — 그 아래에 하위 세션이 또 생깁니다' : PW[s.sessionId] ? '이미 부탁한 편성안을 기다리는 세션입니다 — 보내면 하나 더 부탁합니다' : '';
+  $('#plan-ask-note').hidden = !note; $('#plan-ask-note').textContent = note;
+  $('#plan-ask-how').replaceChildren(el('span', { class: 'hint', text: '나누는 방법' }), ...Object.entries(PA_HOW).map(([k, v]) => el('button', { text: k, 'aria-pressed': String(text.includes(v)), onclick: () => { $('#plan-ask-goal').value = planHow($('#plan-ask-goal').value, v); planAskType(); $('#plan-ask-goal').focus(); } })));
+  const go = $('#plan-ask-ok'); go.disabled = PA.busy || !planGoal(text); go.textContent = PA.busy ? '보내는 중…' : `「${s.name}」 에게 부탁하기`;
+}
+function planAskType() { localStorage.setItem('planDraft', $('#plan-ask-goal').value); planAskDraw(); }
+function planAskList() { // sessions on the same PC: sub-sessions are made where their parent is
+  const q = $('#plan-ask-q').value.trim().toLowerCase(), first = [PA.up, PA.from].filter(Boolean), pc = (x) => x.machine || '';
+  const rest = S.sessions.filter((x) => planCan(x) && !first.includes(x) && pc(x) === pc(PA.from)).sort((a, b) => S.tabs.includes(b.sessionId) - S.tabs.includes(a.sessionId) || (b.lastActivity || 0) - (a.lastActivity || 0));
+  const hit = [...first, ...rest].filter((x) => !q || `${x.name} ${x.cwd}`.toLowerCase().includes(q)).slice(0, 60);
+  $('#plan-ask-list').replaceChildren(...hit.map((x) => el('button', { class: x.sessionId === PA.id ? 'on' : '', onclick: () => { PA.id = x.sessionId; $('#plan-ask-pick').hidden = true; planAskDraw(); $('#plan-ask-goal').focus(); } },
+    el('img', { src: sqLogo(cliKey(x)), alt: '' }), el('b', { text: x.name }), el('small', { text: x === PA.up ? '보던 세션을 맡긴 세션' : x === PA.from ? '지금 보던 세션' : shortPath(x.cwd || '') }), x === PA.up ? el('em', { text: '추천' }) : null)), ...(hit.length ? [] : [el('p', { class: 'hint', text: '맞는 세션이 없습니다' })]));
+}
+$('#plan-ask-goal').oninput = planAskType;
+$('#plan-ask-q').oninput = planAskList;
+$('#plan-ask-no').onclick = () => $('#dlg-plan-ask').close();
+$('#plan-ask-ok').onclick = async () => { // the window stays until it is sent: what was typed is never lost
+  const d = $('#dlg-plan-ask'), id = PA.id, goal = $('#plan-ask-goal').value.trim(), err = $('#plan-ask-err'); if (!planGoal(goal) || PA.busy) return;
+  PA.busy = true; err.hidden = true; $('#plan-ask-goal').readOnly = true; planAskDraw();
+  const r = await api.planAsk(id, goal).catch((e) => ({ error: e.message }));
+  PA.busy = false; $('#plan-ask-goal').readOnly = false;
+  if (r.error) { err.textContent = r.error; err.hidden = false; planAskDraw(); if (!d.open) askConfirm(r.error, { title: '편성', notice: true }); return; }
+  localStorage.removeItem('planDraft'); d.close(); planWait(id, { at: Date.now(), goal, mail: !!r.mail });
+  if (S.sel !== id) openSession(id); // sent to another session than the one on screen: there the wait shows
+};
+api.planList().then((l) => { for (const p of l || []) if (!PL.list.some((x) => x.id === p.id)) planAdd(p, true); }).catch(() => {}); // left from before a restart: on their 편성 확인 button

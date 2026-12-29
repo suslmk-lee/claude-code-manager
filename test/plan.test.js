@@ -77,3 +77,10 @@ test('작업 무대 (squad.js) has a character for every 편성표 role', () => 
   const guys = src.slice(src.indexOf('const GUYS = {'), src.indexOf('const WEAR = {'));
   for (const role of Object.keys(ccmsend.PLAN_ROLES)) assert.ok(guys.includes(`${role}: [`), role);
 });
+
+test('편성 부탁 창: 나누는 방법 is one line, swapped or taken out, and is not a goal by itself', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/renderer/squad.js'), 'utf8');
+  const code = src.match(/^const (PA_HOW|planGoal|planHow) = .*$/gm).join('\n');
+  const r = new Function(`${code}\nconst [a, b] = Object.values(PA_HOW), one = planHow('일\\n둘째 줄', a), two = planHow(one, b); return [one === '일\\n둘째 줄\\n' + a, two === '일\\n둘째 줄\\n' + b, planHow(two, b), planGoal(planHow('', a))];`)();
+  require('node:assert').deepEqual(r, [true, true, '일\n둘째 줄', '']);
+});

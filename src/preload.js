@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('api', {
   onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
   onPlanShow: on('plan:show'), // a session's 편성안 for the 편성표 (squad.js · main.js planFromSession)
   planAnswer: (a) => ipcRenderer.invoke('plan:answer', a),
+  planList: () => ipcRenderer.invoke('plan:list'),
   planAsk: (id, goal) => ipcRenderer.invoke('plan:ask', { id, goal }),
   onShortcut: on('shortcut'),
   chatStart: (req) => ipcRenderer.invoke('chat:start', req),

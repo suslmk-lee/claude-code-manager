@@ -630,28 +630,34 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
 // 편성표 (ccm-send plan · the 「편성」 button above a session's terminal): a session's plan for several sub-sessions, shown in the
 // window (squad.js). Nothing waits on it: the user's answer starts the rows as ccm-send new would — each checked by resolve as if
 // the maker had sent it — and the maker hears which, and what the user changed, by (알림)
-const PLANS = new Map(); // id → { me, plan, name, machine }
+const PLANS_FILE = path.join(app.getPath('userData'), 'plans.json'); // kept while CCM is off: the maker still waits for the answer
+const PLANS = new Map(); // id → { me, plan, name, machine, at, show: what the window draws }
+try { for (const [id, p] of JSON.parse(fs.readFileSync(PLANS_FILE, 'utf8'))) if (p?.show && p.plan && Date.now() - p.at < 7 * 864e5) PLANS.set(id, p); } catch { /* none yet */ }
+const savePlans = () => { try { fs.writeFileSync(PLANS_FILE, JSON.stringify([...PLANS]), { mode: 0o600 }); } catch { /* the next change writes it */ } };
 async function planFromSession(me, input) {
   const c = ccmsend.planCheck(input, tabProfiles()); if (c.error) return c;
   if (!pickModels) for (const x of c.plan.sessions) if (x.modelWhy) { x.model = ''; delete x.modelWhy; } // 항상 기본 모델
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
   const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
   const id = `plan-${Date.now().toString(36)}`;
-  PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '' });
-  send('plan:show', { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : tabProfile(lead.profile) ? lead.profile : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan });
+  const show = { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : tabProfile(lead.profile) ? lead.profile : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan };
+  PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '', at: Date.now(), show }); savePlans();
+  send('plan:show', show);
   if (!win.isFocused()) notify('ccm-send :: 편성 확인', `${name} 가 하위 세션 ${n}개를 맡기려 합니다 — CCM 창의 편성표에서 확인해 주세요`);
   return { text: `편성안 (하위 세션 ${n}개) 을 CCM 창의 편성표에 띄웠습니다. 사용자가 확인하면 CCM 이 만들어 시작하고 그 세션들의 짧은 id 를 (알림) 으로 알립니다 — 그동안 같은 일로 new · plan 을 다시 하지 말고 기다리세요.` };
 }
+ipcMain.handle('plan:list', () => [...PLANS.values()].map((p) => p.show));
 ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
   const p = PLANS.get(id); if (!p) return { error: '이미 답한 편성안입니다 (또는 CCM 을 다시 켜서 사라졌습니다).' };
-  const tell = async (text) => { const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === p.me); if (o) await deliver(o, text, '').catch(() => {}); };
+  const tell = async (text) => { const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === p.me); return o ? deliver(o, text, '').catch((e) => ({ error: e.message })) : { error: `${p.name} 세션을 찾지 못했습니다` }; };
   if (cancel || memo) {
-    PLANS.delete(id);
-    await tell(memo ? `[CCM 편성표 → ${p.name}] 사용자가 편성안을 고쳐 달라고 합니다: ${String(memo).slice(0, 2000)}\n고친 편성안을 ccm-send plan 으로 다시 내 주세요.` : `(알림) [CCM → ${p.name}] 사용자가 편성안을 취소했습니다. 하위 세션은 만들지 않았습니다.`);
-    return { text: memo ? `${p.name} 에게 메모를 보냈습니다` : '편성안을 취소했습니다' };
+    PLANS.delete(id); savePlans();
+    const d = await tell(memo ? `[CCM 편성표 → ${p.name}] 사용자가 편성안을 고쳐 달라고 합니다: ${String(memo).slice(0, 2000)}\n고친 편성안을 ccm-send plan 으로 다시 내 주세요.` : `(알림) [CCM → ${p.name}] 사용자가 편성안을 취소했습니다. 하위 세션은 만들지 않았습니다.`);
+    if (memo && d.error) { PLANS.set(id, p); savePlans(); return { error: d.error }; } // not sent: the plan stays
+    return { text: memo ? `${p.name} 에게 메모를 보냈습니다` : '편성안을 취소했습니다', mail: d.mail };
   }
   const c = ccmsend.planCheck({ sessions: rows }, tabProfiles()); if (c.error) return c; // the window's edits, checked like the command's
-  PLANS.delete(id);
+  PLANS.delete(id); savePlans();
   const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 })), out = [];
   let bad = 0;
   for (const [i, r] of got.entries()) {
@@ -677,7 +683,7 @@ async function deliver(t, text, sent) {
     if (!id) {
       const a = [t.provider, t.sessionId, text];
       try { if (t.machine) await machines.call(t.machine, 'inboxCli', a); else ccmsend.postCli(...a); } catch (x) { return { error: `${t.name} 에 메시지를 넣지 못했습니다 (보내지 않음): ${x.message}` }; }
-      return { text: `${sent} · ${t.machine ? '다른 PC' : 'CCM 밖'}의 ${t.provider === 'agy' ? 'agy 라 우편함에 넣음 — 일하는 중이면 다음 단계에서' : 'Codex 라 우편함에 넣음 — 일하는 중이면 그 일을 마친 뒤'}, 쉬는 중이면 다음 입력 때 읽습니다` };
+      return { text: `${sent} · ${t.machine ? '다른 PC' : 'CCM 밖'}의 ${t.provider === 'agy' ? 'agy 라 우편함에 넣음 — 일하는 중이면 다음 단계에서' : 'Codex 라 우편함에 넣음 — 일하는 중이면 그 일을 마친 뒤'}, 쉬는 중이면 다음 입력 때 읽습니다`, mail: true };
     }
     const p = ptys.get(id); p.write('\x1b[200~' + text + '\x1b[201~'); await sleep(120); p.write('\r');
     return { text: sent };
@@ -687,7 +693,7 @@ async function deliver(t, text, sent) {
     const id = await profileTab({ id: t.sessionId, cwd: t.cwd, name: t.name, profile: link.id, args: ['--resume', t.sessionId, ...data.sessionFlags({ name: t.name, model: mine.model || undefined, allowedTools: sendAllow(link.id) }), '--', text] });
     return id ? { text: `${sent} · 꺼져 있어 ${link.name} 탭을 다시 열고 보냄` } : { error: `${t.name} 는 꺼져 있고 ${link.name} 탭을 다시 열지 못해 보내지 않았습니다 (CCM 창이 닫혀 있거나 claude-${link.id} 가 없음).` };
   }
-  if (t.kind !== 'background') return { text: ccmsend.posted(sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, text]) : ccmsend.post(t.sessionId, text)) }; // no attach: its inbox, on its PC
+  if (t.kind !== 'background') return { text: ccmsend.posted(sent, t.machine ? await machines.call(t.machine, 'inbox', [t.sessionId, text]) : ccmsend.post(t.sessionId, text)), mail: true }; // no attach: its inbox, on its PC
   if (!t.live) { // stopped background session: back where it was (respawn, the phone's 켜기), then sent like the rest
     const w = await data.agentAction('respawn', t.short, t.profile).catch((x) => ({ ok: false, output: x.message }));
     if (!w.ok) return { error: `${t.name} 는 꺼져 있고 다시 켜지 못해 보내지 않았습니다: ${w.output}` };
