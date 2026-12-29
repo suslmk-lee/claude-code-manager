@@ -103,7 +103,7 @@ const skillKey = (name, inp) => `${name}\n${JSON.stringify(inp, Object.keys(inp 
 const cardOf = new Map(); // tool + input → the confirmed card's id: start · resume tell the window which card their session belongs to
 const takeCard = (name, inp) => { const k = skillKey(name, inp), id = cardOf.get(k); cardOf.delete(k); return id; };
 // schedule_task 의 입력 → 예약 (schedule.js check): days 는 오늘부터 며칠 뒤 (모델이 오늘 날짜를 몰라도 되게)
-const schedOf = (inp, x) => { const d = new Date(Date.now() + (inp.days || 0) * 864e5), p = (n) => String(n).padStart(2, '0'); return { name: inp.name, task: inp.task, cwd: x?.cwd || inp.folder, model: inp.model, perm: inp.perm, when: { kind: inp.kind, time: inp.time, dow: inp.dow, day: inp.day, date: inp.date || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` } }; };
+const schedOf = (inp, x) => { const d = new Date(Date.now() + (inp.days || 0) * 864e5), p = (n) => String(n).padStart(2, '0'); return { name: inp.name, task: inp.task, cwd: x?.cwd || inp.folder, model: inp.model, perm: inp.perm, max: inp.max, when: { kind: inp.kind, time: inp.time, dow: inp.dow, day: inp.day, date: inp.date || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` } }; };
 const LEAD_MAX = 12; // directives a coordinator may give, by default
 const LINK_MAX = 10, LINK_HOURS = 4; // defaults: times the app may wake the two sessions in total, and how long the link lasts
 const linkHeader = (a, b, goal) => `# 협업 문서 :: ${a} ↔ ${b}\n\n목표 :: ${goal}\n\n두 세션이 서로에게 보낸 글을 앱이 시간순으로 적는 기록입니다 (요청 · 알림은 상대 세션에 전달, 참고는 기록만, 완료는 그쪽 목표를 마쳤다는 표시).\n\n`;
@@ -267,7 +267,7 @@ function start(key, deps, emitAll, model) {
       }),
     tool('schedule_task', '정해진 시각에 이 PC 에서 새 Claude 세션이 일하도록 예약한다. 사용자가 확인해야 등록된다.',
       { name: z.string().min(1).max(60).describe('예약 이름'), task: z.string().min(1).describe('그때마다 할 일. 그 세션은 이 대화를 모르므로 필요한 것을 모두 적는다'), from: z.string().optional().describe('같은 폴더를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 이미 있는 폴더의 절대 경로'), kind: z.enum(['once', 'daily', 'weekdays', 'weekly', 'monthly']), time: z.string().describe('HH:MM (24시간)'), days: z.number().int().min(0).max(365).optional().describe('once: 오늘부터 며칠 뒤 (오늘 0, 내일 1)'), date: z.string().optional().describe('once: 사용자가 날짜를 말했을 때 YYYY-MM-DD'), dow: z.number().int().min(0).max(6).optional().describe('weekly: 요일 (일 0 … 토 6)'), day: z.number().int().min(1).max(31).optional().describe('monthly: 며칠'),
-        perm: z.enum(['read', 'edit']).optional().describe('read (기본): 읽고 보고만, 명령도 못 쓴다 (git 상태와 최근 커밋은 CCM 이 그때마다 붙여 준다). edit: 파일 수정까지 — 사용자가 고치거나 만들라고 했을 때만'), model: MODEL },
+        perm: z.enum(['read', 'edit', 'auto']).optional().describe('read (기본): 읽고 보고만, 명령도 못 쓴다 (git 상태와 최근 커밋은 CCM 이 그때마다 붙여 준다). edit: 파일 수정까지, 명령은 멈추고 묻는다 — 사용자가 고치거나 만들라고 했을 때만. auto: git 저장소에서 별도 브랜치로 명령 · 시험 · 커밋 · 초안 PR 까지 묻지 않고 한다 — 사용자가 알아서 고쳐 놓으라고 했을 때만'), max: z.number().int().min(10).max(480).optional().describe('한 번에 몇 분까지 (기본 30, auto 는 120)'), model: MODEL },
       async (inp) => { const r = deps.schedAdd(schedOf(inp, inp.from ? await find(inp.from) : null)); return out(r.error ? `예약하지 못했습니다: ${r.error}` : '예약했습니다. 한 줄로만 알리세요.'); }),
     tool('discard_session', '아직 일을 시작하지 않은 세션을 없던 일로 한다: 세션을 멈추고 목록 · 대화 기록에서 지우고, 그 폴더에 파일이 없으면 폴더도 (업무 건이면 WORKMAP.md 의 줄과 빈 코드 폴더도) 지운다. 사용자가 확인해야 실행된다.', { id: z.string().describe('list_sessions 의 id') },
       async ({ id }) => { const p = await discardPlan(id, deps); if (p.error) return out(p.error); try { return out(`지웠습니다 :: ${await discardRun(p, deps)}`); } catch (e) { return out('지우지 못했습니다: ' + (e?.message || e)); } }),
@@ -446,7 +446,7 @@ function start(key, deps, emitAll, model) {
         : sk ? { kind: `skill_${SKILL[name]}`, name: sk.name, text: sk.text }
         : dp ? { kind: 'discard', name: dp.name, text: dp.text }
         : name === REMEMBER ? { kind: 'remember', name: x?.cwd || mem.ALL, text: inp.text }
-        : sc ? { kind: 'sched', name: sc.s.name, text: `언제 :: ${swSay(sc.s.when)} · 첫 실행 ${swAt(swNext(sc.s.when))}\n폴더 :: ${tilde(sc.s.cwd)}\n누구로 :: Claude · ${sc.s.model || '기본 모델'}\n허용 :: ${sc.s.perm === 'edit' ? '이 폴더의 파일 수정' : '읽고 보고만'}\n\n${sc.s.task}` }
+        : sc ? { kind: 'sched', name: sc.s.name, text: `언제 :: ${swSay(sc.s.when)} · 첫 실행 ${swAt(swNext(sc.s.when))}\n폴더 :: ${tilde(sc.s.cwd)}\n누구로 :: Claude · ${sc.s.model || '기본 모델'}\n허용 :: ${{ edit: '이 폴더의 파일 수정', auto: '알아서 끝까지 (별도 브랜치에서 명령 · 커밋 · 초안 PR, 머지는 안 함)', read: '읽고 보고만' }[sc.s.perm]} · 최대 ${sc.s.max}분\n\n${sc.s.task}` }
         : name === START ? { kind: 'start', name: path.basename(sf.dir), text: inp.prompt, start: sf, inp, opts: opts1 }
         : name === RESUME ? { kind: 'resume', name: x?.name || inp.id, text: '멈춘 세션을 백그라운드에서 이어서 실행합니다.' }
         : name === STOP ? { kind: 'stop', name: x?.name || inp.id, sessionId: x?.sessionId || null, text: '실행을 멈춥니다. 대화 기록은 남고 나중에 다시 켤 수 있습니다.' }

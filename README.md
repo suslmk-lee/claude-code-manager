@@ -610,7 +610,12 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   `renderer/sched.js` is the window (list · form · 실행 기록). 읽고 보고만 = `--permission-mode dontAsk --tools Read,Grep,Glob,WebSearch
   --strict-mcp-config`: no tool to write or run with, so the git state and the last 8 days' commits are put into the prompt.
   파일 수정 허용 = `acceptEdits`: other commands ask, and the run waits (답 기다림). Skipped while the last run still works (or, with
-  file edits, waits) or over the usage limit; stopped after 30 minutes; off after 3 failures in a row. A finished run's process is
+  file edits, waits) or over the usage limit; stopped after its time limit (`max`, 30 min – 8 h); off after 3 failures in a row.
+  알아서 끝까지 = `auto` in the run's own worktree and branch (`makeTree`: `sched-<id>-<date>`, from the upstream of the folder's
+  branch), told to test, commit and open one draft PR (`r.pr`). Merge, release, force push and a push to the base are denied by
+  `--disallowedTools` as well (patterns on the command text, so not airtight). Before the next run `dropTree` removes a finished
+  run's worktree only when nothing is changed and every commit is on a remote or another branch. The form's 정비 견본 (`SC_TPL`)
+  fill in weekly maintenance goals with it. A finished run's process is
   stopped 5 minutes later unless its tab is open. Its sessions stay out of the session list (`s.sched`, `schedQuiet`) but are found by
   search. CCMy `schedule_task` makes one by its confirm card. DEV never starts one by itself. Claude's default profile only.
 - **원격 PC** (실험 기능 `remote`, 설정 › 연결 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`

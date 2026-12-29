@@ -41,6 +41,18 @@ test('three failures in a row turn it off; too long is stopped; an unanswered qu
   y.t = at(2027, 0, 5, 9); await y.s.tick(); Object.assign(y.sess[1], { state: 'blocked', job: { needs: '어느 쪽?' } }); y.t += 60000; await y.s.tick(); assert.equal(y.s.list()[0].runs[0].state, 'wait');
   y.t = at(2027, 0, 6, 9); await y.s.tick(); assert.deepEqual(y.s.list()[0].runs.slice(0, 2).map((r) => r.state), ['run', 'left']);
 });
+test('auto: its own branch and folder, no merge in the flags; the folder goes only when nothing would be lost', async () => {
+  const { execFileSync } = require('child_process'), git = (d, ...a) => String(execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: ['ignore', 'pipe', 'ignore'] })).trim();
+  const up = path.join(DIR, 'up.git'), repo = path.join(DIR, 'repo'), sub = path.join(repo, 'app'); fs.mkdirSync(repo); git(DIR, 'init', '-q', '--bare', '-b', 'dev', up); git(repo, 'init', '-q', '-b', 'dev'); fs.mkdirSync(sub); fs.writeFileSync(path.join(sub, 'a'), '1'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'a'); git(repo, 'remote', 'add', 'origin', up); git(repo, 'push', '-qu', 'origin', 'dev');
+  assert.match(schedule.check({ ...JOB, perm: 'auto' }, at(2027, 0, 4, 8)).error, /git/);
+  const x = make(), run = async () => { await x.s.tick(); const r = x.s.list()[0].runs[0], c = x.calls.filter((k) => k.cwd).at(-1); return { r, c }; }, end = async () => { Object.assign(x.sess.at(-1), { state: 'done', pr: { url: 'https://x/1' } }); x.t += 60000; await x.s.tick(); };
+  assert.ok(x.s.save({ ...JOB, cwd: sub, perm: 'auto' }).ok); assert.equal(x.s.list()[0].max, 120);
+  x.t = at(2027, 0, 4, 9); const a = await run(); assert.equal(path.basename(a.c.cwd), 'app'); assert.ok(a.c.cwd.includes(a.r.tree.branch) && a.c.permissionMode === 'auto'); assert.match(a.c.prompt, /--draft --base dev/);
+  const f = data.sessionFlags(a.c), deny = f[f.indexOf('--disallowedTools') + 1]; assert.ok(deny.includes('Bash(gh pr merge*)') && deny.includes('Bash(git push* dev)'));
+  fs.writeFileSync(path.join(a.c.cwd, 'b'), '2'); git(a.r.tree.tree, 'add', '.'); git(a.r.tree.tree, 'commit', '-qm', 'b'); await end(); assert.equal(a.r.pr, 'https://x/1');
+  x.t = at(2027, 0, 5, 9); const b = await run(); assert.ok(fs.existsSync(a.r.tree.tree), 'a commit nobody else has stays'); await end(); git(a.r.tree.tree, 'push', '-q', 'origin', a.r.tree.branch); const [ta, tb] = [a.r.tree.tree, b.r.tree.tree]; assert.ok(fs.existsSync(tb));
+  x.open = [b.r.sessionId]; x.t = at(2027, 0, 6, 9); await run(); assert.ok(!fs.existsSync(ta)); assert.ok(fs.existsSync(tb), 'open in a tab'); assert.equal(git(repo, 'status', '--porcelain', '-uno'), '');
+});
 test('bad input is refused; what is saved comes back', () => {
   for (const b of [{ task: '' }, { cwd: '/nope-x' }, { name: '--x' }, { when: { kind: 'daily', time: '25:00' } }, { when: { kind: 'weekly', time: '09:00' } }, { when: { kind: 'once', time: '07:00', date: '2027-01-04' } }]) assert.ok(schedule.check({ ...JOB, ...b }, at(2027, 0, 4, 8)).error, JSON.stringify(b));
   const x = make({ file: path.join(DIR, 'keep.json') }); x.s.save(JOB); assert.equal(x.make().list()[0].name, '점검');

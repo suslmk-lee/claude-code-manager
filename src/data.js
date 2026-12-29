@@ -1155,7 +1155,7 @@ function trusts(dir, { profile: id = 'default', up = false } = {}) {
   let p; try { p = JSON.parse(fs.readFileSync(file, 'utf8')).projects || {}; } catch { return false; }
   for (let d = path.resolve(dir); ; d = path.dirname(d)) { if (p[d]?.hasTrustDialogAccepted) return true; if (!up || d === path.dirname(d)) return false; }
 }
-function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools, tools, strictMcp, addDirs } = {}) {
+function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools, disallowedTools, tools, strictMcp, addDirs } = {}) {
   const clean = (v) => { v = String(v || '').trim(); if (v.startsWith('-')) throw new Error(`bad value: ${v}`); return v; };
   const args = [];
   if (clean(name)) args.push('--name', clean(name));
@@ -1168,6 +1168,7 @@ function sessionFlags({ name, model, effort, permissionMode, agent, appendSystem
   if (clean(mcpConfig)) args.push('--mcp-config', clean(mcpConfig));
   if (clean(allowedTools)) args.push('--allowedTools', clean(allowedTools));
   if (clean(tools)) args.push('--tools', clean(tools)); // 예약 「읽고 보고만」 (src/schedule.js): 이 도구들만 있다
+  if (clean(disallowedTools)) args.push('--disallowedTools', clean(disallowedTools)); // 예약 「알아서 끝까지」: auto 여도 막는 명령
   if (strictMcp) args.push('--strict-mcp-config');
   for (const d of addDirs || []) { if (!path.isAbsolute(clean(d))) throw new Error(`bad dir: ${d}`); args.push('--add-dir', clean(d)); } // 업무 건 「문서 + 소스」: 문서 폴더에서 열고 소스도 읽게
   return args;
