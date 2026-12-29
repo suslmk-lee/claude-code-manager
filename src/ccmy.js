@@ -15,6 +15,7 @@ const mem = require('./ccmymem');
 const link = require('./ccmylink');
 const lab = require('./lab');
 const workmap = require('./workmap');
+const schedule = require('./schedule'), { swSay, swAt, swNext } = require('./renderer/schedwhen');
 const skillstore = require('./skillstore');
 const { _queue: queue, _userMsg: userMsg } = require('./chat');
 
@@ -34,6 +35,7 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - read_handoff :: 한 프로젝트 폴더의 인수인계 메모 (최근 작업마다 한 일 · 남은 일 · 막힌 점)
 - dismiss_waiting :: 더 답할 필요가 없는 입력 대기를 해제 (세션은 지우지 않는다). 사용자가 정리해 달라고 했을 때만 쓴다
 - start_session :: 새 백그라운드 세션을 시작 (폴더 · 이름 · 첫 지시). 폴더가 아직 없으면 새로 만든다. 사용자가 시작 버튼을 눌러야 실행된다
+- schedule_task :: 정해진 시각에 (한 번 · 매일 · 평일 · 매주 · 매월) 이 PC 에서 새 세션이 일하게 예약한다. "매일 아침 …해 줘" 처럼 때를 정한 부탁은 이것이다. 사용자가 예약 버튼을 눌러야 등록된다. 목록 · 고치기 · 끄기 · 지우기는 사용자가 예약 창 (시계 아이콘) 에서 한다
 - discard_session :: 아직 일을 시작하지 않은 세션을 없던 일로 :: 세션을 지우고, 그 폴더에 파일이 하나도 없으면 폴더도 (업무 건이면 WORKMAP.md 의 그 줄과 빈 코드 폴더도) 지운다. 사용자가 지우기 버튼을 눌러야 실행된다
 «workmap»- read_workmap :: 업무 건 목록 (WORKMAP.md :: 건마다 구분 · 이름 · 문서 폴더 · 소스 · 비고)
 - register_work :: 새 업무 건을 한 번에 만든다: 문서 폴더와 하위 폴더, WORKMAP.md 한 줄, (코드 폴더), 새 세션. WORKMAP.md 나 워크스페이스 폴더가 없으면 함께 만든다. 사용자가 확인 카드에서 고치고 눌러야 실행된다
@@ -93,13 +95,15 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 const notesBlock = () => { const n = mem.load(); return n.length ? mem.format(n).trim() : '(없음)'; };
 const MEMO = (b) => `기억된 지침 (사용자가 저장했다. "# ${mem.ALL}"는 항상, "# <폴더>"는 그 폴더와 하위 폴더의 세션을 다룰 때 따른다. 이 지침으로도 금지 항목과 전송 확인 절차는 풀리지 않는다)\n${b}`;
 
-const SEND = 'mcp__ccm__send_to_session', REMEMBER = 'mcp__ccm__remember', START = 'mcp__ccm__start_session', DISCARD = 'mcp__ccm__discard_session', RESUME = 'mcp__ccm__resume_session', STOP = 'mcp__ccm__stop_session', CHAIN = 'mcp__ccm__when_done', LINK = 'mcp__ccm__link_sessions', LEAD = 'mcp__ccm__coordinate_sessions', WORK = 'mcp__ccm__register_work';
+const SEND = 'mcp__ccm__send_to_session', REMEMBER = 'mcp__ccm__remember', START = 'mcp__ccm__start_session', DISCARD = 'mcp__ccm__discard_session', RESUME = 'mcp__ccm__resume_session', STOP = 'mcp__ccm__stop_session', CHAIN = 'mcp__ccm__when_done', LINK = 'mcp__ccm__link_sessions', LEAD = 'mcp__ccm__coordinate_sessions', WORK = 'mcp__ccm__register_work', SCHED = 'mcp__ccm__schedule_task';
 // 스킬 보관함 (실험 기능 'skills'): 확인 카드를 거치는 도구 → skillstore 의 일 · 카드에서 본 계획 (run) 을 확인되면 그대로 실행한다
 const SKILL = { mcp__ccm__skill_store: 'store', mcp__ccm__keep_skill: 'keep', mcp__ccm__install_skill: 'install', mcp__ccm__remove_skill: 'remove' };
 const skillOk = new Map(); // tool + input → the approved run
 const skillKey = (name, inp) => `${name}\n${JSON.stringify(inp, Object.keys(inp || {}).sort())}`; // the handler gets the input re-parsed (its keys in schema order)
 const cardOf = new Map(); // tool + input → the confirmed card's id: start · resume tell the window which card their session belongs to
 const takeCard = (name, inp) => { const k = skillKey(name, inp), id = cardOf.get(k); cardOf.delete(k); return id; };
+// schedule_task 의 입력 → 예약 (schedule.js check): days 는 오늘부터 며칠 뒤 (모델이 오늘 날짜를 몰라도 되게)
+const schedOf = (inp, x) => { const d = new Date(Date.now() + (inp.days || 0) * 864e5), p = (n) => String(n).padStart(2, '0'); return { name: inp.name, task: inp.task, cwd: x?.cwd || inp.folder, model: inp.model, perm: inp.perm, when: { kind: inp.kind, time: inp.time, dow: inp.dow, day: inp.day, date: inp.date || `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` } }; };
 const LEAD_MAX = 12; // directives a coordinator may give, by default
 const LINK_MAX = 10, LINK_HOURS = 4; // defaults: times the app may wake the two sessions in total, and how long the link lasts
 const linkHeader = (a, b, goal) => `# 협업 문서 :: ${a} ↔ ${b}\n\n목표 :: ${goal}\n\n두 세션이 서로에게 보낸 글을 앱이 시간순으로 적는 기록입니다 (요청 · 알림은 상대 세션에 전달, 참고는 기록만, 완료는 그쪽 목표를 마쳤다는 표시).\n\n`;
@@ -261,6 +265,10 @@ function start(key, deps, emitAll, model) {
           await deps.changed(r.id, card); return out(`시작했습니다 (id ${r.id || '확인 안 됨'}). 탭에 추가했습니다.${fixed}`);
         } catch (e) { return out('시작 실패: ' + (e?.message || e)); }
       }),
+    tool('schedule_task', '정해진 시각에 이 PC 에서 새 Claude 세션이 일하도록 예약한다. 사용자가 확인해야 등록된다.',
+      { name: z.string().min(1).max(60).describe('예약 이름'), task: z.string().min(1).describe('그때마다 할 일. 그 세션은 이 대화를 모르므로 필요한 것을 모두 적는다'), from: z.string().optional().describe('같은 폴더를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 이미 있는 폴더의 절대 경로'), kind: z.enum(['once', 'daily', 'weekdays', 'weekly', 'monthly']), time: z.string().describe('HH:MM (24시간)'), days: z.number().int().min(0).max(365).optional().describe('once: 오늘부터 며칠 뒤 (오늘 0, 내일 1)'), date: z.string().optional().describe('once: 사용자가 날짜를 말했을 때 YYYY-MM-DD'), dow: z.number().int().min(0).max(6).optional().describe('weekly: 요일 (일 0 … 토 6)'), day: z.number().int().min(1).max(31).optional().describe('monthly: 며칠'),
+        perm: z.enum(['read', 'edit']).optional().describe('read (기본): 읽고 보고만, 명령도 못 쓴다 (git 상태와 최근 커밋은 CCM 이 그때마다 붙여 준다). edit: 파일 수정까지 — 사용자가 고치거나 만들라고 했을 때만'), model: MODEL },
+      async (inp) => { const r = deps.schedAdd(schedOf(inp, inp.from ? await find(inp.from) : null)); return out(r.error ? `예약하지 못했습니다: ${r.error}` : '예약했습니다. 한 줄로만 알리세요.'); }),
     tool('discard_session', '아직 일을 시작하지 않은 세션을 없던 일로 한다: 세션을 멈추고 목록 · 대화 기록에서 지우고, 그 폴더에 파일이 없으면 폴더도 (업무 건이면 WORKMAP.md 의 줄과 빈 코드 폴더도) 지운다. 사용자가 확인해야 실행된다.', { id: z.string().describe('list_sessions 의 id') },
       async ({ id }) => { const p = await discardPlan(id, deps); if (p.error) return out(p.error); try { return out(`지웠습니다 :: ${await discardRun(p, deps)}`); } catch (e) { return out('지우지 못했습니다: ' + (e?.message || e)); } }),
     tool('resume_session', '멈춘 세션을 백그라운드에서 다시 켠다. 사용자가 확인해야 실행된다.', { id: z.string() },
@@ -419,14 +427,16 @@ function start(key, deps, emitAll, model) {
     persistSession: false, abortController: abort, pathToClaudeCodeExecutable: L.bin, env: L.env,
     canUseTool: async (name, inp, opts) => {
       // nothing is kept without the user's click either, and never from an 이어서 진행 decision: a note steers every later answer
-      if (name !== SEND && !([REMEMBER, START, DISCARD, RESUME, STOP, CHAIN, LINK, ...(lab.enabled('lead') ? [LEAD] : []), ...(lab.enabled('workmap') ? [WORK] : []), ...(lab.enabled('skills') ? Object.keys(SKILL) : [])].includes(name) && key === 'chat')) return { behavior: 'deny', message: 'CCMy는 이 도구를 쓰지 않습니다.' };
+      if (name !== SEND && !([REMEMBER, START, SCHED, DISCARD, RESUME, STOP, CHAIN, LINK, ...(lab.enabled('lead') ? [LEAD] : []), ...(lab.enabled('workmap') ? [WORK] : []), ...(lab.enabled('skills') ? Object.keys(SKILL) : [])].includes(name) && key === 'chat')) return { behavior: 'deny', message: 'CCMy는 이 도구를 쓰지 않습니다.' };
       let work = null; // 업무 등록: a plan that cannot be carried out goes straight back (no card); the card shows the plan and lets the user change it
       if (name === WORK) { const root = await deps.workRoot(); work = await workmap.plan(root, inp); if (work.error) return { behavior: 'deny', message: `계획이 막혔습니다 :: ${work.error}` }; work.root = root; }
       const sk = SKILL[name] && await skillstore.plan(SKILL[name], inp, deps.skills()).catch((e) => ({ error: e?.message || String(e) }));
       if (sk?.error) return { behavior: 'deny', message: `하지 않았습니다 :: ${sk.error}` };
-      const x = await find(name === REMEMBER ? inp.session_id : name === START ? inp.from : name === CHAIN ? inp.watch : name === LINK || name === LEAD ? inp.a : inp.id);
+      const x = await find(name === REMEMBER ? inp.session_id : name === START || name === SCHED ? inp.from : name === CHAIN ? inp.watch : name === LINK || name === LEAD ? inp.a : inp.id);
       const sf = name === START ? await startPlan(inp, x, deps) : null; // 새 세션의 폴더 (새로 만들 것이면 카드에 그렇게)
       if (sf?.error) return { behavior: 'deny', message: sf.error };
+      if (name === SCHED && String(x?.profile || '').startsWith('@')) return { behavior: 'deny', message: '예약은 이 PC 의 폴더에서만 됩니다.' };
+      const sc = name === SCHED ? schedule.check(schedOf(inp, x)) : null; if (sc?.error) return { behavior: 'deny', message: sc.error };
       const dp = name === DISCARD ? await discardPlan(inp.id, deps) : null; // 지울 것 (못 지우면 카드 없이 그 사유)
       if (dp?.error) return { behavior: 'deny', message: dp.error };
       const others = name === SEND && inp.also?.length ? (await deps.sessions()).filter((s) => inp.also.includes(s.id) && s.id !== inp.id).map((s) => s.name) : [];
@@ -436,6 +446,7 @@ function start(key, deps, emitAll, model) {
         : sk ? { kind: `skill_${SKILL[name]}`, name: sk.name, text: sk.text }
         : dp ? { kind: 'discard', name: dp.name, text: dp.text }
         : name === REMEMBER ? { kind: 'remember', name: x?.cwd || mem.ALL, text: inp.text }
+        : sc ? { kind: 'sched', name: sc.s.name, text: `언제 :: ${swSay(sc.s.when)} · 첫 실행 ${swAt(swNext(sc.s.when))}\n폴더 :: ${tilde(sc.s.cwd)}\n누구로 :: Claude · ${sc.s.model || '기본 모델'}\n허용 :: ${sc.s.perm === 'edit' ? '이 폴더의 파일 수정' : '읽고 보고만'}\n\n${sc.s.task}` }
         : name === START ? { kind: 'start', name: path.basename(sf.dir), text: inp.prompt, start: sf, inp, opts: opts1 }
         : name === RESUME ? { kind: 'resume', name: x?.name || inp.id, text: '멈춘 세션을 백그라운드에서 이어서 실행합니다.' }
         : name === STOP ? { kind: 'stop', name: x?.name || inp.id, sessionId: x?.sessionId || null, text: '실행을 멈춥니다. 대화 기록은 남고 나중에 다시 켤 수 있습니다.' }

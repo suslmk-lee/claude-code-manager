@@ -11,6 +11,7 @@ const onlyNewIt = el('button', { class: 'o-it', onclick: () => onlyGo('new') }, 
 const onlyMain = el('main', { class: 'o-main' }), onlySide = el('aside', { class: 'o-res-pane', hidden: '', 'aria-label': '결과' }); // onlySide: 바뀐 코드 · 테스트; a preview is the browser pane itself, in the same place
 const onlyRoot = el('div', { id: 'only', hidden: '' },
   el('aside', { class: 'o-side' }, el('div', { class: 'o-top' }), onlyNewIt, onlyCcmyIt, el('button', { class: 'o-it', onclick: () => openPalette() }, svgIcon(ICON.search), el('span', { text: '찾기' }), el('kbd', { text: isMac ? '⌘K' : 'Ctrl K' })),
+    el('button', { class: 'o-it', onclick: () => schedOpen() }, $('#btn-sched svg').cloneNode(true), el('span', { text: '예약' })),
     onlyList, el('div', { class: 'o-foot' }, onlyUpd, onlyUse, el('div', { class: 'o-foot-row' }, el('button', { class: 'o-link', 'data-tip': '탭 · 터미널이 있는 원래 화면으로', onclick: () => onlyOff() }, svgIcon(ICON.tab), 'Command 모드'),
       el('span', { class: 'o-gap' }), el('button', { class: 'o-link', 'aria-label': '설정', 'data-tip': '설정', onclick: () => openLook() }, $('#btn-gear svg').cloneNode(true))))),
   onlyMain, onlySide);
@@ -61,7 +62,7 @@ function onlyAction(action, arg) {
 }
 // [진행 중, 지난 일]
 function onlyWorks(all = false) { // all: whatever PC the list is showing
-  const S_ = S.sessions.filter((s) => all || !ONLY.pc || (ONLY.pc === '-' ? !isAway(s) : s.machine === ONLY.pc));
+  const S_ = S.sessions.filter((s) => (s.sessionId === ONLY.view || !schedQuiet(s)) && (all || !ONLY.pc || (ONLY.pc === '-' ? !isAway(s) : s.machine === ONLY.pc)));
   const rank = (s) => (needsInput(s) ? 0 : activity(s) === 'working' ? 1 : 2), by = (a, b) => (b.lastActivity || 0) - (a.lastActivity || 0);
   return [S_.filter((s) => s.live).sort((a, b) => rank(a) - rank(b) || by(a, b)), S_.filter((s) => !s.live).sort(by).slice(0, 30)];
 }
@@ -168,7 +169,7 @@ function onlyNow() {
 }
 function onlyLate() { // the last three that answered and are at rest: what each said
   const box = onlyMain.querySelector('.o-late'); if (!box) return;
-  const list = S.sessions.filter((s) => s.lastReply && !onlyDot(s) && !s.madeBy).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 3), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, s.lastReply, fmtAgo(s.lastActivity)]));
+  const list = S.sessions.filter((s) => s.lastReply && !onlyDot(s) && !s.madeBy && !s.sched).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).slice(0, 3), sig = JSON.stringify(list.map((s) => [s.sessionId, s.name, s.lastReply, fmtAgo(s.lastActivity)]));
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.replaceChildren(...(list.length ? [el('h5', { text: '최근에 한 일' }), el('div', { class: 'o-cards' }, ...list.map((s) => el('button', { class: 'o-lc', onclick: () => onlyOpen(s.sessionId) },

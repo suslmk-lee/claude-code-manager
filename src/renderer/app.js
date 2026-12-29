@@ -245,7 +245,7 @@ function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
 function notifyNeedsInput(s) {
   S.unseen.add(s.sessionId);
   // a 원격 PC's session gets no tab here: that PC's own CCM opens it there, and a tab here comes back at every reconnect (S.held)
-  if (!s.machine && !S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId);
+  if (!s.machine && !s.sched && !S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId); // 예약 실행 :: 예약 창의 「답하기」 로
   if (typeof ccmyAlert === 'function') ccmyAlert(s, '입력 대기');
   try {
     const n = new Notification(`입력 대기: ${s.name}`, { body: noteBody(s, workStart.get(s.sessionId), '세션이 입력을 기다립니다'), silent: typeof ccmySoundOn === 'function' && ccmySoundOn() && LOOK.ccmy !== 'off' });
@@ -635,6 +635,8 @@ function sessHead(scope, here, far, shown) {
   const live = shown.filter((s) => s.live).length;
   $('#sess-sum').textContent = `${shown.length}개${live ? ` · 실행 중 ${live}` : ''}`;
 }
+// 예약이 만든 세션은 예약 창의 기록에 있다: 목록에는 답을 기다리거나 탭으로 연 것만 (찾기에는 모두)
+const schedQuiet = (s) => s.sched && !needsInput(s) && !S.tabs.includes(s.sessionId);
 function renderSessionList() {
   const list = $('#session-list');
   list.replaceChildren();
@@ -654,7 +656,7 @@ function renderSessionList() {
   const by = {};
   const q = (S.sessFilter || '').toLowerCase();
   const match = (s) => !q || `${s.name} ${s.cwd} ${s.profile || ''} ${s.state || ''} ${s.status || ''} ${s.job?.needs || s.job?.detail || ''}`.toLowerCase().includes(q);
-  const found = S.sessions.filter(match), far = found.filter(isAway).length, scope = S.sessions.some(isAway) ? sessScope() : 'all';
+  const found = S.sessions.filter((s) => match(s) && (q || !schedQuiet(s))), far = found.filter(isAway).length, scope = S.sessions.some(isAway) ? sessScope() : 'all';
   const shown = scope === 'all' ? found : found.filter((s) => isAway(s) === (scope === 'remote')), ids = new Set(shown.map((s) => s.sessionId)), kids = new Map(); // maker → the sessions it made (ccm-send new), in the list
   for (const s of shown) if (s.madeById && s.madeById !== s.sessionId && ids.has(s.madeById)) { if (!kids.has(s.madeById)) kids.set(s.madeById, []); kids.get(s.madeById).push(s); }
   const nested = new Set([...kids.values()].flat().map((s) => s.sessionId));
@@ -676,7 +678,7 @@ function drawHome() { // redrawn at every refresh: the scroll and the focused ro
 }
 // no tab open: what waits, what runs, what was last touched
 function homeView() {
-  const all = [...S.sessions].sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
+  const all = S.sessions.filter((s) => !schedQuiet(s)).sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
   const needs = all.filter(needsInput), work = all.filter((s) => !needs.includes(s) && activity(s) === 'working'), rest = all.filter((s) => !needs.includes(s) && !work.includes(s)).slice(0, 8);
   const box = (title, rows) => rows.length ? el('section', {}, el('h2', {}, title, el('span', { text: String(rows.length) })), el('div', { class: 'home-list' }, ...rows.map((s) => sessionRow(s)))) : null;
   const title = needs.length ? `${needs.length}개 세션이 답을 기다립니다` : work.length ? `${work.length}개 세션이 작업 중입니다` : all.length ? '이어서 할 세션을 고르세요' : '첫 세션을 시작해 보세요';

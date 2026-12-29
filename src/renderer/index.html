@@ -36,6 +36,7 @@
     <button class="nav icon sq" id="btn-tree" data-tip="폴더 트리" aria-label="폴더 트리"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14M5.8 9h1.6M5.8 12h1.6"/></svg></button>
     <button class="nav icon sq" id="btn-stats" data-tip="통계" aria-label="통계"><svg viewBox="0 0 24 24"><path d="M5 19.5V12M12 19.5V5M19 19.5v-9"/></svg></button>
     <button class="nav icon sq" id="btn-memory" data-tip="메모리" aria-label="메모리"><svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M8 9.5h8M8 13h8M8 16.5h5"/></svg></button>
+    <button class="nav icon sq" id="btn-sched" data-tip="예약" aria-label="예약"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg></button>
     <div id="addr-wrap"><button id="addr" aria-haspopup="true" aria-expanded="false"></button><div id="addr-pop" hidden></div></div>
     <span id="addr-acts"></span><i class="tool-sep"></i>
     <button id="btn-only" class="icon sq" aria-label="CCMy 모드" data-tip="CCMy 모드로 · 터미널 없이 대화로만 일하는 화면 (왼쪽 아래 「Command 모드」 로 돌아옵니다)"><svg viewBox="0 0 24 24"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15A2.5 2.5 0 0 1 5 12.5z"/><path d="M12 7.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg></button>
@@ -206,6 +207,7 @@
     <div class="pa-ft"><span class="hint">쓰던 글은 닫아도 남습니다</span><button id="plan-ask-no">취소</button><button id="plan-ask-ok" class="primary"></button></div>
   </dialog>
   <dialog id="dlg-work" class="glass" aria-label="새 업무"></dialog> <!-- 업무 건 「새 업무」 (workmap.js wmNew) -->
+  <dialog id="dlg-sched" class="glass" aria-label="예약"></dialog> <!-- sched.js -->
   <dialog id="dlg-confirm" class="glass">
     <form method="dialog">
       <h3 id="confirm-title">확인</h3>
@@ -240,6 +242,7 @@
   <script src="family.js"></script>
   <script src="agents.js"></script>
   <script src="splitlay.js"></script>
+  <script src="schedwhen.js"></script>
   <script src="app.js"></script>
   <script src="termlook.js"></script>
   <script src="settings.js"></script>
@@ -262,6 +265,7 @@
   <script src="ccmy.js"></script>
   <script src="only.js"></script>
   <script src="room.js"></script>
+  <script src="sched.js"></script>
   <script src="onboard.js"></script>
 </body>
 </html>

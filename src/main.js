@@ -467,6 +467,7 @@ const ccmyDeps = {
   },
   discard: (sessionId) => win.webContents.executeJavaScript(`ccmyDiscard(${JSON.stringify(sessionId)})`), // discard_session :: 카드에서 확인한 뒤 (묻지 않고 지움)
   folderUsers: (dir, sessionId) => win.webContents.executeJavaScript(`ccmyFolderUsers(${JSON.stringify(dir)}, ${JSON.stringify(sessionId)})`),
+  schedAdd: (x) => sched.save(x),
   skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
@@ -751,10 +752,17 @@ async function archive(e, t, { by, reason, auto = false, quiet = false }) {
   if (win && !win.isDestroyed()) await win.webContents.executeJavaScript(`ccmArchived(${JSON.stringify(t.sessionId)})`).catch(() => {});
   return { ok: true };
 }
+// 예약 (src/schedule.js) :: DEV 는 「지금 실행」만 (시각이 되어도 시작하지 않음)
+const sched = require('./schedule').create({ file: path.join(app.getPath('userData'), 'schedules.json'), data, auto: !NO_AUTO, changed: () => send('sched:changed'), alert: (a) => send('sched:alert', a),
+  isOpen: (id) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`S.tabs.includes(${JSON.stringify(id)}) || ONLY.view === ${JSON.stringify(id)}`).catch(() => true) : false) });
+ipcMain.handle('sched:list', () => ({ list: sched.list(), auto: !NO_AUTO }));
+for (const f of ['save', 'set', 'remove', 'run']) ipcMain.handle(`sched:${f}`, (_e, ...a) => sched[f](...a));
+app.whenReady().then(() => { const go = () => sched.tick().catch(() => {}); setInterval(go, 20000); powerMonitor.on('resume', () => setTimeout(go, 15000)); });
 const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };
 // what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {
-  const o = owns();
+  const o = owns(), sch = new Set(sched.started()); // 예약이 만든 세션 (sched)
+  for (const s of list) if (!s.machine && sch.has(s.short)) s.sched = true;
   for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.name && (s.provider === 'codex' || s.provider === 'agy')) s.name = e.name; /* Codex · agy name a session by its first prompt: the name it was made with */ if (!s.machine && s.kind !== 'background' && tabProfile(s.profile)) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }

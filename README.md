@@ -604,6 +604,15 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   That PC's own CCM, starting with both features off, leaves a `ccm-send` / `ccm-show` the host wrote (`ccmsend.hostOwned`: the
   wrapper runs a file in `~/.ccm-host`); and while connected the host watches each profile's `skills` folder (`fs.watch`, no
   polling) and writes back whichever of the two goes missing (e.g. that CCM's own copy, removed when its features go off).
+- **예약** (12/29, clock icon · CCMy 모드 「예약」): a Claude background session started at a set time on this PC (한 번 · 매일 · 평일 ·
+  매주 · 매월). `src/schedule.js` checks, stores (`schedules.json` in userData), starts and watches it (a tick every 20 s, only while
+  CCM is on; what was missed runs once at the next start); `renderer/schedwhen.js` works out the times for both sides,
+  `renderer/sched.js` is the window (list · form · 실행 기록). 읽고 보고만 = `--permission-mode dontAsk --tools Read,Grep,Glob,WebSearch
+  --strict-mcp-config`: no tool to write or run with, so the git state and the last 8 days' commits are put into the prompt.
+  파일 수정 허용 = `acceptEdits`: other commands ask, and the run waits (답 기다림). Skipped while the last run still works (or, with
+  file edits, waits) or over the usage limit; stopped after 30 minutes; off after 3 failures in a row. A finished run's process is
+  stopped 5 minutes later unless its tab is open. Its sessions stay out of the session list (`s.sched`, `schedQuiet`) but are found by
+  search. CCMy `schedule_task` makes one by its confirm card. DEV never starts one by itself. Claude's default profile only.
 - **원격 PC** (실험 기능 `remote`, 설정 › 연결 › 원격 PC) — another PC's sessions in this app, running on that PC. `src/machines.js`
   keeps one ssh connection per registered PC (`<userData>/machines.json`: name + `user@host` or an ssh-config alias;
   BatchMode key auth, ControlMaster `~/.ssh/ccm-%C` shared with the terminals) and copies `src/data.js` + `src/ccmshow.js` + `src/host.js` to
