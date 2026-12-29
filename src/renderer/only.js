@@ -200,7 +200,7 @@ function onlyFrom(text) {
 const ONLY_MAKE = /\n*\((도표 · [^:\n]+?) :: [^\n]*\)[ \t]*(?=\n|$)/; // what 「도표 만들기」 adds under the request (onlyStart)
 const ONLY_SYS = /<(system-reminder|task-notification|command-[a-z-]+|local-command-[a-z-]+)>[\s\S]*?<\/\1>/g;
 const ONLY_TOOL = { Bash: '명령', Read: '파일 읽기', Edit: '파일 고치기', MultiEdit: '파일 고치기', Write: '파일 고치기', Grep: '찾기', Glob: '찾기', WebSearch: '웹 찾기', WebFetch: '웹 읽기', Agent: '도우미', Task: '도우미' };
-const onlyShown = (text) => text.replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').replace(ONLY_MAKE, '\n($1)').trim(); // a path pasted into the terminal becomes [Image #1]
+const onlyShown = (text) => runShown(text).replace(ONLY_PIC, (_, l) => `\n(사진 ${l.trim().split('\n').length}장)`).replace(/\[Image #\d+\]\s*/g, '').replace(/\n*\[사진\]\s*$/, '').replace(ONLY_MAKE, '\n($1)').trim(); // a path pasted into the terminal becomes [Image #1]
 // what the user said: its pictures small under the words (main.js shots:thumb — files of this PC's own shots folder; one on another PC
 // or gone stays the count 「(사진 n장)」). A slot has its size before the picture comes, so nothing moves. Pressed: large, in the browser pane
 const ONLY_TH = new Map(); // path → Promise<{ url, width, height } | null>
@@ -280,10 +280,12 @@ async function onlyLoad() {
     const key = `${total}:${ONLY.pend?.at || ''}:${!!ONLY.pend?.sending}:${got}`; if (key === ONLY.n) return; // nothing new: leave the scroll and any open line alone
     const open = new Set([...th.querySelectorAll('details[open]')].map((d) => d.dataset.i)), top = box.scrollTop;
     ONLY.n = key;
-    const rows = blocks.map((b) => b.from ? el('div', { class: 'o-from' }, el('div', { class: 'o-from-head' }, svgIcon(b.from.kind === '알림' ? ICON.bell : ICON.tab), b.from.kind === '알림' ? `${b.from.from} 알림` : `${b.from.from} 세션이 보낸 ${b.from.kind}`), el('div', { class: 'o-from-body', tabindex: '0', text: b.from.text })) : b.me ? onlyMe(b) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, mdBody(b.say), forkBtn(s, b.uuid))
+    const f = document.activeElement, keep = th.contains(f); // before the rows: making them already moves a running terminal
+    const rows = blocks.map((b) => b.from ? el('div', { class: 'o-from' }, el('div', { class: 'o-from-head' }, svgIcon(b.from.kind === '알림' ? ICON.bell : ICON.tab), b.from.kind === '알림' ? `${b.from.from} 알림` : `${b.from.from} 세션이 보낸 ${b.from.kind}`), el('div', { class: 'o-from-body', tabindex: '0', text: b.from.text })) : b.me ? onlyMe(b) : b.note ? el('div', { class: 'o-dim', text: b.note }) : b.say ? el('div', { class: 'ccmy-msg' }, runBlocks(mdBody(b.say), `${id}:${b.i}`, s, (text) => onlySend(id, text, [])), forkBtn(s, b.uuid))
       : el('details', { class: 'o-acts', 'data-i': String(b.i), ...(open.has(String(b.i)) ? { open: '' } : {}) }, el('summary', { text: onlyActs(b.acts) }), ...b.acts.map((t) => el('div', { text: `${t.name} · ${t.text}` }))));
     if (ONLY.pend) rows.push(...onlyPend()); else if (got) rows.push(onlySent('세션이 받음'));
     th.replaceChildren(...(rows.length ? rows : [el('div', { class: 'o-dim', text: '아직 대화가 없습니다' })]));
+    if (keep && f.isConnected) f.focus({ preventScroll: true }); // typing in a command's terminal (runcmd.js)
     box.scrollTop = stick ? box.scrollHeight : top;
   } finally { if (ONLY.loading === id) ONLY.loading = null; }
 }

@@ -180,7 +180,7 @@ const profiles = () => [...M.values()].filter((m) => m.status === 'online' && m.
   id: p.id === 'default' ? `@${m.name}` : `@${m.name}/${p.id}`, name: p.id === 'default' ? m.name : `${m.name}/${p.name}`, dir: `${m.target}:${p.dir}`, model: p.model, remote: true,
 })));
 // 터미널 · 셸 패널 :: 그 PC 에서 ssh -tt 로. 원격 프로필이 아니면 null
-function ptySpec(profile, args, cwd, shell) {
+function ptySpec(profile, args, cwd, shell, run) {
   const h = byProfile(profile), m = h && M.get(h.name);
   if (!h) return null;
   if (!m?.info) throw new Error(`원격 PC ${h.name} 에 연결되어 있지 않습니다`);
@@ -188,7 +188,7 @@ function ptySpec(profile, args, cwd, shell) {
   const exe = cli ? bins[h.profile] : m.info.claude;
   if (!shell && !exe) throw new Error(`원격 PC ${h.name} 에서 ${h.profile} 실행 파일을 찾지 못했습니다`);
   const env = [`PATH=${q(m.info.path)}`, ...(p && p.id !== 'default' ? [`CLAUDE_CONFIG_DIR=${q(p.dir)}`] : [])].join(' ');
-  const cmd = `${cwd ? `cd ${q(cwd)} 2>/dev/null; ` : ''}exec env ${env} ${shell ? '"$SHELL" -l' : [exe, ...args].map(q).join(' ')}`;
+  const cmd = `${cwd ? `cd ${q(cwd)} ${run ? '|| exit 1' : '2>/dev/null'}; ` : ''}exec env ${env} ${shell ? `"$SHELL" ${run ? `-lic ${q(run)}` : '-l'}` : [exe, ...args].map(q).join(' ')}`;
   return { bin: SSH, args: ['-tt', ...dest(m), cmd] };
 }
 

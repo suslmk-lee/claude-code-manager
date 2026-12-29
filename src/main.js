@@ -341,16 +341,16 @@ ipcMain.handle('source:open', (_e, { cwd, loc }) => new Promise((resolve) => {
 // One `claude attach` client per background session, shared by the terminal tab and by chat-tab sends.
 const attachPtys = new Map(); // session short id → ptyId
 const ptyLast = new Map();    // ptyId → { at, sawPrompt }
-function openPty(args, cwd, cols, rows, shell = false, profile) {
+function openPty(args, cwd, cols, rows, shell = false, profile, run = '') { // run: one command the user pressed 실행 for, in their own login shell
   const id = nextPty++;
   const L = data.launcher(profile, { launch: true }); // the session's profile: its config dir (and launcher) — a shell inherits it too
   const tool = ({ codex, agy }[profile] || data.linkedCli(profile))?.bin; // Codex · agy 탭 (src/codex.js · src/agy.js)
   let exe = tool ? tool() : L.bin, spawnArgs;
   if (profile === 'codex' && !shell && exe) args = [...codex.skillDescArgs(), ...(data.trusts(cwd || '', { up: true }) ? codex.trustArgs(cwd) : []), ...args]; // its model sees what each skill is for (ccm-browser)
   if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);
-  const away = machines.ptySpec(profile, args, cwd, shell); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
+  const away = machines.ptySpec(profile, args, cwd, shell, run); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
   if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
-  else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', ['-l']]; } // the user's own shell, login so PATH/aliases load
+  else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', run ? ['-lic', run] : ['-l']]; } // the user's own shell, login so PATH/aliases load
   else if (isWin && /\.(cmd|bat)$/i.test(exe)) { args = ['/c', exe, ...args]; exe = process.env.ComSpec || 'cmd.exe'; } // ConPTY can't launch scripts directly
   const p = pty.spawn(exe, spawnArgs || args, {
     name: 'xterm-256color', cols: cols || 120, rows: rows || 40,
@@ -363,10 +363,15 @@ function openPty(args, cwd, cols, rows, shell = false, profile) {
   ptyLast.set(id, { at: Date.now(), sawPrompt: false });
   if (args[0] === 'attach') attachPtys.set(args[1], id);
   p.onData((d) => { const m = ptyLast.get(id); if (m) { m.at = Date.now(); if (d.includes('❯')) m.sawPrompt = true; } send('pty:data', { id, data: d }); });
-  p.onExit(({ exitCode }) => { livePtys.delete(p); ptys.delete(id); cliPtys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode }); });
+  p.onExit(({ exitCode, signal }) => { livePtys.delete(p); ptys.delete(id); cliPtys.delete(id); ptyLast.delete(id); for (const [k, v] of attachPtys) if (v === id) attachPtys.delete(k); send('pty:exit', { id, code: exitCode, signal }); });
   return id;
 }
-ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile, name }) => {
+ipcMain.handle('pty:open', async (_e, { args = [], cwd, cols, rows, shell, profile, name, run }) => {
+  if (run) { // 답변의 명령 실행 (renderer/runcmd.js): never in another folder than the card showed (openPty falls back to home)
+    if (isWin) throw new Error('Windows 에서는 아직 쓸 수 없습니다');
+    if (!cwd || (!machines.byProfile(profile) && !fs.existsSync(cwd))) throw new Error(`폴더가 없습니다 (${cwd || '정해지지 않음'})`);
+    return openPty([], cwd, cols, rows, true, profile, String(run).includes('\n') ? `set -e\n${run}` : String(run)); // several lines: stop at the first that fails. shortcut: sh · bash · zsh; fish prints an error for it and goes on
+  }
   if (shell) return openPty([], cwd, cols, rows, true, profile); // plain shell in the session's folder (the 셸 panel)
   if (args[0] === '--resume' && machines.byProfile(profile)) { // 원격 PC 의 꺼진 세션: 그 PC 의 데몬에서 켜고 붙는다 (ssh 안의 대화형 claude 는 그 Mac 키체인 로그인을 못 읽음)
     const short = String(args[1]).slice(0, 8); // 멈춘 백그라운드 세션은 그 자리에서 (respawn: 같은 세션), 아니면 --bg --resume (폰 원격 resume 과 같은 순서)

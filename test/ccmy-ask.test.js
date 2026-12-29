@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '../src/renderer/ccmy.js'), 'utf8');
 function make() {
-  const sent = [], x = { CCMY: { msgs: [], briefs: [] }, sent, api: {}, Event: class {}, ccmyInput: { value: '쓰던 글', dispatchEvent() {} }, ccmyAtt: { list: [], clear() { this.list = []; } }, ccmyTo: [{ id: 'ab12', name: '기획안' }], ccmyToDraw() {}, ccmyPrompt: (t) => sent.push(t) };
+  const sent = [], x = { CCMY: { msgs: [], briefs: [] }, sent, api: {}, Event: class {}, ccmyInput: { value: '쓰던 글', dispatchEvent() {} }, ccmyAtt: { list: [], clear() { this.list = []; } }, ccmyTo: [{ id: 'ab12', name: '기획안' }], ccmyToDraw() {}, runShown: require('../src/renderer/runcmd.js').runShown, ccmyPrompt: (t) => sent.push(t) };
   vm.runInContext(`${src.slice(src.indexOf('async function ccmyAsk('), src.indexOf('function ccmyReset('))}\nthis.ask = ccmyAsk;`, vm.createContext(x)); return x;
 }
 test('a quick question: the draft, its pictures and its session stay', async () => {
