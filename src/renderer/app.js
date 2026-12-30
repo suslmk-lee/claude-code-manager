@@ -273,6 +273,7 @@ function renderVersionBar() {
 const loadTabs = () => { try { return JSON.parse(localStorage.getItem('openTabs')); } catch { return null; } };
 const saveTabs = () => { if (S.booted) try { localStorage.setItem('openTabs', JSON.stringify({ tabs: S.tabs, held: [...S.held, ...S.tabs.flatMap((id, at) => { const machine = S.sessions.find((s) => s.sessionId === id)?.machine; return machine ? [{ id, at, machine }] : []; })], sel: S.sel, groups: S.groups, paneShells: [...S.paneShells] })); } catch { /* fine */ } };
 function renderTabs() {
+  if (S.dragTab) { renderTabs.late = true; return; } // a tab is being dragged: its strip stays as it is until it is let go (tabdrag.js)
   arcStrips();
   { const seen = new Set(); S.tabs = S.tabs.filter((id) => !seen.has(id) && seen.add(id)); } // one tab per session, whatever path added it
   for (const g of S.groups) { // each group's tabs sit together, in pane order, where its first tab was
@@ -285,22 +286,15 @@ function renderTabs() {
   if (S.sel !== renderTabs.sel) { renderTabs.sel = S.sel; renderTabs.at = Date.now(); }
   const just = Date.now() - (renderTabs.at || 0) < 250; // just chosen: its background fades in (a re-render inside that window keeps the class)
   const shown = S.tabs.map((id) => all.find((s) => s.sessionId === id)).filter(Boolean);
-  // a tab dragged onto a group joins it (협업 모드: no drag-in, a session needs the team's tools)
-  const takes = (g) => !groupTeam(g) && S.dragTab && !g.ids.includes(S.dragTab) && g.ids.length < SPLIT_MAX;
   const open = curG() || (S.groups.includes(S.gLast) ? S.gLast : S.groups[0]); S.gLast = open; // the group shown, else the last one: unfolded
   const folded = new Set([...fam.values()].flat()), forkName = forkLabels(shown.filter((s) => !folded.has(s.sessionId)).map((s) => ({ id: s.sessionId, name: s.name, from: s.fork && s.madeById })));
   const els = shown.map((s) => {
     const st = activity(s), g = gOf(s.sessionId);
     const n = S.tabs.indexOf(s.sessionId) + 1;
-    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : '') + (forkName.has(s.sessionId) ? ' fk' : ''), draggable: 'true', 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
+    const t = el('div', { class: 'tab glass' + (s.sessionId === S.sel && S.view === 'sessions' ? ' active' + (just ? ' just' : '') : '') + (S.unseen.has(s.sessionId) || fresh(s) ? ' hot' : '') + (g ? ' paired' : '') + (isAway(s) ? ' away' : '') + (s.madeBy ? ' sub' : '') + (forkName.has(s.sessionId) ? ' fk' : ''), 'data-id': s.sessionId, 'data-tip': isAway(s) ? `원격 PC ${s.machine || s.profile.slice(1)} 의 세션` : null,
       // a cut-off name drifts to show the rest while hovered
       onmouseenter: (e) => { const l = e.currentTarget.querySelector('.label'); const over = l.scrollWidth - l.clientWidth; if (over > 4) { l.style.setProperty('--shift', `-${over}px`); l.style.setProperty('--dur', `${Math.max(2.5, over / 30)}s`); l.classList.add('marquee'); } else l.classList.remove('marquee'); }, 'data-tip': `${forkName.has(s.sessionId) ? `${s.name}\n` : ''}${n <= 9 ? `${kbd('⌘' + n)} · ` : ''}${shortPath(s.cwd)}\n${s.job?.needs || s.job?.detail || ''}`.trim(), onclick: (e) => (e.altKey ? peekSession(s.sessionId) : openSession(s.sessionId)), oncontextmenu: (e) => showCtx(e, s),
-      // drag to reorder: native HTML5 DnD; the half of the target the pointer is over decides before/after
-      ondragstart: (e) => { S.dragTab = s.sessionId; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.sessionId); setTimeout(() => t.classList.add('dragging')); },
-      ondragover: (e) => { if (!S.dragTab || S.dragTab === s.sessionId || (g && takes(g))) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); const after = e.clientX > r.left + r.width / 2; t.classList.toggle('drop-after', after); t.classList.toggle('drop-before', !after); },
-      ondragleave: () => t.classList.remove('drop-before', 'drop-after'),
-      ondrop: (e) => { if (g && takes(g)) return; e.preventDefault(); e.stopPropagation(); moveTab(S.dragTab, s.sessionId, t.classList.contains('drop-after')); },
-      ondragend: () => { S.dragTab = null; $('.drop-spot')?.remove(); renderTabs(); } },
+      onpointerdown: (e) => tabPress(e, s), ondragstart: (e) => e.preventDefault() }, // drag: tabdrag.js (the logo's own picture drag kept out)
       subTwig(s),
       tabIcon(s, st, n),
       el('span', { class: 'label' }, el('span', { class: 'txt', text: forkName.get(s.sessionId) || s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
@@ -317,10 +311,7 @@ function renderTabs() {
     const gt = groupTeam(g), fold = g !== open, see = () => openSession(g.ids.includes(S.sel) ? S.sel : mem[0].sessionId); // 협업 모드: the team's colour, its × ends the team
     const label = gt ? '협업' : S.groups.length > 1 || g.name ? gName(g) : null, wait = mem.some((x) => S.unseen.has(x.sessionId)), done = mem.some((x) => fresh(x));
     return el('div', { class: 'tgroup' + (gt ? ' team' : '') + (fold ? ' fold' + (wait ? ' ask' : done ? ' done' : '') : '') + (S.view === 'sessions' && g.ids.includes(S.sel) ? ' on' : ''), style: g.color && !gt ? `--acc:${g.color}` : null,
-      // another tab dragged onto it joins as the last pane (up to four); a full group takes no drop on its own frame
-      ondragover: (e) => { if (!S.dragTab) return; e.stopPropagation(); if (!takes(g)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; e.currentTarget.classList.add('drop-in'); },
-      ondragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-in'); },
-      ondrop: (e) => { if (!takes(g)) return; e.preventDefault(); e.stopPropagation(); const id = S.dragTab; S.dragTab = null; addSplit(id, g); } },
+      'data-g': S.groups.indexOf(g) }, // a tab dragged onto it joins as the last pane (tabdrag.js)
       el('span', { class: 'gicon', 'data-tip': fold ? `${gName(g)} · 누르면 이 묶음을 봅니다\n${mem.map((x) => `· ${x.name}${S.unseen.has(x.sessionId) ? ' — 입력 대기' : fresh(x) ? ' — 완료' : ''}`).join('\n')}` : gt ? `협업 · ${gt.name} · 누르면 팀 기록 (누가 누구에게 무엇을)` : '나란히 보기 · 누르면 이 묶음을 봅니다 · 오른쪽 클릭: 이름 · 색 · 풀기 · 다른 탭을 끌어 놓으면 묶음에 들어갑니다',
         onclick: () => (fold || !gt ? see() : api.teamLog(gt.id)), oncontextmenu: gt ? null : (e) => groupCtx(e, g, see) },
       // folded: each window's status dot (the one its tab has) in place of a count, so a question or a finished job shows from here
@@ -401,10 +392,6 @@ function updateTabArrows() {
 }
 {
   const strip = $('#tabs');
-  for (const z of [strip, $('header .spacer')]) { // the empty run after the last tab, inside the strip or past it
-    z.ondragover = (e) => { if (S.dragTab) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
-    z.ondrop = (e) => { e.preventDefault(); if (S.dragTab) moveTab(S.dragTab, S.tabs[S.tabs.length - 1], true); };
-  }
   strip.onwheel = (e) => { if (!e.deltaX && e.deltaY) strip.scrollLeft += e.deltaY; }; // mouse wheel scrolls the strip sideways
   strip.onscroll = updateTabArrows;
   new ResizeObserver(updateTabArrows).observe(strip);
@@ -512,33 +499,22 @@ function setGroup(ids, g = curG(), layout) { // the panes of group g (null: a ne
   renderTabs(); renderDetail();
 }
 const addSplit = (id, g = curG()) => setGroup(g ? [...g.ids.filter((x) => x !== id), id] : [S.sel, id], g); // joins as the last pane
-// a tab dragged over the terminals: what dropping it here makes, shown as the place it would take; { no } says why not
-function dropPlan(e, pane) {
-  const from = S.dragTab, col = e.target.closest?.('.split-col'), to = col ? col.dataset.id : S.sel; if (!from || !to || from === to) return null;
+// tab `from` over the terminals at x, y: what letting go here makes and the place it would take; { no } says why not. at: the places as measured
+// (tabdrag.js), was: the plan shown now
+function dropPlan(from, x, y, at, was) {
   const g = curG(), ids = groupSessions()?.map((s) => s.sessionId) || [S.sel]; // only the panes on screen
+  if (ids.length < 2 && from === S.sel) return { no: '지금 보고 있는 세션입니다. 다른 탭을 끌어 오세요' };
   if (groupTeam(g) || teamOf(from)) return { no: '협업 묶음은 끌어서 바꿀 수 없습니다' };
   if (!ids.includes(from) && (g?.ids.length || 1) >= SPLIT_MAX) return { no: `나란히 보기는 ${SPLIT_MAX}개까지입니다` };
-  const r = (col || pane).getBoundingClientRect(), side = sideAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-  const plan = side || (ids.includes(from) && ids.length > 2) ? dropOn(ids, zOf().layout, from, to, side) : null;
-  return plan && { ...plan, cell: cellsOf(plan.layout, plan.ids.length, g ? zOf().sizes : sizesOf())[plan.ids.indexOf(from)] };
+  const far = ({ r }) => Math.max(r.left - x, x - r.right, 0) + Math.max(r.top - y, y - r.bottom, 0), col = at.cols.reduce((a, c) => (!a || far(c) < far(a) ? c : a), null); // over a gap: the nearest pane
+  const to = col ? col.id : S.sel, r = col ? col.r : at.r; if (from === to) return null;
+  const side = sideAt((x - r.left) / r.width, (y - r.top) / r.height, was?.to === to ? was.side : null), plan = dropOn(ids, zOf().layout, from, to, side);
+  return plan && { ...plan, to, side, cell: cellsOf(plan.layout, plan.ids.length, g ? zOf().sizes : sizesOf())[plan.ids.indexOf(from)] };
 }
-function dropPane(pane) {
-  const clear = () => pane.querySelector('.drop-spot')?.remove();
-  pane.addEventListener('dragover', (e) => {
-    if (!S.dragTab) return;
-    const p = dropPlan(e, pane); if (!p) return clear();
-    e.preventDefault(); e.dataTransfer.dropEffect = p.no ? 'none' : 'move';
-    let d = pane.querySelector('.drop-spot'); if (!d) pane.append(d = el('div', { class: 'drop-spot' }));
-    const [x, y, w, h] = p.cell || [0, 0, 1, 1]; d.classList.toggle('no', !!p.no); d.textContent = p.no || '';
-    Object.assign(d.style, { left: `calc(${x * 100}% + 6px)`, top: `calc(${y * 100}% + 6px)`, width: `calc(${w * 100}% - 12px)`, height: `calc(${h * 100}% - 12px)` });
-  });
-  pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget)) clear(); });
-  pane.addEventListener('drop', (e) => {
-    if (!S.dragTab) return;
-    e.preventDefault(); const p = dropPlan(e, pane), g = curG(), id = S.dragTab; clear(); S.dragTab = null; if (!p || p.no) return;
-    S.picker = false; S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
-    setGroup([...p.ids, ...(g?.ids || []).filter((x) => !p.ids.includes(x))], g, p.layout); // a pane waiting for its 원격 PC stays in the group
-  });
+function dropTo(id, p) {
+  const g = curG();
+  S.picker = false; S.sel = id; S.unseen.delete(id); if (freshDone.delete(id)) renderSessBtn();
+  setGroup([...p.ids, ...(g?.ids || []).filter((x) => !p.ids.includes(x))], g, p.layout); // a pane waiting for its 원격 PC stays in the group
 }
 const dropSplit = (id) => { const g = gOf(id); setGroup(g.ids.filter((x) => x !== id), g); };
 // 협업 모드 (src/team.js): a team is the group — lead first, in the team's order (the numbers its tools use). The selected tab's team
@@ -931,7 +907,6 @@ function renderDetail() {
     usageStrip(), typeof planBtn === 'function' ? planBtn(s) : null, shellToggleBtn()); // 편성 (squad.js)
   const pane = el('div', { class: 'pane' + (S.tab === 'terminal' ? ' term' : '') });
   const squad = el('div', { id: 'squad' }); squad.hidden = true; // 편대: 이 세션이 맡긴 하위 세션 카드 (squad.js)
-  if (S.tab === 'terminal') dropPane(pane);
   sec.replaceChildren(squad, tabs, pane); // the session head lives in the tool row now (renderAddr)
   if (typeof renderSquad === 'function') renderSquad(true);
   moveIn(tabs.querySelector('.seg'), pane, s);
@@ -2112,6 +2087,7 @@ function brButton(s) {
 // ---------- live updates ----------
 let refreshing = null, refreshAgain = false; // changes that come while the list is being read make one more read, not one each
 function refreshSessions() {
+  if (S.dragTab) return; // asked again when the tab is let go (tabdrag.js)
   if (refreshing) { refreshAgain = true; return; }
   refreshing = loadSessions(true).catch((e) => console.error(e)).finally(() => { refreshing = null; if (refreshAgain) { refreshAgain = false; refreshSessions(); } });
 }

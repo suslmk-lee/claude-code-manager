@@ -117,7 +117,8 @@ header button.sq { width:calc(1.3em + 12px); height:calc(1.3em + 12px); padding:
 #tabs .tic.fresh::before { background:var(--ok); }
 @keyframes tic-strip { to { transform:translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { #tabs .tic::before, #tabs .tic .arc::before { animation:none !important; } }
-.tab.dragging { opacity:.35; }
+.tab.dragging { opacity:.35; } body.tab-drag, body.tab-drag * { cursor:grabbing !important; user-select:none; } body.tab-drag webview { pointer-events:none; }
+.tab-ghost { position:fixed; z-index:9999; left:0; top:0; display:flex; align-items:center; gap:7px; max-width:220px; padding:6px 11px; border:1px solid var(--acc); border-radius:8px; background:var(--panel); color:var(--fg); font-size:12.5px; box-shadow:0 6px 18px rgba(0,0,0,.35); pointer-events:none; will-change:transform; contain:layout paint style; } .tab-ghost img { width:16px; height:16px; border-radius:4px; } .tab-ghost span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tab.drop-before { box-shadow:-3px 0 0 var(--acc); }
 .tab.drop-after { box-shadow:3px 0 0 var(--acc); }
 .tab { display:flex; align-items:center; gap:6px; padding:5px 8px 5px 10px; border:1px solid var(--line); border-radius:6px; background:var(--tab); color:var(--dim); cursor:pointer; white-space:nowrap; flex:0 1 auto; min-width:100px; max-width:200px; font-size:12.5px; } /* shrink to 100px (half) before the strip starts scrolling */
@@ -246,7 +247,7 @@ body.resizing { cursor:ns-resize; user-select:none; }
 .pane.term.split { display:grid; gap:6px; grid-auto-rows:minmax(0, 1fr); position:relative; overflow:hidden; } /* tracks come from S.sizes (inline) */
 .pane.term.split.lay-tile.n3 > .split-col:first-child { grid-row:span 2; } /* one tall pane + two stacked */
 .pane.term.split.lay-flip > .split-col:nth-child(2) { grid-area:2 / 1; } .pane.term.split.lay-flip > .split-col:nth-child(3) { grid-area:1 / 2 / span 2; } /* the tall one on the right */
-.pane.term { position:relative; } .drop-spot { position:absolute; z-index:6; box-sizing:border-box; display:grid; place-items:center; pointer-events:none; border:2px solid var(--acc); border-radius:8px; background:color-mix(in srgb, var(--acc) 20%, transparent); color:var(--fg); font-weight:600; transition:left .12s, top .12s, width .12s, height .12s; } /* where a dragged tab would go */
+.pane.term { position:relative; } .drop-spot { position:absolute; z-index:6; box-sizing:border-box; display:grid; place-items:center; pointer-events:none; contain:layout paint style; border:2px solid var(--acc); border-radius:8px; background:color-mix(in srgb, var(--acc) 20%, transparent); color:var(--fg); font-weight:600; transition:left .1s ease-out, top .1s ease-out, width .1s ease-out, height .1s ease-out; } /* where a dragged tab would go */
 .drop-spot.no { border:1px dashed var(--dim); background:color-mix(in srgb, var(--bg) 78%, transparent); } @media (prefers-reduced-motion: reduce) { .drop-spot { transition:none; } }
 .split-col { position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:6px; padding:0 4px 4px; overflow:hidden; }
 .split-col.on { border-color:var(--gc, var(--acc)); } /* the active pane: header, shell and browser follow it */

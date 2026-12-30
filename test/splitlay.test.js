@@ -22,4 +22,4 @@ test('a pane already here trades places; two turn as dropped', () => {
   assert.deepEqual(dropOn(['a', 'b'], 'tile', 'a', 'b', 'down'), { ids: ['b', 'a'], layout: 'rows' });
   assert.equal(dropOn(['a'], 'tile', 'a', 'a', 'left'), null);
 });
-test('sideAt', () => { assert.deepEqual([[0.1, 0.5], [0.9, 0.4], [0.5, 0.1], [0.4, 0.95], [0.5, 0.55]].map(([x, y]) => sideAt(x, y)), ['left', 'right', 'up', 'down', null]); });
+test('sideAt', () => { assert.deepEqual([[0.1, 0.5], [0.9, 0.4], [0.5, 0.1], [0.4, 0.95], [0.5, 0.55]].map(([x, y]) => sideAt(x, y)), ['left', 'right', 'up', 'down', 'down']); assert.equal(sideAt(0.52, 0.55, 'right'), 'right'); assert.equal(sideAt(0.5, 0.7, 'right'), 'down'); }); // the side shown stays until another is clearly nearer

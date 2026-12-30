@@ -29,11 +29,10 @@ function dropOn(ids, layout, from, to, side) {
   if (flat) return { ids: i ? [p, q, a, b] : [a, b, p, q], layout: 'tile' };
   return { ids: (l === 'flip' ? i < 2 : !i) ? [a, p, b, q] : [p, a, q, b], layout: 'tile' };
 }
-// the edge a point (fractions of the pane) is nearest to; the middle is none
-function sideAt(fx, fy) {
-  const dx = fx - 0.5, dy = fy - 0.5;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.14) return null;
-  return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+// the edge a point (fractions of the pane) is nearest to; the one shown now (was) stays until another is clearly nearer, or it would flicker on the diagonals
+function sideAt(fx, fy, was) {
+  const near = { left: 0.5 - fx, right: fx - 0.5, up: 0.5 - fy, down: fy - 0.5 }, best = Object.keys(near).reduce((a, b) => (near[b] > near[a] ? b : a));
+  return was && near[was] > near[best] - 0.08 ? was : best;
 }
 const splitlay = { layoutsOf, layoutOn, cellsOf, dropOn, sideAt };
 if (typeof module !== 'undefined') module.exports = splitlay; else Object.assign(globalThis, splitlay);
