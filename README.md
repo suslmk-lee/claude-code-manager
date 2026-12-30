@@ -323,7 +323,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   may be new (`folderFor`): a bare name goes right under the first workspace root, a new absolute path only inside the home
   folder with its parent there; the card says 새로 만듦, and it is made on the click. The card (`plancard.js`, shared with 업무 등록 below) asks ① 모델 (for this session only)
   ② 이름 · 폴더 ③ 할 일, all editable: the task text carries no name or path, CCM attaches the final ones under it when it starts (`ccmy.js` startPlan · withInfo), so
-  changing the folder cannot contradict the text; a leftover old folder name in the text is pointed out with a button that swaps it (`pcSwap`). A folder Claude Code does not trust yet but
+  changing the folder cannot contradict the text; a leftover old folder name in the text is pointed out with a button that swaps it (`pcSwap`).
+  A new app with no name yet: CCMy passes `names` (up to ten candidates, those already taken dropped by `freeNames`) and both cards start with 「이름부터 정해 주세요」 (`pcNames`): pick one, type one (its folder name is romanized),
+  or 「나중에 정하기」 for the working name; nothing can be made before that. A folder Claude Code does not trust yet but
   trusts one above (the workspace) starts as a CCM tab whose trust question CCM answers (`tabSession`, trustGate's rule). With 업무 건 on, only company work (고객 ·
   협력사 · 제품) goes through `register_work` into `biz/`; a personal project, study or experiment starts as a plain folder.
   `discard_session` undoes a start that went wrong: only while the session's folder holds no file (empty subfolders and a

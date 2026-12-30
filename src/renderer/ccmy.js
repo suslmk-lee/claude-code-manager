@@ -607,7 +607,7 @@ api.onCcmyEvent((m) => {
     CCMY.status = CCMY.turns.length ? '생각 중…' : '';
     if (m.is_error && !refused) CCMY.msgs.push({ who: 'error', text: '오류: ' + (m.result || m.subtype || '응답을 받지 못했습니다') });
     if (m.conv === 'event' && CCMY.eventN >= CCMY_EVENT_KEEP && !CCMY.turns.some((t) => t.conv === 'event')) { CCMY.eventN = 0; api.ccmyClose('event'); }
-  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' || m.kind === 'start' ? { plan: m.plan, start: m.start, opts: m.opts, inp: m.inp } : {}) });
+  } else if (m.type === 'confirm') CCMY.msgs.push({ who: 'confirm', id: m.id, kind: m.kind, name: m.name, sessionId: m.sessionId, text: m.text, state: 'ask', ...(m.kind === 'work' || m.kind === 'start' ? { plan: m.plan, start: m.start, opts: m.opts, inp: m.inp, names: m.names } : {}) });
   else if (m.type === 'work_done') { const { type, conv, ...r } = m; CCMY.msgs.push({ who: 'work', ...r, at: Date.now() }); } // 업무 등록 결과 카드 (renderer/workmap.js)
   else if (m.type === 'confirm_cancelled') { const c = CCMY.msgs.find((x) => x.who === 'confirm' && x.id === m.id); if (c) c.state = 'no'; }
   else if (m.type === 'error' || m.type === 'closed') { if (m.type === 'error') CCMY.msgs.push({ who: 'error', text: '오류: ' + m.message }); { const req = m.type === 'closed' ? CCMY.closing[m.conv] : 0, cut = req && Date.now() - req < 10000 ? req : 0; delete CCMY.closing[m.conv]; const old = (t) => t.conv === m.conv && !(cut && t.at > cut); // asked after a reset: belongs to the new conversation
@@ -689,6 +689,8 @@ function ccmyThreadRender() {
   const first = CCMY.newFrom ? ccmyThread.children[CCMY.msgs.indexOf(CCMY.newFrom)] : null;
   if (first) first.before(el('div', { class: 'ccmy-newline' }, el('span', { text: '새 메시지' })));
   ccmyThread.scrollTop = stick ? ccmyThread.scrollHeight : was;
+  const nm = stick && ccmyThread.offsetHeight && CCMY.msgs.find((m) => m.names && m.state === 'ask' && !m.seen); // 이름부터 정하는 카드: 끝이 아니라 그 칸이 보이게 (한 번만)
+  if (nm) { nm.seen = true; CCMY.stick = false; [...ccmyThread.querySelectorAll('.wmr-names')].at(-1)?.closest('.wmr').scrollIntoView({ block: 'start' }); }
 }
 // after a change under 설정 › CCMy: redraw the character everywhere; a new model starts a new conversation
 function ccmyApplyLook(modelChanged) {

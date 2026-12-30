@@ -299,4 +299,4 @@ async function unregister(pl) {
   return said;
 }
 
-module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, firstFile, unplan, unregister, FILE };
+module.exports = { read, create, items, parse, normRemote, template, plan, register, addRow, firstFile, unplan, unregister, FILE, SLUG };
