@@ -944,9 +944,11 @@ function askTrust(root, message, more = '') {
   return trustAsks.get(root);
 }
 // 작업 폴더 바꾸기 :: Claude Code's own /cd typed into the background session, which moves its record along; done when the session reports the new folder
-async function cdSession({ sessionId, dir }) {
+// ptyId: a Claude that runs in a tab's own terminal (no background session to attach to)
+async function cdSession({ sessionId, dir, ptyId }) {
   const find = async () => (await data.listSessions()).find((x) => x.sessionId === sessionId && !x.machine), s = await find();
-  if (!s || s.kind !== 'background' || s.provider || s.profile !== 'default') return { error: '이 PC 의 백그라운드 Claude 세션만 옮길 수 있습니다.' };
+  const tab = s?.kind !== 'background' && s?.live && ptys.has(ptyId);
+  if (!s || (s.kind !== 'background' && !tab) || s.provider || s.profile !== 'default') return { error: '이 PC 의 CCM 에서 실행 중인 Claude 세션만 옮길 수 있습니다.' };
   dir = String(dir || '').trim().replace(/(?<=[^\\/:])[\\/]+$/, '');
   if (!path.isAbsolute(dir) || /[\x00-\x1f]/.test(dir) || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { error: '그 폴더가 없습니다.' };
   const real = (d) => { try { return fs.realpathSync(d); } catch { return d; } }, there = (x) => !!x && real(x.cwd || '') === real(dir);
@@ -961,13 +963,14 @@ async function cdSession({ sessionId, dir }) {
     try {
       const m = await data.carryMemory({ sessionId, from: s.cwd, to: dir }); if (!m) return '';
       const list = (l) => l.map((n) => `\`${n}\``).join(' · ');
-      await sendToSession({ short: s.short, cwd: dir, profile: s.profile, text: `(알림) [CCM → ${s.name}] 사용자가 이 세션의 작업 폴더를 ${dir} 로 바꿨습니다. 앞으로 메모리는 \`${m.dir}\` 에 저장하고 색인도 그곳의 MEMORY.md 를 고치세요. 앞의 대화나 지침에 나오는 이전 메모리 폴더 \`${m.old}\` 에는 쓰지 마세요.${m.copied.length ? ` 이 세션의 메모리 ${m.copied.length}개는 새 폴더로 복사해 두었습니다: ${list(m.copied)}.` : ''}${m.kept.length ? ` 새 폴더에 같은 이름이 있어 복사하지 않은 것: ${list(m.kept)}.` : ''} 지금은 다른 일을 하지 말고 '확인' 이라고만 답하세요.` });
+      const text = `(알림) [CCM → ${s.name}] 사용자가 이 세션의 작업 폴더를 ${dir} 로 바꿨습니다. 앞으로 메모리는 \`${m.dir}\` 에 저장하고 색인도 그곳의 MEMORY.md 를 고치세요. 앞의 대화나 지침에 나오는 이전 메모리 폴더 \`${m.old}\` 에는 쓰지 마세요.${m.copied.length ? ` 이 세션의 메모리 ${m.copied.length}개는 새 폴더로 복사해 두었습니다: ${list(m.copied)}.` : ''}${m.kept.length ? ` 새 폴더에 같은 이름이 있어 복사하지 않은 것: ${list(m.kept)}.` : ''} 지금은 다른 일을 하지 말고 '확인' 이라고만 답하세요.`;
+      if (tab) { const p = ptys.get(id); p.write('\x1b[200~' + text + '\x1b[201~'); await sleep(120); p.write('\r'); } else await sendToSession({ short: s.short, cwd: dir, profile: s.profile, text });
       await sleep(s.live ? 500 : 3000);
       if (!s.live) for (const t0 = Date.now(); Date.now() - t0 < 60000 && (await find())?.status === 'busy'; await sleep(1000)); // it goes off again below: after it has read this
       return '';
     } catch (e) { return `폴더는 옮겼지만 메모리를 이어 주지 못했습니다: ${e.message}`; }
   };
-  let id = attachPtys.get(s.short), out = '', mine = !ptys.has(id);
+  let id = tab ? ptyId : attachPtys.get(s.short), out = '', mine = !ptys.has(id);
   try {
     for (let i = 0; mine; i++) { // a worker just respawned may refuse attach for a moment
       id = openPty(['attach', s.short], s.cwd, 140, 40, false, s.profile); out = ''; ptys.get(id).onData((d) => { out += d; });

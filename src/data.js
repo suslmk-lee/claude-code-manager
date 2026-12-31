@@ -200,9 +200,10 @@ async function readTailTitle(file, bytes = 65536) {
     await fh.read(buf, 0, buf.length, start);
     const out = {}; let spoke = false;
     for (const line of buf.toString('utf8').split(/\r?\n/)) {
-      if (!/"type":"(custom-title|ai-title|permission-mode|pr-link|assistant|user|continued-in)"/.test(line)) continue;
+      if (!/"type":"(custom-title|ai-title|permission-mode|pr-link|assistant|user|continued-in|relocated)"/.test(line)) continue;
       try {
         const d = JSON.parse(line);
+        if (d.type === 'relocated' && d.relocatedCwd) out.relocated = d.relocatedCwd; // /cd: the folder it works in from then on
         if (d.entrypoint === 'sdk-cli') out.sdkCli = true; // a `claude -p` run wrote here (Mate 팀앱 runs its sessions this way)
         if ((d.type === 'assistant' || d.type === 'user') && d.timestamp && !d.isSidechain && !(d.isCompactSummary && out.lastTs)) { spoke ||= !d.isCompactSummary; out.lastTs = Date.parse(d.timestamp); delete out.continuedIn; } // last conversation record (not file mtime, which attach/detach bumps); talking here again voids a hand-off. Nor its own compaction, which an idle session runs about 55 minutes after its last answer
         // Claude 의 마지막 답 첫 줄 (알림 본문, 12/5) :: 새 질문이 오면 그 앞의 답은 지난 일이라 지움 (도구 결과로 오는 user 기록은 질문이 아님)
@@ -465,7 +466,7 @@ async function listProfileSessions(p) {
         sessionId, short: shortId(sessionId), profile: p.id, projectDir: dir, file, size: st.size, mtime: st.mtimeMs,
         customTitle: title.customTitle, aiTitle: title.aiTitle,
         mate: /^Mate · /.test(title.customTitle || '') && !!title.sdkCli, // Mate 팀앱 「Claude 작업」 탭이 claude -p --name "Mate · <프로젝트>" 로 실행한 세션
-        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null, lastReply: title.lastReply || null,
+        permissionMode: title.permissionMode || null, lastModel: title.lastModel || null, lastContext: title.lastContext || null, pr: title.pr || null, prs: (title.prs || []).slice(-3), gitBranch: title.gitBranch || null, workCwd: title.cwd || null, relocated: title.relocated || null, lastTs: title.lastTs || null, continuedIn: title.continuedIn || null, lastReply: title.lastReply || null,
         pinned: pins.includes(shortId(sessionId)), job,
       });
     }));
@@ -482,6 +483,7 @@ async function listProfileSessions(p) {
   const out = [];
   for (const s of byId.values()) {
     const h = history.get(s.sessionId);
+    if (!s.cwd && s.projectDir) s.cwd = [h?.project, s.relocated, s.workCwd].find((d) => d && encodeProject(d) === s.projectDir); // --resume finds it only from the folder its record lies under
     if (h) Object.assign(s, { cwd: s.cwd || h.project, launchDir: h.launch, prompts: h.prompts, firstPrompt: h.firstPrompt, lastPrompt: h.lastPrompt, historyLastTs: h.lastTs });
     if (!s.launchDir) s.launchDir = s.cwd; // no prompt yet: it is still where it was launched
     if (!s.cwd && s.projectDir) s.cwd = s.projectDir; // ponytail: encoded dir as last-resort label
