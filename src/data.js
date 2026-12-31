@@ -1153,7 +1153,17 @@ const PERMISSION_MODES = ['auto', 'acceptEdits', 'plan', 'manual', 'dontAsk', 'b
 function trusts(dir, { profile: id = 'default', up = false } = {}) {
   const file = id === 'default' ? CLAUDE_JSON : path.join(profile(id).dir, '.claude.json');
   let p; try { p = JSON.parse(fs.readFileSync(file, 'utf8')).projects || {}; } catch { return false; }
-  for (let d = path.resolve(dir); ; d = path.dirname(d)) { if (p[d]?.hasTrustDialogAccepted) return true; if (!up || d === path.dirname(d)) return false; }
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) { if ((p[d] || p[d.replace(/\\/g, '/')])?.hasTrustDialogAccepted) return true; if (!up || d === path.dirname(d)) return false; }
+}
+// the folder Claude Code would ask about before starting in dir (its repository, or dir itself), null when it is trusted. In a repository only an
+// answer inside it counts, or its main folder's for a worktree: a trusted folder above does not reach into it
+async function untrusted(dir) {
+  if (!path.isAbsolute(dir || '') || !fs.existsSync(dir)) return null; // the start itself says so
+  const at = fs.realpathSync(dir), out = await new Promise((res) => execFile('git', ['-C', at, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], { env: env(), timeout: 4000, windowsHide: true }, (e, o) => res(e ? null : String(o).trim().split('\n'))));
+  if (!out) return trusts(at, { up: true }) || trusts(dir, { up: true }) ? null : dir;
+  const top = path.resolve(out[0]), main = path.dirname(path.resolve(out[1]));
+  if (trusts(main) || trusts(dir)) return null;
+  for (let d = at; ; d = path.dirname(d)) { if (trusts(d)) return null; if (d === top || d === path.dirname(d)) return main === top || path.basename(out[1]) !== '.git' ? top : main; }
 }
 function sessionFlags({ name, model, effort, permissionMode, agent, appendSystemPrompt, mcpConfig, allowedTools, disallowedTools, tools, strictMcp, addDirs } = {}) {
   const clean = (v) => { v = String(v || '').trim(); if (v.startsWith('-')) throw new Error(`bad value: ${v}`); return v; };
@@ -1186,7 +1196,7 @@ async function newSession(opts) {
   return { ok: true, id: m?.[1], output };
 }
 
-module.exports = { setConnections, linked, linkedCli,
+module.exports = { untrusted, setConnections, linked, linkedCli,
   IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, resetCli: () => { authCache = { at: 0, v: null }; cliVersionCache = { at: 0, v: null }; }, // after an install or a sign-in (setup.js)

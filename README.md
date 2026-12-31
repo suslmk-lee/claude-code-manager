@@ -590,6 +590,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Codex · agy · linked AIs stay on their default) and say why — `new --model X --why "…"`, `modelWhy` in a plan (shown as 추천 under
   the model until it is changed). No reason = the user's own choice, never touched. `ccmsend.pickModel` refuses fable from `new`
   (its weekly limit is separate: only through the 편성표) and, with 설정 › 세션 off, starts on the default instead.
+  폴더 신뢰, Claude's own (12/31): `claude --bg` refuses a folder it does not trust (each repository is asked about once, a trusted folder above does not count; a worktree
+  follows its repository: `data.untrusted`). The 편성표 names such folders and its button says 「신뢰하고 N개 시작」; `new` without a plan asks in a dialog (once per repository) and
+  tells the maker by `(알림)`; a schedule asks when it is saved. After a yes `trustFolder` answers Claude Code's question in a terminal nobody sees and starts the session. A 원격 PC's folder: still opened there by hand.
   폴더 신뢰 (`--agy` · a linked profile, `trustGate`): both ask on a folder's first run (agy in a non-empty folder; Claude Code's
   default in a repository is 「No, exit」), and in a tab nobody watches the job just waited. Before starting: the tool trusts the
   folder (agy `trustedWorkspaces`, the profile's `.claude.json`) → go; Claude Code (default profile) trusts it or a folder above → go

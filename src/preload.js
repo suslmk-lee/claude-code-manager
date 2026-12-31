@@ -105,6 +105,7 @@ contextBridge.exposeInMainWorld('api', {
   onBrowserThumb: on('browser:thumb'), // the page a session's ccm-browser works on, small (browserctl.js thumb)
   onCcmMsg: on('ccm:msg'), // a ccm-send message between two sessions (squad.js)
   onPlanShow: on('plan:show'), // a session's 편성안 for the 편성표 (squad.js · main.js planFromSession)
+  planTrust: (id, dirs) => ipcRenderer.invoke('plan:trust', { id, dirs }),
   planAnswer: (a) => ipcRenderer.invoke('plan:answer', a),
   planList: () => ipcRenderer.invoke('plan:list'),
   schedList: () => ipcRenderer.invoke('sched:list'), schedSave: (x) => ipcRenderer.invoke('sched:save', x), schedSet: (id, on) => ipcRenderer.invoke('sched:set', id, on), schedRemove: (id) => ipcRenderer.invoke('sched:remove', id), schedRun: (id) => ipcRenderer.invoke('sched:run', id), // 예약 (src/schedule.js)

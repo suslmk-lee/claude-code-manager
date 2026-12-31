@@ -233,9 +233,21 @@ function planRows() {
   requestAnimationFrame(() => { for (const x of document.querySelectorAll('#plan-rows .pl-dir')) x.scrollLeft = x.scrollWidth; }); // the folder's end is what tells them apart
   planCheckUi();
 }
+const plHome = (d) => d.replace(/^~(?=$|[\\/])/, api.home);
+// 처음 여는 폴더 :: Claude Code asks once per repository, which a background start cannot show. Shown here, and starting says yes (main.js trustFolder)
+let plTrustAt = 0;
+function planTrustUi(p, dirs, done) {
+  const n = ++plTrustAt, box = $('#plan-trust'), draw = () => {
+    const t = p.trust || []; box.hidden = !t.length; done();
+    box.replaceChildren(el('b', { text: '처음 여는 폴더' }), ...t.map((d) => el('code', { text: shortPath(d) })), el('small', { text: '시작하면 Claude 가 이 폴더의 파일을 읽고 고치고 실행할 수 있게 됩니다. 직접 만들었거나 믿는 곳에서 받은 것인지 확인하세요. 다음부터는 묻지 않습니다.' }));
+  };
+  draw();
+  setTimeout(async () => { if (n !== plTrustAt) return; const t = await api.planTrust(p.id, dirs).catch(() => []); if (n !== plTrustAt || PL.cur !== p) return; p.trust = t; draw(); }, 200); // after the typing in a folder field
+}
 function planCheckUi() { // the 시작 count, and rows that would write in one folder at once
   const p = PL.cur, on = p.rows.map((r, i) => [r, i]).filter(([r]) => r.on), n = on.length, go = $('#plan-go');
-  go.textContent = `${n}개 시작`; go.disabled = !n;
+  const say = () => { go.textContent = p.trust?.length ? `신뢰하고 ${n}개 시작` : `${n}개 시작`; }; say(); go.disabled = !n;
+  planTrustUi(p, on.filter(([r]) => r.cli === 'claude').map(([r]) => plHome(r.dir)), say);
   const by = new Map();
   for (const [r, i] of on) { const d = r.dir.replace(/^~(?=$|[\\/])/, api.home); if (!['검토', '조사'].includes(r.role) && !r.apart) by.set(d, [...(by.get(d) || []), i]); }
   const clash = [...by].filter(([, ix]) => ix.length > 1);
@@ -259,10 +271,9 @@ $('#plan-fix').onclick = async () => {
 };
 $('#plan-go').onclick = async () => {
   const p = PL.cur; if (!p) return;
-  const home = (d) => d.replace(/^~(?=$|[\\/])/, api.home);
-  const rows = p.rows.filter((r) => r.on).map(({ name, cli, model, role, task, dir, apart, from }) => ({ name: name.trim(), cli, model, role, task: task.trim(), dir: home(dir), apart, from }));
+  const rows = p.rows.filter((r) => r.on).map(({ name, cli, model, role, task, dir, apart, from }) => ({ name: name.trim(), cli, model, role, task: task.trim(), dir: plHome(dir), apart, from }));
   planDone(p); // making them takes a while (a Codex tab waits for its conversation): the window stays usable
-  const r = await api.planAnswer({ id: p.id, rows }).catch((e) => ({ error: e.message }));
+  const r = await api.planAnswer({ id: p.id, rows, trust: p.trust || [] }).catch((e) => ({ error: e.message }));
   if (r.error && !/이미 답한/.test(r.error)) { p.err = r.error; PL.list.push(p); planOpen(p); return; } // a row the check refused: back to the table
   if (r.bad) askConfirm(`편성: ${r.text}`, { title: '편성', notice: true });
 };

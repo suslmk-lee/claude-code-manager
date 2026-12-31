@@ -467,7 +467,7 @@ const ccmyDeps = {
   },
   discard: (sessionId) => win.webContents.executeJavaScript(`ccmyDiscard(${JSON.stringify(sessionId)})`), // discard_session :: 카드에서 확인한 뒤 (묻지 않고 지움)
   folderUsers: (dir, sessionId) => win.webContents.executeJavaScript(`ccmyFolderUsers(${JSON.stringify(dir)}, ${JSON.stringify(sessionId)})`),
-  schedAdd: (x) => sched.save(x),
+  schedAdd: (x) => schedSave(x),
   skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
@@ -585,7 +585,7 @@ const forks = () => { if (!FORK) try { FORK = JSON.parse(fs.readFileSync(FORKS, 
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
 const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => !s.provider || (['codex', 'agy'].includes(s.provider) && !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · 연결한 CLI 는 ccm-send 를 아직 못 씀
-async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role) { // role: from the 편성표 only
+async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role, okd) { // role · okd (folders the user trusted there): from the 편성표 only
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
   if (cwd && model && why) { // the sender's own choice of model: checked, then as if named, the outcome in the answer
@@ -600,12 +600,19 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
   if (r.create?.tab) return trustGate(r.create.profile, r, () => newProfileTab(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
-    const c = await data.newSession({ ...r.create, prompt: r.text });
-    if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
-    own(c.id, { model: r.create.model || null });
-    send('ccm:msg', { from: me, to: c.id, text: String(r.text).slice(0, 300), at: Date.now() }); // the window's 편대 · 작업 무대: what went where
-    const tab = win && !win.isDestroyed() && await win.webContents.executeJavaScript(`ccmAddTab(${JSON.stringify(c.id)}, ${JSON.stringify(r.create.profile || 'default')})`).catch(() => false); // a tab in this CCM, beside the others (the user's screen stays)
-    return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다${tab ? ' · CCM 에 탭으로 열었습니다' : ''}. 이어서 보낼 때: ccm-send ${c.id} <지시> · 멈출 때: ccm-send stop ${c.id} [이유]` };
+    const start = async (last) => {
+      const c = await data.newSession({ ...r.create, prompt: r.text });
+      if (c.untrusted && !last && !String(r.create.profile || '').startsWith('@')) { // 처음 여는 폴더: 편성표에서 이미 신뢰했으면 그대로, 아니면 물어보고 이어서 시작
+        const root = await data.untrusted(r.create.cwd) || r.create.cwd;
+        return trustGate('default', r, () => start(true), root, okd?.has(root));
+      }
+      if (!c.ok || !c.id) return { error: c.untrusted ? `Claude Code 가 아직 신뢰하지 않는 폴더입니다 (${r.create.cwd}). 사용자가 CCM 의 새 세션(+)으로 이 폴더를 한 번 열어야 합니다.` : `세션을 만들지 못했습니다: ${c.output || '알 수 없는 오류'}` };
+      own(c.id, { model: r.create.model || null });
+      send('ccm:msg', { from: me, to: c.id, text: String(r.text).slice(0, 300), at: Date.now() }); // the window's 편대 · 작업 무대: what went where
+      const tab = win && !win.isDestroyed() && await win.webContents.executeJavaScript(`ccmAddTab(${JSON.stringify(c.id)}, ${JSON.stringify(r.create.profile || 'default')})`).catch(() => false); // a tab in this CCM, beside the others (the user's screen stays)
+      return { text: `만듦: ${r.create.name} (${c.id}) — ${r.create.cwd} 에서 첫 지시로 일을 시작했습니다${tab ? ' · CCM 에 탭으로 열었습니다' : ''}. 이어서 보낼 때: ccm-send ${c.id} <지시> · 멈출 때: ccm-send stop ${c.id} [이유]` };
+    };
+    return start();
   }
   if (!r.target) return r;
   const e = owns()[ccmsend.ownKey(r.target)], mineE = Object.values(owns()).find((x) => x.child === r.from.short && x.owner.sessionId === r.target.sessionId);
@@ -648,7 +655,10 @@ async function planFromSession(me, input) {
   return { text: `편성안 (하위 세션 ${n}개) 을 CCM 창의 편성표에 띄웠습니다. 사용자가 확인하면 CCM 이 만들어 시작하고 그 세션들의 짧은 id 를 (알림) 으로 알립니다 — 그동안 같은 일로 new · plan 을 다시 하지 말고 기다리세요.` };
 }
 ipcMain.handle('plan:list', () => [...PLANS.values()].map((p) => p.show));
-ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
+// the folders among these Claude Code would ask about (the 편성표 shows them, and starting says yes to them)
+const planTrust = async (dirs) => [...new Set((await Promise.all([...new Set(dirs)].map((d) => data.untrusted(d)))).filter(Boolean))];
+ipcMain.handle('plan:trust', (_e, { id, dirs }) => (PLANS.get(id)?.machine ? [] : planTrust(dirs.map(String))));
+ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel, trust = [] }) => {
   const p = PLANS.get(id); if (!p) return { error: '이미 답한 편성안입니다 (또는 CCM 을 다시 켜서 사라졌습니다).' };
   const tell = async (text) => { const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === p.me); return o ? deliver(o, text, '').catch((e) => ({ error: e.message })) : { error: `${p.name} 세션을 찾지 못했습니다` }; };
   if (cancel || memo) {
@@ -658,12 +668,13 @@ ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel }) => {
     return { text: memo ? `${p.name} 에게 메모를 보냈습니다` : '편성안을 취소했습니다', mail: d.mail };
   }
   const c = ccmsend.planCheck({ sessions: rows }, tabProfiles()); if (c.error) return c; // the window's edits, checked like the command's
+  if (!p.machine && (await planTrust(c.plan.sessions.filter((r) => r.cli === 'claude').map((r) => r.dir))).some((d) => !trust.includes(d))) return { error: '처음 여는 폴더가 있습니다. 아래에서 확인한 뒤 다시 시작해 주세요.' };
   PLANS.delete(id); savePlans();
   const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 })), out = [];
   let bad = 0;
   for (const [i, r] of got.entries()) {
     const x = !p.machine && !fs.existsSync(r.dir) ? { error: `폴더가 없습니다: ${r.dir}` }
-      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }, r.role).catch((e) => ({ error: e.message }));
+      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }, r.role, new Set(trust)).catch((e) => ({ error: e.message }));
     if (x.error) bad++;
     out.push(`${'①②③④⑤⑥⑦⑧'[i]} ${x.text || `실패 — ${x.error}`}`);
   }
@@ -753,10 +764,18 @@ async function archive(e, t, { by, reason, auto = false, quiet = false }) {
   return { ok: true };
 }
 // 예약 (src/schedule.js) :: DEV 는 「지금 실행」만 (시각이 되어도 시작하지 않음)
-const sched = require('./schedule').create({ file: path.join(app.getPath('userData'), 'schedules.json'), data, auto: !NO_AUTO, changed: () => send('sched:changed'), alert: (a) => send('sched:alert', a),
+const schedule = require('./schedule'), sched = schedule.create({ file: path.join(app.getPath('userData'), 'schedules.json'), data, auto: !NO_AUTO, changed: () => send('sched:changed'), alert: (a) => send('sched:alert', a),
   isOpen: (id) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(`S.tabs.includes(${JSON.stringify(id)}) || ONLY.view === ${JSON.stringify(id)}`).catch(() => true) : false) });
 ipcMain.handle('sched:list', () => ({ list: sched.list(), auto: !NO_AUTO }));
-for (const f of ['save', 'set', 'remove', 'run']) ipcMain.handle(`sched:${f}`, (_e, ...a) => sched[f](...a));
+// nobody is there at the set time to answer Claude Code's question about a new folder: asked when the schedule is saved
+async function schedSave(x) {
+  const c = schedule.check(x), root = !c.error && await data.untrusted(c.s.cwd);
+  if (root && !await askTrust(root, `「${c.s.name}」 예약이 이 폴더에서 일합니다`)) return { error: '신뢰하지 않은 폴더라 저장하지 않았습니다.' };
+  if (root && !await trustFolder(c.s.cwd)) return { error: 'Claude Code 의 폴더 신뢰 질문에 답하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.' };
+  return sched.save(x);
+}
+ipcMain.handle('sched:save', (_e, x) => schedSave(x));
+for (const f of ['set', 'remove', 'run']) ipcMain.handle(`sched:${f}`, (_e, ...a) => sched[f](...a));
 app.whenReady().then(() => { const go = () => sched.tick().catch(() => {}); setInterval(go, 20000); powerMonitor.on('resume', () => setTimeout(go, 15000)); });
 const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };
 // what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
@@ -903,18 +922,45 @@ function confirmTrust(id) {
   };
   setTimeout(tick, 700);
 }
-async function trustGate(profile, r, start) {
-  const { cwd, name } = r.create, link = tabProfile(profile), label = link ? link.name : 'agy';
-  if (link ? data.trusts(cwd, { profile }) : agy.trusts(cwd)) return start();
-  const go = async (why) => { trustYes.set(`${profile}\n${cwd}`, Date.now()); const x = await start(); return x.text ? { text: `${x.text} · ${why}` } : x; };
-  if (data.trusts(cwd, { up: true })) return go(`Claude Code 가 신뢰한 폴더라 ${label} 도 신뢰하게 했습니다`);
+// Claude Code's own trust (12/31): `claude --bg` has no screen to ask on and refuses, so once the user said yes its question is answered
+// in a terminal nobody sees, closed as soon as the trust is recorded. → recorded or not
+async function trustFolder(cwd) {
+  const id = openPty([], cwd, 120, 40, false, 'default'), p = ptys.get(id); let out = '';
+  p.onData((d) => { out += d; });
+  try {
+    for (const t0 = Date.now(); Date.now() - t0 < 30000 && ptys.has(id) && win && !win.isDestroyed(); await sleep(400)) {
+      if (!await data.untrusted(cwd)) return true;
+      const lines = await win.webContents.executeJavaScript(`ccmTextScreen(${JSON.stringify(out)}, 120, 40)`).catch(() => null), pick = ccmsend.trustPick(lines);
+      if (!pick && lines?.some((l) => /\? for shortcuts|shift\+tab to cycle/.test(l))) return true; // it is past the question: trusted some other way
+      if (pick) p.write(pick === 'yes' ? '\r' : pick === 'down' ? '\x1b[B' : '\x1b[A');
+    }
+    return !await data.untrusted(cwd);
+  } finally { try { p.kill(); } catch { /* gone */ } }
+}
+const trustAsks = new Map(); // folder → the question on screen: two sub-sessions for one repository ask once
+function askTrust(root, message, more = '') {
+  if (!trustAsks.has(root)) trustAsks.set(root, dialog.showMessageBox(win, { type: 'question', buttons: ['신뢰하고 시작', '거절'], defaultId: 0, cancelId: 1, message,
+    detail: `${root}\n${more}\nClaude Code 에서 처음 여는 폴더입니다. 신뢰하면 이 폴더의 파일을 읽고 고치고 실행할 수 있고, 다음부터 묻지 않습니다. 직접 만들었거나 믿는 곳에서 받은 것만 신뢰하세요.` }).then((a) => a.response === 0).finally(() => trustAsks.delete(root)));
+  return trustAsks.get(root);
+}
+// root: Claude Code's own (profile default) — the folder it would ask about; ok: the user already said yes to it on the 편성표
+async function trustGate(profile, r, start, root, ok) {
+  const { cwd, name } = r.create, link = tabProfile(profile), label = root ? 'Claude Code' : link ? link.name : 'agy';
+  if (!root && (link ? data.trusts(cwd, { profile }) : agy.trusts(cwd))) return start();
+  const go = async (why) => {
+    if (root) { if (!await trustFolder(cwd)) return { error: `Claude Code 의 폴더 신뢰 질문에 답하지 못했습니다 (${root}). CCM 의 새 세션(+)으로 이 폴더를 한 번 열어 주세요.` }; }
+    else trustYes.set(`${profile}\n${cwd}`, Date.now());
+    const x = await start(); return x.text ? { text: `${x.text} · ${why}` } : x;
+  };
+  if (ok) return go('사용자가 편성표에서 폴더 신뢰를 승인했습니다');
+  if (!root && data.trusts(cwd, { up: true })) return go(`Claude Code 가 신뢰한 폴더라 ${label} 도 신뢰하게 했습니다`);
   if (!win || win.isDestroyed()) return { error: `${label} 가 아직 신뢰하지 않은 폴더인데 (${cwd}) CCM 창이 닫혀 있어 사용자에게 물을 수 없습니다.` };
-  notify(`ccm-send :: ${label} 폴더 신뢰`, `${r.from.name} 가 ${label} 에게 일을 맡기려 합니다 — CCM 창에서 답해 주세요`);
+  notify(`ccm-send :: ${label} 폴더 신뢰`, `${r.from.name} 가 ${root ? '하위 세션' : label} 에게 일을 맡기려 합니다 — CCM 창에서 답해 주세요`);
   (async () => {
-    const a = await dialog.showMessageBox(win, { type: 'question', buttons: ['신뢰하고 시작', '거절'], defaultId: 0, cancelId: 1,
+    const yes = root ? await askTrust(root, `${r.from.name} 가 이 폴더에서 하위 세션에게 일을 맡기려 합니다`, `세션 이름: ${name}\n`) : (await dialog.showMessageBox(win, { type: 'question', buttons: ['신뢰하고 시작', '거절'], defaultId: 0, cancelId: 1,
       message: `${r.from.name} 가 ${label} 에게 이 폴더에서 일을 맡기려 합니다`,
-      detail: `${cwd}\n세션 이름: ${name}\n\n${label} 도 Claude Code 도 아직 신뢰하지 않은 폴더입니다. 신뢰하면 ${label} 가 이 폴더의 파일을 읽고 고치고 실행할 수 있습니다.${link ? ' git 저장소 안의 폴더면 그 저장소 전체를 신뢰합니다.' : ''}` });
-    const x = a.response === 0 ? await go('사용자가 폴더 신뢰를 승인했습니다') : { error: `사용자가 ${cwd} 를 ${label} 가 신뢰하는 것을 거절해 ${name} 를 시작하지 않았습니다.` };
+      detail: `${cwd}\n세션 이름: ${name}\n\n${label} 도 Claude Code 도 아직 신뢰하지 않은 폴더입니다. 신뢰하면 ${label} 가 이 폴더의 파일을 읽고 고치고 실행할 수 있습니다.${link ? ' git 저장소 안의 폴더면 그 저장소 전체를 신뢰합니다.' : ''}` })).response === 0;
+    const x = yes ? await go('사용자가 폴더 신뢰를 승인했습니다') : { error: `사용자가 ${cwd} 를 ${label} 가 신뢰하는 것을 거절해 ${name} 를 시작하지 않았습니다.` };
     const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === r.from.sessionId);
     if (o?.live) await deliver(o, `(알림) [CCM → ${o.name}] ${x.text || x.error}`, '').catch(() => {});
   })().catch(() => {});

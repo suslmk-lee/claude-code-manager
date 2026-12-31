@@ -1696,6 +1696,8 @@ function ccmPtyScreen(ptyId) {
   for (let i = b.baseY; i < b.baseY + t.term.rows; i++) out.push(b.getLine(i)?.translateToString(true) || '');
   return out;
 }
+// main.js trustFolder: the lines a program drew, from its raw output (a terminal no tab shows)
+const ccmTextScreen = (text, cols, rows) => new Promise((ok) => { const t = new Terminal({ cols, rows, allowProposedApi: true }); t.write(text, () => { const b = t.buffer.active; ok(Array.from({ length: rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) || '')); t.dispose(); }); });
 // ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
 // staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
 async function ccmAddTab(short, profile) {
