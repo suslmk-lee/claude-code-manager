@@ -176,6 +176,7 @@ function onlyLate() { // the last three that answered and are at rest: what each
     el('p', { text: ccmyPlain(s.lastReply).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) }), el('span', {}, pickWho(s), el('b', { text: s.name }), pickPc(s), el('time', { text: fmtAgo(s.lastActivity) })))))] : []));
 }
 async function onlyStart(text, pics) {
+  if (!(ONLY.cwd && ONLY.at) && await needClaude()) return false;
   if (ONLY.make) text += `\n\n(도표 · ${ONLY.make} :: ccm-show 스킬의 diagram.md 를 먼저 읽고 그대로 따라 SVG 로 그려, ccm-show 로 띄워 주세요)`;
   if (!ONLY.cwd) { ONLY.drafts.delete('new'); onlyMain.querySelector('textarea').value = ''; onlyGo('ccmy'); ccmyAsk(text, pics.slice()); return true; }
   onlyNote('시작하는 중…');

@@ -65,6 +65,8 @@ function findClaude() {
   }
   return 'claude';
 }
+const hasClaude = (profileId) => launcher(profileId, { launch: true }).bin !== 'claude'; // the bare name: found nowhere
+const NO_CLAUDE = '이 PC 에 Claude Code 가 설치되어 있지 않습니다.';
 
 // ---------- profiles: one Claude Code config dir each ----------
 // The default profile is ~/.claude (or $CLAUDE_CONFIG_DIR). Sibling dirs named like it plus "-<id>" that hold a
@@ -115,7 +117,7 @@ function claude(args, opts = {}) {
     p.stdout.on('data', (c) => { if (stdout.length < (64 << 20)) stdout += c; });
     p.stderr.on('data', (c) => { if (stderr.length < (8 << 20)) stderr += c; });
     const t = opts.timeout && setTimeout(() => { stderr += `\n${Math.round(opts.timeout / 1000)}초 안에 끝나지 않아 멈췄습니다`; p.kill(); }, opts.timeout); // opts.timeout: ms (plugins: a git fetch that hangs)
-    p.on('error', (e) => { clearTimeout(t); resolve({ code: 1, stdout, stderr: stderr + e.message }); });
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: 1, stdout, stderr: L.bin === 'claude' ? NO_CLAUDE : stderr + e.message }); });
     p.on('close', (code) => { clearTimeout(t); resolve({ code: code ?? 1, stdout, stderr }); });
   });
 }
@@ -1233,7 +1235,7 @@ async function newSession(opts) {
 }
 
 module.exports = { untrusted, setConnections, linked, linkedCli,
-  IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
+  IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, hasClaude, NO_CLAUDE, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
   listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, carryMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, resetCli: () => { authCache = { at: 0, v: null }; cliVersionCache = { at: 0, v: null }; }, // after an install or a sign-in (setup.js)
   deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },

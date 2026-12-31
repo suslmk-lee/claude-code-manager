@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   // AI 연결 꾸러미 (src/connections.js)
   connections: ipcRenderer.sendSync('conn:list'),
   aiOn: ipcRenderer.sendSync('ai:on'), // 켠 것: codex · agy
-  aiState: (again) => ipcRenderer.invoke('ai:state', again), // { codex: { on, found, version }, agy }
+  aiState: (again) => ipcRenderer.invoke('ai:state', again), // { claude: { on, found, version }, codex, agy }
   aiToggle: (id, yes) => ipcRenderer.invoke('ai:toggle', id, yes),
   connState: () => ipcRenderer.invoke('conn:state'), // { id: { found, models } }
   connAdd: () => ipcRenderer.invoke('conn:add'),
@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('api', {
   createMemory: (req) => ipcRenderer.invoke('memory:create', req),
   agentAction: (action, id, profile) => ipcRenderer.invoke('agent:action', { action, id, profile }),
   setPinned: (id, on, profile) => ipcRenderer.invoke('pins:set', { id, on, profile }),
+  claudeFound: () => ipcRenderer.invoke('claude:found'),
   cliVersion: () => ipcRenderer.invoke('cli:version'),
   usage: () => ipcRenderer.invoke('usage:get'),
   account: () => ipcRenderer.invoke('account:get'),

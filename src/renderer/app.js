@@ -1625,6 +1625,7 @@ dlg.onclose = async () => {
   const addDirs = dlg.__addDirs || []; // 함께 여는 폴더 (업무 건): 백그라운드 · 연결한 프로필의 claude 에 --add-dir
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }
   if (mode === 'team' && String(opts.profile).startsWith('@')) return alert('협업 모드는 이 PC 의 세션만 됩니다');
+  if (!isCli(mode) && !dlg.__pc && await needClaude(() => { dlg.returnValue = ''; dlg.showModal(); })) return;
   if (mode === 'chat') { newChatTab({ cwd, name, prompt, opts }); return; }
   if (isCli(mode)) { const local = cliLocal(mode, { cwd, name, prompt, model: AGENTS[mode].modelInTui ? '' : opts.model, codexYolo }); S.local.push(local); S.tab = 'terminal'; openSession(local.sessionId); return; }
   if (isProfileAi(mode)) { // 이 탭에서 claude-<id> 를 직접 :: 그 프로필의 데몬 (상시 서비스가 없음) 을 쓰지 않는다. id 를 정해 주어 탭이 곧 그 세션 (끝난 뒤 이어가기 = --resume)
@@ -2015,16 +2016,23 @@ document.addEventListener('mouseout', (e) => {
   if (t && !t.contains(e.relatedTarget)) hideTip();
 });
 for (const ev of ['scroll', 'mousedown', 'keydown']) document.addEventListener(ev, hideTip, true);
+// before something only this PC's Claude Code can do: true = it is not installed, and the user was told (「설치하기」 → 처음 설정 › 준비 확인). back: what to put back on screen first
+async function needClaude(back) {
+  if (S.cliVersion || await api.claudeFound()) return false;
+  const go = await askConfirm('이 PC 에 Claude Code 가 설치되어 있지 않습니다.\nClaude 세션과 CCMy 는 Claude Code 를 설치하고 로그인해야 쓸 수 있습니다.', { title: 'Claude Code 설치 필요', ok: '설치하기', danger: false });
+  back?.(); if (go) openOnboard(3);
+  return true;
+}
 
 // ---------- account chip (header, right) ----------
 const pmenu = $('#profile-menu'), ppop = $('#profile-pop');
 const avatarColor = (s = '') => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 45% 48%)`; };
 const planLabel = (a) => ({ team: 'Claude Team', max: 'Claude Max', pro: 'Claude Pro', enterprise: 'Claude Enterprise' }[a.plan] || a.plan || (a.seatTier ? a.seatTier.replace(/_tier_\d+$/, '') : '') || '');
 async function renderProfile() {
-  const a = await api.account().catch(() => null);
-  S.account = a;
+  const [a, found] = await Promise.all([api.account().catch(() => null), api.claudeFound()]);
+  S.account = found ? a : { ...a, loggedIn: false };
   const btn = $('#btn-profile');
-  if (!a || !a.loggedIn) { btn.classList.add('off'); btn.querySelector('.avatar').textContent = '!'; btn.querySelector('.profile-text').textContent = '로그인 필요'; btn.dataset.tip = '누르면 로그인 화면을 엽니다'; return; }
+  if (!found || !a?.loggedIn) { btn.classList.add('off'); btn.querySelector('.avatar').textContent = '!'; btn.querySelector('.profile-text').textContent = found ? '로그인 필요' : 'Claude Code 설치 필요'; btn.dataset.tip = found ? '로그인 필요 · 누르면 로그인 화면을 엽니다' : 'Claude Code 설치 필요 · 누르면 설치 화면을 엽니다'; return; }
   delete btn.dataset.tip;
   btn.classList.remove('off');
   const av = btn.querySelector('.avatar'); av.textContent = (a.name || a.email || '?').trim()[0].toUpperCase(); av.style.background = avatarColor(a.email || a.name || '');

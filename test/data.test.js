@@ -411,6 +411,16 @@ test('parseFrontmatter and copyMemory handle CRLF files', async () => {
   assert.equal(fs.readFileSync(path.join(projB, 'memory', 'MEMORY.md'), 'utf8'), '- [other](other.md) — x\n- [win](win.md) — crlf hook\n');
 });
 
+// an empty home and PATH, in its own process: where Claude Code is looked for is fixed when data.js loads
+test('no Claude Code on this PC: said in words, not as "spawn claude ENOENT"', { skip: process.platform === 'win32' || ['/opt/homebrew/bin/claude', '/usr/local/bin/claude', '/usr/bin/claude'].some((f) => fs.existsSync(f)) }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'no-claude-')), env = { HOME: home, PATH: '/usr/bin:/bin' };
+  const ask = () => JSON.parse(require('child_process').execFileSync(process.execPath, ['-e', `const d=require(${JSON.stringify(path.join(__dirname, '..', 'src', 'data.js'))});d.newSession({cwd:'/tmp',name:'x'}).then((r)=>console.log(JSON.stringify([d.hasClaude(),r.ok,r.output===d.NO_CLAUDE])))`], { env, encoding: 'utf8' }));
+  try {
+    assert.deepEqual(ask(), [false, false, true]);
+    fs.mkdirSync(path.join(home, '.local', 'bin'), { recursive: true }); fs.writeFileSync(path.join(home, '.local', 'bin', 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    assert.deepEqual(ask(), [true, false, false]);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 test('findClaude honors CLAUDE_BIN', () => {
   assert.equal(data.findClaude(), '/bin/false');
   const saved = process.env.CLAUDE_BIN;

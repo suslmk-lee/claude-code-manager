@@ -247,6 +247,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   Its box starts as one line and grows as the words need more (`pickFlow`, the same in CCMy 모드's 새 일, sessions and 토론); `@` picks the session they are for (its id goes along), quick questions
   sit over the box with how many sessions wait or have finished, and a draft is kept across a restart (not its pictures).
   The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › CCMy hides it or turns the briefing off.
+- **Without Claude Code** — CCM starts, but only a linked CLI or Codex · agy can run. The account button says 「Claude Code 설치 필요」, 설정 › AI
+  연결 says so on Claude's row, and starting a Claude session or writing to CCMy asks 「설치하기」 (`needClaude` in app.js; what was typed stays);
+  each opens 처음 설정 › 준비 확인 with the install button (macOS) or the guide's link (Windows).
 - **처음 설정** (`src/renderer/onboard.js`) — on a new install (no saved look yet), once: Command 모드 or CCMy 모드 (below), CCMy's character, a theme, and
   whether Claude Code is installed and signed in — with 「설치」 and 「로그인」 buttons there (`src/setup.js`, macOS · Linux): Anthropic's own
   installer after a yes, and `claude auth login` in a hidden pty, which opens the user's browser; CCM waits, offers the address and takes the

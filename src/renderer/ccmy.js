@@ -582,6 +582,7 @@ function ccmyPrompt(text, turn = {}) {
 }
 // without text: what is in the box. With it (a quick question, an answer picked, CCMy 모드's 새 일): the box keeps what is being written
 async function ccmyAsk(text, pics = [], to = []) {
+  if (!S.cliVersion && await needClaude()) return; // what was typed stays
   if (text == null) {
     text = ccmyInput.value.trim(); pics = ccmyAtt.list.slice(); if (!text && !pics.length) return;
     to = ccmyTo.splice(0); ccmyToDraw(); ccmyAtt.clear(); ccmyInput.value = ''; ccmyInput.dispatchEvent(new Event('input'));

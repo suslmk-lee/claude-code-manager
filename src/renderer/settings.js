@@ -172,7 +172,8 @@ function connPage() {
   }));
   // CCM 에 든 AI :: Claude 는 늘 켜짐, 나머지는 이 PC 에 있을 때만 켤 수 있다
   const own = el('div', {}), logo = (k, row) => { row.prepend(el('img', { class: 'cn-ic', src: agentIcon(k), alt: '' })); return row; };
-  const drawOwn = (st) => own.replaceChildren(logo('claude', setRow('Claude', '기본 AI 입니다. 항상 켜져 있습니다.')), ...[['codex', 'Codex'], ['agy', 'Antigravity (agy)']].map(([k, name]) => {
+  const drawOwn = (st) => own.replaceChildren(logo('claude', setRow('Claude', !st ? '확인하는 중…' : st.claude.found ? `${st.claude.version ? `v${st.claude.version} ` : ''}설치됨 · 기본 AI 라 항상 켜져 있습니다` : '이 PC 에 Claude Code 가 설치되어 있지 않습니다. 설치해야 Claude 세션과 CCMy 를 쓸 수 있습니다.',
+    st && !st.claude.found ? el('button', { class: 'primary', text: '설치하기', onclick: () => { closeLook(); openOnboard(3); } }) : null)), ...[['codex', 'Codex'], ['agy', 'Antigravity (agy)']].map(([k, name]) => {
     const x = st?.[k], sw = setSwitch(!!x?.on, async (yes) => { msg.textContent = ''; const r = await api.aiToggle(k, yes).catch((e) => ({ error: setErr(e) })); if (r.error) { msg.textContent = `${name}: ${r.error}`; sw.checked = !yes; } });
     sw.disabled = !x || (!x.found && !x.on);
     const again = x && !x.found && el('button', { text: '다시 확인', onclick: () => { again.disabled = true; again.textContent = '확인하는 중…'; api.aiState(true).then(drawOwn).catch((e) => { msg.textContent = setErr(e); }); } });

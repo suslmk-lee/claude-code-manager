@@ -35,6 +35,7 @@ function openOnboard(at = 0) { // at: the step to open on (준비 확인 from th
         : row(false, 'Claude 로그인', !ver ? '설치한 뒤 로그인합니다' : here ? '브라우저에서 로그인합니다' : '터미널에서 claude 를 실행해 로그인해 주세요', ...(ver && here ? [sign] : [])),
       ...[['codex', 'Codex'], ['agy', 'agy']].map(([k, n]) => row(!!cli[k]?.on, n, !cli[k]?.found ? '없음 (선택)' : `${cli[k].version ? `v${cli[k].version}` : '설치됨'}${cli[k].on ? '' : ' · 설정 › 연결 › AI 연결 에서 켤 수 있습니다'}`)),
       ...(ver && acc?.loggedIn ? [] : [again]));
+    renderProfile(); // the account button says the same
   }
   // Anthropic's own installer, after a yes; its last line is the progress
   async function install(list, btn) {

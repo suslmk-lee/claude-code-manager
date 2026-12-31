@@ -99,7 +99,8 @@ const useBuiltins = () => { for (const id of connections.BUILTINS) ({ codex, agy
 ipcMain.on('ai:on', (e) => { e.returnValue = connections.enabledList(); });
 ipcMain.handle('ai:state', async (_e, again) => { // again: 「다시 확인」 — installed since CCM started, maybe in a folder only the login shell knows
   if (again) await data.loginPath();
-  return Object.fromEntries(await Promise.all(connections.BUILTINS.map(async (id) => { const exe = ({ codex, agy })[id].found(); return [id, { on: connections.enabled(id), found: !!exe, version: exe ? await cliVersion(exe) : null }]; })));
+  const version = await data.cliVersion().catch(() => null);
+  return Object.fromEntries([['claude', { on: true, found: data.hasClaude(), version }], ...await Promise.all(connections.BUILTINS.map(async (id) => { const exe = ({ codex, agy })[id].found(); return [id, { on: connections.enabled(id), found: !!exe, version: exe ? await cliVersion(exe) : null }]; }))]);
 });
 ipcMain.handle('ai:toggle', (_e, id, yes) => {
   if (!connections.BUILTINS.includes(id)) return { error: '모르는 AI 입니다' };
@@ -168,6 +169,7 @@ ipcMain.handle('memory:create', (_e, req) => data.createMemory(req));
 ipcMain.handle('agent:action', (_e, { action, id, profile }) => data.agentAction(action, id, profile));
 ipcMain.handle('pins:set', (_e, { id, on, profile }) => data.setPinned(id, on, profile));
 ipcMain.handle('cli:version', () => data.cliVersion());
+ipcMain.handle('claude:found', () => data.hasClaude());
 ipcMain.handle('usage:get', () => data.usage());
 ipcMain.handle('account:get', () => data.account());
 // 토론 (src/room.js, CCMy 모드) :: 여러 모델이 역할을 나눠 토론 — 세션 없이 한 번씩 불러 답을 받는다
@@ -366,6 +368,7 @@ function openPty(args, cwd, cols, rows, shell = false, profile, run = '') { // r
   if (!exe) throw new Error(`${profile} 실행 파일을 찾지 못했습니다 (${isWin ? '%LOCALAPPDATA%\\Programs · %APPDATA%\\npm · ~\\.local\\bin · PATH' : '~/.local/bin · /opt/homebrew/bin · /usr/local/bin · 셸의 PATH'})`);
   const away = machines.ptySpec(profile, args, cwd, shell, run); // 원격 PC 의 세션 · 셸: 그 PC 에서 (ssh -tt)
   if (away) { [exe, spawnArgs, cwd] = [away.bin, away.args, null]; }
+  else if (!shell && !tool && exe === 'claude') throw new Error(data.NO_CLAUDE);
   else if (shell) { [exe, args] = isWin ? [process.env.ComSpec || 'cmd.exe', []] : [process.env.SHELL || '/bin/zsh', run ? ['-lic', run] : ['-l']]; } // the user's own shell, login so PATH/aliases load
   else if (isWin && /\.(cmd|bat)$/i.test(exe)) { args = ['/c', exe, ...args]; exe = process.env.ComSpec || 'cmd.exe'; } // ConPTY can't launch scripts directly
   const p = pty.spawn(exe, spawnArgs || args, {
