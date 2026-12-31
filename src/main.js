@@ -618,7 +618,7 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   const e = owns()[ccmsend.ownKey(r.target)], mineE = Object.values(owns()).find((x) => x.child === r.from.short && x.owner.sessionId === r.target.sessionId);
   if (r.reply && mineE) { mineE.repliedAt = Date.now(); saveOwns(); } // a made session answered its maker: 자동 정리 counts from here
   if (r.reply) relay.replied(r.from.sessionId, r.target.sessionId); // it answered by itself: nothing for CCM to carry (relay.js)
-  let msg = r.text;
+  let msg = r.text + (r.reply && mineE && !mineE.solo ? ccmsend.doneHint(r.from.short, archiveHours) : '');
   if (e) { e.lastSentAt = Date.now(); delete e.askedAt; }
   if (e?.stopped) { // the first message after a stop says who stopped it and why (the stopped session could not be told: its inbox wakes it)
     msg = `(이 세션은 ${new Date(e.stopped.at).toLocaleString('ko-KR')} 에 ${e.stopped.auto ? 'CCM 이 자동으로' : `${e.stopped.by} 가`} ${{ stop: '멈췄', close: '끝냈', remove: '보관했' }[e.stopped.act] || '멈췄'}습니다${e.stopped.reason ? ` — ${e.stopped.reason}` : ''}. 이 메시지로 다시 시작합니다)\n${msg}`;
@@ -785,8 +785,8 @@ function withOwners(list) {
   for (const s of list) { if (forks()[s.sessionId]) { s.madeById = forks()[s.sessionId]; s.fork = true; } const e = o[ccmsend.ownKey(s)]; if (!e) continue; if (e.solo) s.soloFrom = e.owner.sessionId; else { s.madeBy = e.owner.name; s.madeById = e.owner.sessionId; s.madeAt = e.created; } if (e.role) s.role = e.role; if (e.name && (s.provider === 'codex' || s.provider === 'agy')) s.name = e.name; /* Codex · agy name a session by its first prompt: the name it was made with */ if (!s.machine && s.kind !== 'background' && tabProfile(s.profile)) s.wakes = true; if (e.archived) s.archived = e.archived; s.mark = ccmsend.markOf(e); }
   return list;
 }
-// 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 24). 회신한 것은 보관, 회신 없이 꺼진 것은 만든 세션에 물음
-let archiveHours = 24, swept = 0;
+// 자동 정리 :: every 10 minutes, 설정 › 세션 (archiveHours, 0 = 끔, 기본 1). 회신한 것은 보관, 회신 없이 쉬거나 꺼진 것은 만든 세션에 물음
+let archiveHours = 1, swept = 0;
 async function sweepArchive() {
   if (!archiveHours || Date.now() - swept < 600000 || (!lab.enabled('team') && !lab.enabled('browser'))) return;
   swept = Date.now();
@@ -795,14 +795,14 @@ async function sweepArchive() {
   let n = 0;
   const all = await allSessions(), late = ccmsend.sweepAsk(owns(), all, { hours: archiveHours, sel });
   for (const { e, t } of ccmsend.sweepDue(owns(), all, { hours: archiveHours, sel })) if ((await archive(e, t, { by: 'CCM', reason: `회신 뒤 ${archiveHours}시간 지시 없음`, auto: true, quiet: true })).ok) n++;
-  for (const { e, t } of late.gone) if ((await archive(e, t, { by: 'CCM', reason: `회신 없이 꺼진 지 ${archiveHours}시간 · 맡긴 세션도 꺼짐`, auto: true, quiet: true })).ok) n++;
+  for (const { e, t } of late.gone) if ((await archive(e, t, { by: 'CCM', reason: `회신 없이 ${archiveHours}시간 넘게 조용함 · 맡긴 세션도 꺼짐`, auto: true, quiet: true })).ok) n++;
   for (const [m, list] of late.ask) { // the maker decides (ccmsend.js sweepAsk); asked once each
-    const d = await deliver(m, `(알림) [CCM → ${m.name}] 이 세션이 만든 하위 세션 ${list.length}개가 회신 없이 ${archiveHours}시간 넘게 꺼져 있습니다. 하나씩 정해 주세요: 끝난 일이면 보관 (ccm-send remove <id> [이유]), 더 시킬 일이 있으면 지시 (ccm-send <id> <지시>, 다시 켜집니다), 모르겠으면 그대로 둡니다. 다시 묻지 않습니다.\n${list.map(({ e, t }) => `- ${t.name} (${t.short}) · 마지막 활동 ${Math.round((Date.now() - Math.max(e.created || 0, e.lastSentAt || 0, t.lastActivity || 0)) / 3600e3)}시간 전`).join('\n')}`, '').catch((x) => ({ error: x.message }));
+    const d = await deliver(m, `(알림) [CCM → ${m.name}] 이 세션이 만든 하위 세션 ${list.length}개가 회신 없이 ${archiveHours}시간 넘게 쉬거나 꺼져 있습니다. 하나씩 정해 주세요: 끝난 일이면 보관 (ccm-send remove <id> [이유]), 더 시킬 일이 있으면 지시 (ccm-send <id> <지시>, 꺼져 있으면 다시 켜집니다), 모르겠으면 그대로 둡니다. 다시 묻지 않습니다.\n${list.map(({ e, t }) => `- ${t.name} (${t.short}) · ${t.live ? '쉬는 중' : '꺼짐'} · 마지막 활동 ${Math.round((Date.now() - Math.max(e.created || 0, e.lastSentAt || 0, t.lastActivity || 0)) / 3600e3)}시간 전`).join('\n')}`, '').catch((x) => ({ error: x.message }));
     if (!d?.error) { for (const { e } of list) e.askedAt = Date.now(); saveOwns(); }
   }
   if (n) notify('ccm-send :: 끝난 세션 정리', `${n}개를 보관했습니다 (세션 목록 › 보관함)`);
 }
-ipcMain.handle('ccmsend:archiveHours', (_e, h) => { archiveHours = [0, 6, 12, 24, 72].includes(+h) ? +h : 24; return archiveHours; });
+ipcMain.handle('ccmsend:archiveHours', (_e, h) => { archiveHours = [0, 1, 6, 12, 24, 72].includes(+h) ? +h : 1; return archiveHours; });
 // the user's 보관 · 꺼내기 (the window's menu and 보관함), for sessions made by ccm-send new
 // and the phone's (remote.js)
 async function archiveById(sessionId, by) {
@@ -1047,9 +1047,9 @@ relay.init({
   deliver: async (p, text) => {
     const s = (await allSessions()).find((x) => x.sessionId === p.from.sessionId);
     if (!s) return;
-    const d = await deliver(s, text, '');
-    if (d.error) return;
     const e = Object.values(owns()).find((x) => x.child === p.target.short && x.owner.sessionId === p.from.sessionId);
+    const d = await deliver(s, text + (e && !e.solo ? ccmsend.doneHint(p.target.short, archiveHours) : ''), '');
+    if (d.error) return;
     if (e) { e.repliedAt = Date.now(); saveOwns(); } // as its own (회신) would: 자동 정리 counts from here
     send('ccm:msg', { from: p.target.sessionId, to: s.sessionId, text: text.slice(0, 300), at: Date.now() });
   },

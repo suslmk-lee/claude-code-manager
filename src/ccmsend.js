@@ -44,7 +44,7 @@ description: CCM(Claude Code Manager) 에 보이는 다른 Claude Code 세션에
   \`\`\`
   - \`cli\`: claude (기본) · codex · agy · 연결한 AI 의 id. \`model\`: 그 CLI 의 모델 이름, 없으면 기본. 사용자가 정하지 않았으면 위 기준으로 골라 \`modelWhy\` 에 이유를 한 줄 (편성표에 추천으로 미리 선택되고 이유가 보임). \`role\`: 구현 · 검토 · 테스트 · 조사 · 문서 — 그 역할의 규칙 (예: 검토는 파일을 고치지 않음) 이 지시 앞에 붙습니다. \`dir\`: 꼭 적습니다 — 그 일의 파일이 있는 프로젝트 폴더 (지시에 나오는 파일들의 폴더). \`~/workspace\` 처럼 여러 프로젝트가 같이 쓰는 최상위 폴더는 이 세션이 거기서 돌고 있어도 쓰지 않습니다. 8개까지.
   - 같은 폴더에서 둘 이상이 파일을 고치면 서로 부딪힙니다 — 폴더를 나누거나, 사용자가 편성표에서 「작업 폴더 따로」 를 켭니다.
-- 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 하루 동안 지시가 없을 때 CCM 이 보관합니다.
+- 멈추기: \`"${bin}" stop <세션> [이유]\` — 하던 일을 끊고 쉬게 둡니다 (다시 보내면 이어 함). 끝내기: \`"${bin}" close <세션> [이유]\` — 세션 프로세스를 끝냅니다 (기록은 남고, 백그라운드 세션은 다시 보내면 켜짐). 보관: \`"${bin}" remove <세션> [이유]\` — 끝내고 CCM 목록 · 탭에서 뺍니다 (대화 기록은 남음, 다시 보내면 꺼내서 켬). 셋 다 이 세션이 new 로 만든 세션만 됩니다. 맡긴 일이 엇나가면(막혀서 다른 모델로 넘어감 · 시키지 않은 일) 멈추고 사용자에게 알립니다. 맡긴 일이 끝나 더 시킬 것이 없으면 remove 로 보관합니다 — 안 하면 (회신) 뒤 새 지시가 없으면 CCM 이 보관합니다 (설정한 시간, 기본 1시간).
 
 받는 세션에 \`[보낸 세션 (짧은 id) → 받는 세션] 메시지\` 로 들어가 그 세션이 읽습니다 — 백그라운드 세션은 입력 칸으로, 터미널 세션은 쉬고 있으면 바로 · 일하는 중이면 그 일을 마친 뒤.
 받는 세션은 실행 중이어야 합니다 (list 에 나오는 세션). 꺼진 백그라운드 세션은 보내면 CCM 이 다시 켜서 전합니다. list 의 「쉬는 중」 은 그 세션이 지금 일하지 않는다는 뜻입니다 — 회신을 기다리는데 쉬는 중이면 회신 없이 끝난 것입니다. 이름이 겹치면 짧은 id 로 보냅니다.
@@ -458,7 +458,17 @@ function saveOwners(file, o, now = Date.now()) {
   for (const [k, v] of Object.entries(o)) if (!v.archived && now - (v.created || 0) > 14 * 864e5) delete o[k]; // an archived one stays hidden until the user deletes it
   fs.writeFileSync(file, JSON.stringify(o, null, 1), { mode: 0o600 });
 }
-// 회신 없이 꺼진 하위 세션 (12/26) :: whether its job is over is for the session that made it to say, so CCM only asks — once, while that
+// answered: its last word is a (회신), nothing was sent to it since. An older (회신) says nothing about a newer job
+const answered = (e) => !!e.repliedAt && e.repliedAt >= (e.lastSentAt || 0);
+const waiting = (t) => t.status === 'busy' || t.state === 'blocked' || !!t.job?.needs;
+// how long it must be quiet: a day at least while work it started still runs, or once the user has talked to it themselves
+const quietFor = (e, t, hours) => {
+  const talked = (t.provider ? t.lastActivity : t.historyLastTs) || 0; // Codex · agy keep no list of what was typed: any activity well after the last message
+  return (t.bgWork || talked > Math.max(e.created || 0, e.lastSentAt || 0, e.repliedAt || 0) + 600e3 ? Math.max(hours, 24) : hours) * 3600e3;
+};
+// what the maker reads under a (회신): the one moment it is sure to be thinking about that session
+const doneHint = (short, hours) => `\n(CCM 안내 :: 더 시킬 일이 없으면 지금 보관하세요 — ccm-send remove ${short}. 더 시킬 일이 있으면 그대로 지시하면 됩니다.${hours ? ` 새 지시가 없으면 ${hours}시간 뒤 CCM 이 보관합니다.` : ''})`;
+// 회신 없이 쉬거나 꺼진 하위 세션 (12/26, a running one too since 12/31) :: whether its job is over is for the session that made it to say, so CCM only asks — once, while that
 // maker rests (askedAt; a new instruction clears it). With the maker off or gone nobody can say: archived like 자동 정리.
 // → { ask: [[maker, [{ e, t }]]], gone: [{ e, t }] }
 // shortcut: a maker on another PC than its session looks gone while that PC is offline (new makes them on one PC since v0.2.5)
@@ -466,11 +476,11 @@ function sweepAsk(o, all, { hours, sel, now = Date.now() }) {
   const ask = new Map(), gone = [];
   if (!hours) return { ask: [], gone };
   for (const e of Object.values(o)) {
-    if (e.repliedAt || e.archived || e.solo) continue;
+    if (answered(e) || e.archived || e.solo) continue;
     const t = all.find((s) => (s.machine || '') === (e.machine || '') && s.short === e.child);
-    if (!t || t.live || now - Math.max(e.created || 0, e.lastSentAt || 0, t.lastActivity || 0) < hours * 3600e3) continue;
+    if (!t || (t.live && waiting(t)) || now - Math.max(e.created || 0, e.lastSentAt || 0, t.lastActivity || 0) < quietFor(e, t, hours)) continue;
     const m = all.find((s) => s.sessionId === e.owner?.sessionId);
-    if (!m?.live) { if (t.sessionId !== sel) gone.push({ e, t }); } else if (!e.askedAt && m.status !== 'busy' && m.state !== 'blocked' && !m.job?.needs) ask.set(m, [...(ask.get(m) || []), { e, t }]);
+    if (!m?.live) { if (t.sessionId !== sel) gone.push({ e, t }); } else if (!e.askedAt && !waiting(m)) ask.set(m, [...(ask.get(m) || []), { e, t }]);
   }
   return { ask: [...ask], gone };
 }
@@ -500,10 +510,10 @@ function sweepDue(o, all, { hours, sel, now = Date.now() }) {
   if (!hours) return [];
   const out = [];
   for (const e of Object.values(o)) {
-    if (!e.repliedAt || e.archived || e.solo) continue; // solo: 사용자가 단독 세션으로 분리
+    if (!answered(e) || e.archived || e.solo) continue; // solo: 사용자가 단독 세션으로 분리
     const t = all.find((s) => (s.machine || '') === (e.machine || '') && s.short === e.child);
-    if (!t || t.sessionId === sel || t.status === 'busy' || t.state === 'blocked' || t.job?.needs) continue;
-    if (now - Math.max(e.repliedAt, e.lastSentAt || 0, t.lastActivity || 0) >= hours * 3600e3) out.push({ e, t });
+    if (!t || t.sessionId === sel || waiting(t)) continue;
+    if (now - Math.max(e.repliedAt, t.lastActivity || 0) >= quietFor(e, t, hours)) out.push({ e, t });
   }
   return out;
 }
@@ -587,4 +597,4 @@ function trustPick(lines) {
   const opts = (lines || []).filter((l) => /Yes, I trust this folder|No, exit/.test(l)), yes = opts.findIndex((l) => /Yes, I trust this folder/.test(l)), sel = opts.findIndex((l) => /^\s*[❯>›]/.test(l));
   return yes < 0 || sel < 0 ? null : sel === yes ? 'yes' : sel < yes ? 'down' : 'up';
 }
-module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, postCli, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, sweepAsk, trustPick };
+module.exports = { WIN_PS_NOTE, writeCliSkillsWin, codexBoxed, CODEX_NOTE_WIN, pickModel, planCheck, planText, planDiff, planAsk, doneHint, PLAN_ROLES, install, installPc, uninstall, hostOwned, inboxWait, writeSkillWin, gitBash, CODEX_SKILLS, CODEX_NOTE, AGY_CONFIG, AGY_NOTE, resolve, post, postCli, posted, INBOX_SH, codexHook, agyHook, setAgyHook, ownKey, archiveNo, owners, saveOwners, markOf, safeguards, sweepDue, sweepAsk, trustPick };

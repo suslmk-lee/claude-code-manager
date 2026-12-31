@@ -45,7 +45,7 @@ const LOOK = (() => { try { return { app: 'default', theme: 'default', surface: 
 api.remoteSet(LOOK.remote === 'on').catch(() => {}); // 폰 원격 (src/remote.js) :: 켜 둔 채 재시작하면 바로 다시 붙는다
 api.ccmsendAutoStop(LOOK.sendAutoStop !== 'off').catch(() => {}); // ccm-send 가 만든 세션이 다른 모델로 넘어가면 멈춤 (기본 켬)
 api.ccmsendPickModels(LOOK.sendPickModels !== 'off').catch(() => {}); // 하위 세션의 모델을 맡긴 세션이 고름 (기본 켬)
-api.ccmsendArchiveHours(LOOK.sendArchiveHours ?? 24).catch(() => {}); // 회신 뒤 이만큼 지시가 없으면 보관 (0 = 끔)
+api.ccmsendArchiveHours(LOOK.sendArchiveHours ?? 1).catch(() => {}); // 회신 뒤 이만큼 지시가 없으면 보관 (0 = 끔)
 // card style (surface): how cards, tiles, tabs and stat blocks are drawn — style.css keys every rule off html[data-surface]
 const SURFACES = [
   { id: 'glass', name: '리퀴드 글라스', hint: '반투명 유리 · 굴절 림 · 광택 · 색 번짐' },

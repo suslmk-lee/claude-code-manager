@@ -349,6 +349,9 @@ test('readTailTitle picks up permission mode, PR link, last model and context si
     line({ type: 'system', subtype: 'away_summary', timestamp: '2026-10-13T06:48:08.047Z', content: 'recap' }) +
     line({ type: 'system', subtype: 'turn_duration', durationMs: 1 }));
   const t = await data.readTailTitle(f);
+  { const g = f + '-c.jsonl', say = (ts, o) => JSON.stringify({ type: 'user', timestamp: ts, message: { role: 'user', content: 'x' }, ...o }) + '\n', at = async (...l) => { fs.writeFileSync(g, l.join('')); return new Date((await data.readTailTitle(g)).lastTs).toISOString().slice(11, 16); }; // its own compaction while idle is not activity
+    assert.equal(await at(say('2026-10-13T07:00:00.000Z'), say('2026-10-13T07:55:00.000Z', { isCompactSummary: true })), '07:00');
+    assert.equal(await at(say('2026-10-13T07:00:00.000Z'), say('2026-10-13T07:55:00.000Z', { isCompactSummary: true }), JSON.stringify({ type: 'api-request-blob', x: 'y'.repeat(200000) }) + '\n'), '07:00'); }
   assert.deepEqual([t.customTitle, t.permissionMode, t.pr.number, t.lastModel, t.lastContext, t.gitBranch], ['t', 'auto', 26, 'claude-opus-5-5', 625428, 'main']);
   assert.equal(t.lastTs, Date.parse('2026-10-13T06:45:01.903Z')); // sidechain and system records don't count
   assert.equal(await data.gitInfo('/nonexistent/dir'), null);

@@ -408,17 +408,21 @@ test('ccm-send 자동 정리: after a (회신), quiet for the set hours, not wor
   // 1 · 8 (a 원격 PC's) · 9 (same session, second record) :: 2 working, 3 waiting, 4 never answered, 5 active 2h ago, 6 sent to 3h ago, 7 archived
   assert.deepEqual(due({ hours: 24 }), ['aaaa0001', 'aaaa0008', 'aaaa0001']);
   assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), ['aaaa0008']); // the tab on the user's screen is left alone
+  // an hour: not one the user typed into after its (회신), nor one whose own background work runs (a day for those); an older (회신) does not answer a newer message
+  const one = (t, e = {}) => ccmsend.sweepDue({ x: E('c1', { repliedAt: now - 2 * H, ...e }) }, [S('c1', { lastActivity: now - 2 * H, ...t })], { hours: 1, now }).length;
+  assert.deepEqual([one({}), one({ historyLastTs: now - 1.5 * H }), one({ bgWork: true }), one({}, { lastSentAt: now - 1.8 * H }), one({ historyLastTs: now - 2 * H }), one({ provider: 'codex', lastActivity: now - 1.5 * H })], [1, 0, 0, 0, 1, 0]);
+  assert.match(ccmsend.doneHint('aaaa0001', 1), /remove aaaa0001[\s\S]*1시간 뒤/); assert.doesNotMatch(ccmsend.doneHint('aaaa0001', 0), /시간 뒤/);
   o.a8.solo = 1; assert.deepEqual(due({ hours: 24, sel: 'id-aaaa0001' }), []); delete o.a8.solo; // 단독 세션으로 분리: the user's own now
   assert.deepEqual(due({ hours: 0 }), []); // 끔
   assert.deepEqual(due({ hours: 72 }), []);
   // 회신 없이 꺼진 것: the maker is asked once while it rests; with the maker off or gone it is archived
-  const all2 = [S('maker001', { sessionId: 'maker' }), S('makeroff', { sessionId: 'off', live: false }), ...['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8'].map((k) => S(k, { live: false })), S('b9')];
+  const all2 = [S('maker001', { sessionId: 'maker' }), S('makeroff', { sessionId: 'off', live: false }), ...['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8'].map((k) => S(k, { live: false })), S('b9'), S('b10', { status: 'busy' }), S('b11', { job: { needs: 'x' } })];
   all2.find((s) => s.short === 'b3').lastActivity = now - 2 * H;
   const U = (child, o2 = {}) => E(child, { repliedAt: undefined, ...o2 });
-  const o2 = { b1: U('b1'), b2: U('b2', { askedAt: 1 }), b3: U('b3'), b4: U('b4', { owner: { sessionId: 'off' } }), b5: U('b5', { owner: { sessionId: 'deleted' } }), b6: U('b6', { solo: 1 }), b7: U('b7', { lastSentAt: now - H }), b8: E('b8'), b9: U('b9') };
+  const o2 = { b1: U('b1'), b2: U('b2', { askedAt: 1 }), b3: U('b3'), b4: U('b4', { owner: { sessionId: 'off' } }), b5: U('b5', { owner: { sessionId: 'deleted' } }), b6: U('b6', { solo: 1 }), b7: U('b7', { lastSentAt: now - H }), b8: E('b8'), b9: U('b9'), b10: U('b10'), b11: U('b11') };
   const late = (opt, list = all2) => { const r = ccmsend.sweepAsk(o2, list, { now, hours: 24, ...opt }); return [r.ask.map(([m, l]) => [m.short, l.map(({ t }) => t.short)]), r.gone.map(({ t }) => t.short)]; };
-  assert.deepEqual(late(), [[['maker001', ['b1']]], ['b4', 'b5']]); // 2 asked before, 3 active 2h ago, 6 solo, 7 sent to 1h ago, 8 answered (sweepDue's), 9 still running
-  assert.deepEqual(late({ sel: 'id-b4' }), [[['maker001', ['b1']]], ['b5']]);
+  assert.deepEqual(late(), [[['maker001', ['b1', 'b9']]], ['b4', 'b5']]); // 2 asked before, 3 active 2h ago, 6 solo, 7 sent to 1h ago, 8 answered (sweepDue's), 9 running but resting, 10 working, 11 waiting for an answer
+  assert.deepEqual(late({ sel: 'id-b4' }), [[['maker001', ['b1', 'b9']]], ['b5']]);
   assert.deepEqual(late({}, all2.map((s) => (s.sessionId === 'maker' ? { ...s, status: 'busy' } : s))), [[], ['b4', 'b5']]); // a working maker is asked later
   assert.deepEqual(late({ hours: 0 }), [[], []]);
   // an archived record outlives the 14 days: the session stays hidden until the user deletes it

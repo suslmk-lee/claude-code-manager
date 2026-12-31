@@ -198,13 +198,13 @@ async function readTailTitle(file, bytes = 65536) {
     const start = Math.max(0, size - bytes);
     const buf = Buffer.alloc(size - start);
     await fh.read(buf, 0, buf.length, start);
-    const out = {};
+    const out = {}; let spoke = false;
     for (const line of buf.toString('utf8').split(/\r?\n/)) {
       if (!/"type":"(custom-title|ai-title|permission-mode|pr-link|assistant|user|continued-in)"/.test(line)) continue;
       try {
         const d = JSON.parse(line);
         if (d.entrypoint === 'sdk-cli') out.sdkCli = true; // a `claude -p` run wrote here (Mate 팀앱 runs its sessions this way)
-        if ((d.type === 'assistant' || d.type === 'user') && d.timestamp && !d.isSidechain) { out.lastTs = Date.parse(d.timestamp); delete out.continuedIn; } // last conversation record (not file mtime, which attach/detach bumps); talking here again voids a hand-off
+        if ((d.type === 'assistant' || d.type === 'user') && d.timestamp && !d.isSidechain && !(d.isCompactSummary && out.lastTs)) { spoke ||= !d.isCompactSummary; out.lastTs = Date.parse(d.timestamp); delete out.continuedIn; } // last conversation record (not file mtime, which attach/detach bumps); talking here again voids a hand-off. Nor its own compaction, which an idle session runs about 55 minutes after its last answer
         // Claude 의 마지막 답 첫 줄 (알림 본문, 12/5) :: 새 질문이 오면 그 앞의 답은 지난 일이라 지움 (도구 결과로 오는 user 기록은 질문이 아님)
         if (d.type === 'user' && !d.isSidechain && !d.isMeta && !d.isCompactSummary && !(Array.isArray(d.message?.content) && d.message.content.some((c) => c.type === 'tool_result'))) delete out.lastReply;
         if (d.type === 'assistant' && !d.isSidechain && Array.isArray(d.message?.content)) {
@@ -229,6 +229,7 @@ async function readTailTitle(file, bytes = 65536) {
         }
       } catch { /* partial first line */ }
     }
+    if (!spoke && start && bytes < 524288) return await readTailTitle(file, 524288); // one turn, or just compacted: 100-300 KB of request records follow the last message
     return out;
   } catch { return {}; } finally { await fh?.close(); }
 }
