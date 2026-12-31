@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('api', {
   treeList: (dir) => ipcRenderer.invoke('tree:list', dir),
   treeReveal: (p) => ipcRenderer.invoke('tree:reveal', p),
   respawnAll: () => ipcRenderer.invoke('agents:respawnAll'),
+  cdSession: (req) => ipcRenderer.invoke('session:cd', req),
   renameSession: (req) => ipcRenderer.invoke('session:rename', req),
   deleteTranscript: (req) => ipcRenderer.invoke('session:deleteTranscript', req),
   forkSession: (req) => ipcRenderer.invoke('session:fork', req), // 포크 { sessionId, uuid?, cwd, name, model, effort, permissionMode, worktree }

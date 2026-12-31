@@ -1698,6 +1698,18 @@ function ccmPtyScreen(ptyId) {
 }
 // main.js trustFolder: the lines a program drew, from its raw output (a terminal no tab shows)
 const ccmTextScreen = (text, cols, rows) => new Promise((ok) => { const t = new Terminal({ cols, rows, allowProposedApi: true }); t.write(text, () => { const b = t.buffer.active; ok(Array.from({ length: rows }, (_, i) => b.getLine(b.baseY + i)?.translateToString(true) || '')); t.dispose(); }); });
+// main.js cdSession: what the user has typed and not sent ('' none, null no input box on screen). Dim text there is Claude Code's own suggestion
+function termDraft(t) {
+  const b = t.buffer.active;
+  for (let i = b.baseY + t.rows - 1; i >= b.baseY; i--) {
+    const l = b.getLine(i); if (!/^\s*❯/.test(l?.translateToString(true) || '')) continue;
+    let s = ''; for (let x = 0; x < l.length; x++) { const c = l.getCell(x); if (!c.isDim()) s += c.getChars(); }
+    return s.replace('❯', '').trim();
+  }
+  return null;
+}
+const ccmPtyDraft = (ptyId) => { const t = [...S.terms.values()].find((x) => x.ptyId === ptyId); return t ? termDraft(t.term) : null; };
+const ccmTextDraft = (text, cols, rows) => new Promise((ok) => { const t = new Terminal({ cols, rows, allowProposedApi: true }); t.write(text, () => { ok(termDraft(t)); t.dispose(); }); });
 // ccm-send new (main.js sendFromSession): the session another session just started gets a tab beside the others, the screen
 // staying where it is (it showed only in the list). The list may not have it yet: a few reloads. short id; profile picks among equal ones
 async function ccmAddTab(short, profile) {
@@ -1767,6 +1779,7 @@ function showCtx(e, s) {
     ...(teamOf(id) ? (() => { const t = teamOf(id), m = teamMember(t, id); return ctxSection('협업', [m.lead ? null : ctxItem(ICON.x, '팀에서 빼기', () => api.teamRemove(t.id, m.short), '세션은 그대로'), ctxItem(ICON.list, '팀 기록 열기', () => api.teamLog(t.id)), ctxItem(ICON.team, '협업 끝내기', () => endTeam(t), '세션은 그대로')]); })() : group),
     ctxSep(),
     s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
+    bg && s.profile === 'default' && !s.local ? ctxItem(ICON.folder, '작업 폴더 바꾸기…', () => cdFlow(s), '대화는 그대로') : null,
     forkItem(s), free,
     bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(id) ? ctxItem(ICON.spark, 'CCMy 이어서 진행 끄기', () => ccmyAutoOff(id, '사용자가 껐습니다')) : ctxItem(ICON.spark, 'CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
     needsInput(s) ? ctxItem(ICON.bell, '입력 대기 해제', () => setNeedsOff([id]), '답할 필요 없음') : id in needsOff ? ctxItem(ICON.bell, '입력 대기 다시 표시', () => setNeedsOff([id], false)) : null,
@@ -1835,6 +1848,26 @@ function renameFlow(s, free) {
   };
   dlgRename.showModal();
   inp.select();
+}
+// 작업 폴더 바꾸기 (main.js cdSession): the talk goes on in another folder; the files stay where they are
+function cdFlow(s) {
+  const d = $('#dlg-cd'), inp = $('#cd-dir'), ok = $('#cd-ok'), hint = $('#cd-hint'), no = $('#cd-no'); let busy = false;
+  const say = (t, bad) => { hint.textContent = t; hint.style.color = bad ? 'var(--bad)' : ''; };
+  const info = '대화를 그대로 이어 가면서 일하는 폴더만 바꿉니다. 파일은 옮기지 않습니다.' + (s.live ? '' : ' 꺼진 세션이라 잠깐 켰다가 다시 끕니다.');
+  const lock = (on) => { busy = on; inp.disabled = no.disabled = $('#cd-pick').disabled = on; ok.disabled = on || !inp.value.trim(); ok.textContent = on ? '옮기는 중…' : '옮기기'; };
+  $('#cd-from').textContent = shortPath(s.cwd); inp.value = ''; say(info); lock(false);
+  $('#cd-dirs').replaceChildren(...[...new Set([...S.sessions].sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).filter((x) => !isAway(x) && x.cwd && x.cwd !== s.cwd && !/[\\/]\.claude[\\/]worktrees[\\/]/.test(x.cwd)).map((x) => x.cwd))].slice(0, 20).map((c) => el('option', { value: shortPath(c) })));
+  inp.oninput = () => { say(info); lock(false); };
+  $('#cd-pick').onclick = async () => { const p = await api.pickDir(); if (p) { inp.value = p; inp.oninput(); } };
+  no.onclick = () => d.close(); d.oncancel = (e) => { if (busy) e.preventDefault(); };
+  d.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault(); if (busy || !inp.value.trim()) return;
+    say(info); lock(true);
+    const r = await api.cdSession({ sessionId: s.sessionId, dir: plHome(inp.value.trim()) }).catch((x) => ({ error: String(x.message).replace(/^.*?Error: /, '') }));
+    lock(false); if (r.error) return say(r.error, true);
+    d.close(); await loadSessions();
+  };
+  d.showModal(); inp.focus();
 }
 // in-app confirm: native confirm() looks foreign and can leave the window without keyboard focus on macOS. 취소 is the first
 // (default) button, so Enter never confirms by accident; only the 확인 button resolves true (Esc, 취소, backdrop → false)

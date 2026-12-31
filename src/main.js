@@ -943,6 +943,40 @@ function askTrust(root, message, more = '') {
     detail: `${root}\n${more}\nClaude Code 에서 처음 여는 폴더입니다. 신뢰하면 이 폴더의 파일을 읽고 고치고 실행할 수 있고, 다음부터 묻지 않습니다. 직접 만들었거나 믿는 곳에서 받은 것만 신뢰하세요.` }).then((a) => a.response === 0).finally(() => trustAsks.delete(root)));
   return trustAsks.get(root);
 }
+// 작업 폴더 바꾸기 :: Claude Code's own /cd typed into the background session, which moves its record along; done when the session reports the new folder
+async function cdSession({ sessionId, dir }) {
+  const find = async () => (await data.listSessions()).find((x) => x.sessionId === sessionId && !x.machine), s = await find();
+  if (!s || s.kind !== 'background' || s.provider || s.profile !== 'default') return { error: '이 PC 의 백그라운드 Claude 세션만 옮길 수 있습니다.' };
+  dir = String(dir || '').trim().replace(/(?<=[^\\/:])[\\/]+$/, '');
+  if (!path.isAbsolute(dir) || /[\x00-\x1f]/.test(dir) || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return { error: '그 폴더가 없습니다.' };
+  const real = (d) => { try { return fs.realpathSync(d); } catch { return d; } }, there = (x) => !!x && real(x.cwd || '') === real(dir);
+  if (there(s)) return { error: '이미 그 폴더에서 일하고 있습니다.' };
+  if (s.live && s.status !== 'idle') return { error: s.status === 'busy' ? '일하는 중입니다. 끝난 뒤에 옮겨 주세요.' : '답을 기다리는 중입니다. 먼저 답한 뒤에 옮겨 주세요.' };
+  const root = await data.untrusted(dir);
+  if (root && !await askTrust(root, `「${s.name}」 세션을 이 폴더로 옮깁니다`)) return { error: '신뢰하지 않은 폴더라 옮기지 않았습니다.' };
+  if (root && !await trustFolder(dir)) return { error: 'Claude Code 의 폴더 신뢰 질문에 답하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.' };
+  if (!s.live) { const w = await data.agentAction('respawn', s.short, s.profile); if (!w.ok) return { error: `꺼진 세션을 다시 켜지 못했습니다: ${w.output}` }; }
+  let id = attachPtys.get(s.short), out = '', mine = !ptys.has(id);
+  try {
+    for (let i = 0; mine; i++) { // a worker just respawned may refuse attach for a moment
+      id = openPty(['attach', s.short], s.cwd, 140, 40, false, s.profile); out = ''; ptys.get(id).onData((d) => { out += d; });
+      for (const t0 = Date.now(); Date.now() - t0 < 10000; await sleep(150)) { const m = ptyLast.get(id); if (!m || (m.sawPrompt && Date.now() - m.at > 600)) break; }
+      if (ptys.has(id)) break;
+      if (i >= 3) return { error: '세션에 붙지 못했습니다. 잠시 뒤 다시 해 주세요.' };
+      await sleep(2000);
+    }
+    const draft = await win.webContents.executeJavaScript(mine ? `ccmTextDraft(${JSON.stringify(out)}, 140, 40)` : `ccmPtyDraft(${id})`);
+    if (draft == null) return { error: '입력 칸이 보이지 않습니다. 터미널에서 열린 메뉴나 질문을 닫은 뒤 다시 해 주세요.' };
+    if (draft) return { error: '입력 칸에 쓰던 글이 있습니다. 보내거나 지운 뒤 다시 해 주세요.' };
+    const p = ptys.get(id); p.write(`/cd ${dir}`); await sleep(1200); p.write('\r'); // the path suggestions come up first
+    for (const t0 = Date.now(); Date.now() - t0 < 20000; await sleep(700)) if (there(await find())) return { ok: true };
+    return { error: '옮겨졌는지 확인하지 못했습니다. 세션의 터미널에서 결과를 봐 주세요.' };
+  } finally {
+    if (mine) try { ptys.get(id)?.kill(); } catch { /* gone */ }
+    if (!s.live) await data.agentAction('stop', s.short, s.profile).catch(() => {}); // it was off: off again
+  }
+}
+ipcMain.handle('session:cd', (_e, req) => cdSession(req));
 // root: Claude Code's own (profile default) — the folder it would ask about; ok: the user already said yes to it on the 편성표
 async function trustGate(profile, r, start, root, ok) {
   const { cwd, name } = r.create, link = tabProfile(profile), label = root ? 'Claude Code' : link ? link.name : 'agy';
