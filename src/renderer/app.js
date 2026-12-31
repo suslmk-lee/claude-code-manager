@@ -1458,7 +1458,7 @@ const RUN_NAME = { bg: '백그라운드', chat: '챗', team: '협업' }; // 나�
 const drawWho = () => $('#new-who').replaceChildren(...Object.entries(AGENTS).map(([k, a]) => el('button', { type: 'button', 'data-w': k, ...(k === 'claude' ? {} : { hidden: '' }) }, // 있는 것만 openNewSession 이 보인다
   el('span', { class: 'wic' }, el('img', { src: agentIcon(k), alt: '', class: a.iconShape === 'circle' ? 'round' : '' })), el('span', { class: 'radio' }), el('b', { text: a.name }), el('small', { text: a.desc }))));
 drawWho();
-api.onConnections((list) => { setAgents(list); drawWho(); if (dlg.open) dlg.close('cancel'); renderTabs(); loadSessions(); if (typeof connChanged === 'function') connChanged(); }); // 설정 › AI 연결 에서 꾸러미를 연결 · 해제
+api.onConnections(({ list, on }) => { setAgents(list, on); drawWho(); if (dlg.open) dlg.close('cancel'); renderTabs(); loadSessions(); if (typeof connChanged === 'function') connChanged(); }); // 설정 › AI 연결 에서 꾸러미를 연결 · 해제
 const RUN_DESC = { // constant markup (innerHTML)
   bg: '<code>claude --bg</code> · CCM 을 꺼도 계속 돌고, 언제든 다시 붙습니다',
   chat: '앱 안에서 말풍선으로 대화합니다 (SDK) · 터미널 없이',

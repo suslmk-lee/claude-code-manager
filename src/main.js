@@ -81,8 +81,9 @@ function createWindow() {
 }
 
 // ---- read APIs ----
+const awaySessions = async () => (await machines.listSessions()).filter((s) => connections.enabled(s.provider)); // 끈 Codex · agy 는 원격 PC 의 것도 빼고
 ipcMain.handle('sessions:list', async () => { // 원격 PC 의 세션도 한 목록에 (전체 통계는 이 PC 것만)
-  const [here, away] = await Promise.all([data.listSessions(), machines.listSessions()]);
+  const [here, away] = await Promise.all([data.listSessions(), awaySessions()]);
   return withOwners(away.length ? [...here, ...away].sort((a, b) => (b.live - a.live) || (b.lastActivity - a.lastActivity)) : here); // ccm-send 의 표시 (보관 · 만든 세션)
 });
 ipcMain.handle('session:stats', (_e, id) => data.sessionStats(id));
@@ -93,7 +94,21 @@ ipcMain.handle('agy:bin', () => agy.bin());
 // AI 연결 :: 꾸러미의 AI 가 이 PC 에 있는지 (프로그램 · 프로필 폴더) 와 모델
 ipcMain.on('conn:list', (e) => { e.returnValue = connections.list(); }); // 창이 카드 · 배지를 그리기 전에 필요해 동기로
 ipcMain.handle('conn:state', async () => Object.fromEntries(await Promise.all(connections.list().map(async (c) => { const t = data.linkedCli(c.id); return [c.id, t ? { found: !!t.bin(), models: await t.models() } : { found: data.profiles().some((p) => p.id === c.id), models: [] }]; }))));
-function useConnections() { const l = connections.list(); data.setConnections(l); machines.setConnections(l).then(() => send('sessions:changed')); watchLinked(); send('conn:changed', l); }
+function useConnections() { const l = connections.list(); data.setConnections(l); machines.setConnections(l).then(() => send('sessions:changed')); watchLinked(); send('conn:changed', { list: l, on: connections.enabledList() }); }
+const useBuiltins = () => { for (const id of connections.BUILTINS) ({ codex, agy })[id].setOn(connections.enabled(id)); };
+ipcMain.on('ai:on', (e) => { e.returnValue = connections.enabledList(); });
+ipcMain.handle('ai:state', async (_e, again) => { // again: 「다시 확인」 — installed since CCM started, maybe in a folder only the login shell knows
+  if (again) await data.loginPath();
+  return Object.fromEntries(await Promise.all(connections.BUILTINS.map(async (id) => { const exe = ({ codex, agy })[id].found(); return [id, { on: connections.enabled(id), found: !!exe, version: exe ? await cliVersion(exe) : null }]; })));
+});
+ipcMain.handle('ai:toggle', (_e, id, yes) => {
+  if (!connections.BUILTINS.includes(id)) return { error: '모르는 AI 입니다' };
+  if (yes && !({ codex, agy })[id].found()) return { error: '이 PC 에 설치되어 있지 않아 켤 수 없습니다. 설치한 뒤 「다시 확인」 을 눌러 주세요.' };
+  const n = yes ? 0 : [...cliPtys].filter(([pty, k]) => k === id && ptys.has(pty)).length;
+  if (n) return { error: `CCM 탭에서 실행 중인 세션이 ${n}개 있어 끌 수 없습니다. 먼저 끝내 주세요.` };
+  try { connections.toggle(id, !!yes); } catch (e) { return { error: `저장하지 못했습니다: ${e.message}` }; }
+  useBuiltins(); useConnections(); return { ok: true };
+});
 ipcMain.handle('conn:add', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'AI 연결 꾸러미', extensions: ['json'] }], message: 'AI 연결 꾸러미 파일 (….ccm.json)' });
   if (r.canceled || !r.filePaths[0]) return null;
@@ -585,7 +600,7 @@ let FORK = null;
 const forks = () => { if (!FORK) try { FORK = JSON.parse(fs.readFileSync(FORKS, 'utf8')) || {}; } catch { FORK = {}; } return FORK; };
 const saveOwns = () => { try { ccmsend.saveOwners(OWNERS, owns()); } catch { /* the next change writes it */ } };
 const notify = (title, body) => { try { new Notification({ title, body }).show(); } catch { /* unavailable */ } };
-const allSessions = async () => (await Promise.all([data.listSessions(), machines.listSessions()])).flat().filter((s) => !s.provider || (['codex', 'agy'].includes(s.provider) && !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · 연결한 CLI 는 ccm-send 를 아직 못 씀
+const allSessions = async () => (await Promise.all([data.listSessions(), awaySessions()])).flat().filter((s) => !s.provider || (['codex', 'agy'].includes(s.provider) && !s.machine)); // 원격 PC 의 Codex · agy 는 닿을 길이 없음 · 연결한 CLI 는 ccm-send 를 아직 못 씀
 async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, plan, solo }, role, okd) { // role · okd (folders the user trusted there): from the 편성표 only
   if (!lab.enabled('team') && !lab.enabled('browser')) return { error: 'ccm-send 가 꺼져 있습니다 (CCM 설정 › 앱 › 기능 › 협업 모드 또는 브라우저 조작).' };
   if (plan) return planFromSession(me, plan);
@@ -645,6 +660,7 @@ try { for (const [id, p] of JSON.parse(fs.readFileSync(PLANS_FILE, 'utf8'))) if 
 const savePlans = () => { try { fs.writeFileSync(PLANS_FILE, JSON.stringify([...PLANS]), { mode: 0o600 }); } catch { /* the next change writes it */ } };
 async function planFromSession(me, input) {
   const c = ccmsend.planCheck(input, tabProfiles()); if (c.error) return c;
+  const off = c.plan.sessions.find((x) => !connections.enabled(x.cli)); if (off) return { error: aiOff(off.cli === 'codex' ? 'Codex' : 'agy') };
   if (!pickModels) for (const x of c.plan.sessions) if (x.modelWhy) { x.model = ''; delete x.modelWhy; } // 항상 기본 모델
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
   const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
@@ -885,8 +901,10 @@ ipcMain.handle('ccmsend:autoStop', (_e, on) => { autoStop = !!on; return autoSto
 // ccm-send new --codex · --agy: Codex · agy have no background sessions, so a tab like the 새 세션 dialog's opens in the window
 // (beside the others, the screen stays where it is) and its terminal starts the CLI with the first message. The conversation
 // id comes once the CLI writes it: the codex · agy whose process runs under that tab's pty. Further messages go to that pty
+const aiOff = (label) => `${label} 가 CCM 에서 꺼져 있습니다. 사용자가 CCM 설정 › 연결 › AI 연결 에서 켜야 쓸 수 있습니다.`;
 async function newCliFromSession({ cli, cwd, name, model }, prompt, own = () => {}) {
   const label = cli === 'codex' ? 'Codex' : 'agy';
+  if (!connections.enabled(cli)) return { error: aiOff(label) };
   if (!(cli === 'codex' ? codex : agy).bin()) return { error: `이 PC 에 ${label} CLI 가 없습니다.` };
   if (!win || win.isDestroyed()) return { error: `CCM 창이 닫혀 있어 ${label} 탭을 열 수 없습니다.` };
   const ptyId = await win.webContents.executeJavaScript(`ccmNewCli(${JSON.stringify({ cli, cwd, name, prompt, model })})`).catch(() => null);
@@ -1201,7 +1219,7 @@ async function showFromPc({ sessionId, files }) {
   } catch { /* a bad message from the other PC, or a document Quick Look could not read: nothing to show */ }
 }
 function remotePc(on) { if (on) { data.setRemote(machines); machines.start(); } else { machines.stop(); data.setRemote(null); } }
-data.setConnections(connections.init(app.getPath('userData'))); machines.setConnections(connections.list());
+data.setConnections(connections.init(app.getPath('userData'))); useBuiltins(); machines.setConnections(connections.list());
 remotePc(lab.enabled('remote'));
 app.on('will-quit', () => machines.stop());
 ipcMain.handle('machines:list', () => machines.list());

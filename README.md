@@ -99,6 +99,10 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (lsof, like Codex's locks; on Windows `src/winproc.js`, one hidden PowerShell that also gives the parent pids); working = index status `RUNNING` / `not_fully_idle`. The index's WAL writes give no file
   events while agy runs, so the list reloads on `jetbox_summaries_proto.pb`, which agy swaps in at each start and finish.
   `AGY_HOME` points it elsewhere (tests).
+- **Codex · agy are off until switched on** (설정 › 연결 › AI 연결 › 사용할 AI; `<userData>/ai.json`) — a new CCM starts with Claude only. The
+  switch works when the CLI is found on this PC (「다시 확인」 looks again, with the login shell's PATH). Off = `codex.js` / `agy.js` answer
+  no program and no conversations, so its card, sessions (a remote PC's too), usage, 토론 · 편성표 choices are gone and `ccm-send new --codex`
+  says where to switch it on; nothing is deleted. It cannot be switched off while one of its CCM tabs runs.
 - **AI 연결** (설정 › 연결 › AI 연결; `src/connections.js`, `docs/ai-connection-standard.md`) — other AIs are linked with one package file
   (`….ccm.json`: name, icon, how to start it; a declaration, never code). It is checked strictly (known fields only, `bin` a bare name
   and not a shell or interpreter, argument arrays, PNG icon ≤ 64KB), the user is shown what will run and agrees, and it is kept in the app's data

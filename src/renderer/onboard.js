@@ -24,7 +24,7 @@ function openOnboard(at = 0) { // at: the step to open on (준비 확인 from th
     () => { const list = el('div', { class: 'ob-list' }, el('p', { class: 'hint', text: '확인하는 중…' })); check(list); return [...head('준비를 확인합니다', 'Claude Code가 있어야 세션을 시작할 수 있습니다. Codex와 agy는 없어도 됩니다.'), list]; },
   ];
   async function check(list) {
-    const [ver, acc, cli] = await Promise.all([api.cliVersion().catch(() => null), api.account().catch(() => null), api.cliInfo().catch(() => ({}))]);
+    const [ver, acc, cli] = await Promise.all([api.cliVersion().catch(() => null), api.account().catch(() => null), api.aiState().catch(() => ({}))]);
     const row = (ok, name, text, ...more) => el('div', { class: 'ob-row' + (ok ? ' ok' : '') }, el('i', { 'aria-hidden': 'true', text: ok ? '✓' : '–' }), el('b', { text: name }), el('span', { text }), ...more);
     const here = !isWinOS, soon = acc?.loggedIn && acc.expires && Date.parse(acc.expires) - Date.now() < 7 * 864e5; // 설치 · 로그인 버튼: Windows 는 아직
     const inst = el('button', { type: 'button', class: 'primary', text: '설치', onclick: () => install(list, inst) }), sign = el('button', { type: 'button', class: soon ? '' : 'primary', text: soon ? '다시 로그인' : '로그인', onclick: () => login(list, sign) });
@@ -33,7 +33,7 @@ function openOnboard(at = 0) { // at: the step to open on (준비 확인 from th
       ver ? row(true, 'Claude Code', `v${ver}`) : row(false, 'Claude Code', '설치되어 있지 않습니다', here ? inst : null, el('a', { href: 'https://code.claude.com/docs/en/setup', target: '_blank', text: '설치 안내' })),
       acc?.loggedIn ? row(true, 'Claude 로그인', (acc.email || '로그인됨') + (soon ? ` · ${new Date(acc.expires).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}에 끝납니다` : ''), ...(soon && here ? [sign] : []))
         : row(false, 'Claude 로그인', !ver ? '설치한 뒤 로그인합니다' : here ? '브라우저에서 로그인합니다' : '터미널에서 claude 를 실행해 로그인해 주세요', ...(ver && here ? [sign] : [])),
-      ...[['codex', 'Codex'], ['agy', 'agy']].map(([k, n]) => (cli?.[k] ? row(true, n, cli[k].version ? `v${cli[k].version}` : '설치됨') : row(false, n, '없음 (선택)'))),
+      ...[['codex', 'Codex'], ['agy', 'agy']].map(([k, n]) => row(!!cli[k]?.on, n, !cli[k]?.found ? '없음 (선택)' : `${cli[k].version ? `v${cli[k].version}` : '설치됨'}${cli[k].on ? '' : ' · 설정 › 연결 › AI 연결 에서 켤 수 있습니다'}`)),
       ...(ver && acc?.loggedIn ? [] : [again]));
   }
   // Anthropic's own installer, after a yes; its last line is the progress

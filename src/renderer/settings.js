@@ -170,9 +170,18 @@ function connPage() {
       a.help?.login ? `로그인: ${a.help.login}` : undefined);
     row.prepend(el('img', { class: `cn-ic${a.iconShape === 'circle' ? ' round' : ''}`, src: agentIcon(k), alt: '' })); return row;
   }));
+  // CCM 에 든 AI :: Claude 는 늘 켜짐, 나머지는 이 PC 에 있을 때만 켤 수 있다
+  const own = el('div', {}), logo = (k, row) => { row.prepend(el('img', { class: 'cn-ic', src: agentIcon(k), alt: '' })); return row; };
+  const drawOwn = (st) => own.replaceChildren(logo('claude', setRow('Claude', '기본 AI 입니다. 항상 켜져 있습니다.')), ...[['codex', 'Codex'], ['agy', 'Antigravity (agy)']].map(([k, name]) => {
+    const x = st?.[k], sw = setSwitch(!!x?.on, async (yes) => { msg.textContent = ''; const r = await api.aiToggle(k, yes).catch((e) => ({ error: setErr(e) })); if (r.error) { msg.textContent = `${name}: ${r.error}`; sw.checked = !yes; } });
+    sw.disabled = !x || (!x.found && !x.on);
+    const again = x && !x.found && el('button', { text: '다시 확인', onclick: () => { again.disabled = true; again.textContent = '확인하는 중…'; api.aiState(true).then(drawOwn).catch((e) => { msg.textContent = setErr(e); }); } });
+    return logo(k, setRow(name, !x ? '확인하는 중…' : !x.found ? '이 PC 에 설치되어 있지 않습니다. 설치한 뒤 켤 수 있습니다.' : `${x.version ? `v${x.version} ` : ''}설치됨 · ${x.on ? '새 세션과 세션 목록에 나옵니다' : '켜면 새 세션과 세션 목록에 나옵니다'}`, [again, sw]));
+  }));
+  drawOwn(null); api.aiState().then(drawOwn).catch((e) => { msg.textContent = setErr(e); });
   draw(null); api.connState().then(draw).catch((e) => { msg.textContent = setErr(e); });
-  connBox = el('div', {}, setRow('꾸러미 파일로 연결', 'AI 를 만든 곳에서 받은 파일(….ccm.json)을 고르면 새 세션에 그 AI 가 나옵니다', el('button', { text: '파일 고르기…', onclick: add }),
-    '꾸러미에는 이름 · 아이콘 · 실행 방법만 들어 있고, 프로그램은 따로 설치해야 합니다. 연결하기 전에 무엇을 실행하는지 보여 드립니다. 새 파일을 다시 고르면 바뀝니다.'), msg,
+  connBox = el('div', {}, setHead('사용할 AI', '끄면 새 세션 카드와 그 AI 의 대화가 목록에서 사라집니다. 프로그램과 대화 기록은 그대로 있고, 다시 켜면 돌아옵니다. 이 PC 에만 적용됩니다.'), own, msg, setHead('다른 AI'), setRow('꾸러미 파일로 연결', 'AI 를 만든 곳에서 받은 파일(….ccm.json)을 고르면 새 세션에 그 AI 가 나옵니다', el('button', { text: '파일 고르기…', onclick: add }),
+    '꾸러미에는 이름 · 아이콘 · 실행 방법만 들어 있고, 프로그램은 따로 설치해야 합니다. 연결하기 전에 무엇을 실행하는지 보여 드립니다. 새 파일을 다시 고르면 바뀝니다.'),
     ...(mine.length ? [setHead('연결한 AI'), rows] : []));
   return connBox;
 }
@@ -197,7 +206,7 @@ function setPages() {
     ...(send ? [['세션', 'send', [['send', '하위 세션', sendTab]], () => ['모델 고르기 ', onOff(LOOK.sendPickModels !== 'off'), ' · 정리 ', el('b', { text: (LOOK.sendArchiveHours ?? 1) ? `${LOOK.sendArchiveHours ?? 1}시간 뒤` : '꺼짐' })]]] : []),
     ['연결', 'link', [
       ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage, '다른 PC 등록 원격 로그인 ssh 공개키 주소 tailscale']] : []),
-      ['ai', 'AI 연결', connPage, '꾸러미 다른 ai llm 사내 모델 게이트웨이 추가 ccm.json'],
+      ['ai', 'AI 연결', connPage, 'codex 코덱스 agy antigravity 안티그래비티 켜기 끄기 꾸러미 다른 ai llm 사내 모델 게이트웨이 추가 ccm.json'],
       ['phone', '폰', phoneTab],
       ...(LAB_ON.has('browser') ? [['accounts', '브라우저 로그인', accountsPage, '계정 비밀번호 사이트 조작 항상 열기 sso']] : [])],
     async () => { const ms = LAB_ON.has('remote') ? await api.machines().catch(() => []) : null; return [...(ms ? ['원격 PC ', el('b', { text: ms.length ? `${ms.length}대 중 ${ms.filter((m) => m.status === 'online').length}대 연결됨` : '없음' }), ' · '] : []), '폰 ', LOOK.remote === 'on' && !phoneNo.hidden ? el('b', { text: '이 PC 는 메인 PC 아님' }) : onOff(LOOK.remote === 'on')]; }],

@@ -192,7 +192,7 @@ function mapLog() {
 // window. The user edits the rows and starts them, sends the maker a memo to plan again, or cancels; × leaves it waiting on that
 // session's 「편성」 button above its terminal (planBtn), which otherwise asks the session for a plan (the user's goal, typed in)
 const PL = { list: [], cur: null };
-const plClis = () => Object.entries(AGENTS).filter(([k, a]) => !(a.linked && isCli(k))).map(([k, a]) => [k, a.name]); // ccm-send plan 이 만들 수 있는 것 (연결한 CLI 는 아직)
+const plClis = () => Object.entries(AGENTS).filter(([k, a]) => aiEnabled(k) && !(a.linked && isCli(k))).map(([k, a]) => [k, a.name]); // ccm-send plan 이 만들 수 있는 것 (연결한 CLI 는 아직)
 const PL_ICON = '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h7.6M6 8.2v4.3a5.5 5.5 0 0 0 5.5 5.5h4.3"/>';
 const plOf = (id) => PL.list.filter((p) => p.lead.sessionId === id);
 function planAdd(p, shown) { p.rows = p.sessions.map((x, i) => ({ ...x, on: true, apart: false, from: i })); p.shown = shown; PL.list.push(p); planWait(p.lead.sessionId); }

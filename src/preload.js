@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('api', {
   agyBin: () => ipcRenderer.invoke('agy:bin'),
   // AI 연결 꾸러미 (src/connections.js)
   connections: ipcRenderer.sendSync('conn:list'),
+  aiOn: ipcRenderer.sendSync('ai:on'), // 켠 것: codex · agy
+  aiState: (again) => ipcRenderer.invoke('ai:state', again), // { codex: { on, found, version }, agy }
+  aiToggle: (id, yes) => ipcRenderer.invoke('ai:toggle', id, yes),
   connState: () => ipcRenderer.invoke('conn:state'), // { id: { found, models } }
   connAdd: () => ipcRenderer.invoke('conn:add'),
   connRemove: (id) => ipcRenderer.invoke('conn:remove', id),

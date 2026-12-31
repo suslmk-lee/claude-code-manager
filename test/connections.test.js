@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path');
-const connections = require('../src/connections'), { AGENTS, setAgents, isCli, isProfileAi, agentIcon, agentStart, agentResume } = require('../src/renderer/agents.js');
+const connections = require('../src/connections'), { AGENTS, setAgents, aiEnabled, isCli, isProfileAi, agentIcon, agentStart, agentResume } = require('../src/renderer/agents.js');
 
 const icon = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, '../src/renderer/who-icons/agy.png')).toString('base64')}`;
 const cli = { api: 1, id: 'my-ai', kind: 'cli', name: 'My AI', desc: '사내 코딩 AI', icon, bin: 'my-ai', home: '~/.my-ai', format: 'ccm-session-1',
@@ -33,6 +33,20 @@ test('connections: kept per id, replaced, removed; a broken file is skipped at s
     assert.deepEqual(connections.init(dir).map((c) => c.name), ['Newer', 'Work AI']);
     assert.deepEqual(connections.remove('my-ai').map((c) => c.id), ['work']); connections.remove('../../x'); assert.ok(!fs.existsSync(path.join(dir, 'connections', 'my-ai.json')));
   } finally { console.warn = warn; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('connections: Codex · agy are off until switched on, and off means no program and no conversations', async () => {
+  const codex = require('../src/codex'), agy = require('../src/agy'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-on-')), was = process.env.CCM_CODEX_BIN;
+  try {
+    connections.init(dir); assert.deepEqual(['claude', 'codex', 'agy', 'my-ai', undefined].map(connections.enabled), [true, false, false, true, true]);
+    connections.toggle('codex', true); connections.toggle('claude', false); connections.init(dir); // kept over a restart; Claude has no switch
+    assert.deepEqual(connections.enabledList(), ['codex']); assert.equal(connections.enabled('claude'), true);
+    fs.writeFileSync(path.join(dir, 'ai.json'), '{broken'); connections.init(dir); assert.equal(connections.enabled('codex'), false);
+    process.env.CCM_CODEX_BIN = process.execPath; assert.equal(codex.bin(), process.execPath); // on unless told: host.js on another PC
+    codex.setOn(false); agy.setOn(false);
+    assert.equal(codex.bin(), null); assert.equal(codex.found(), process.execPath); assert.deepEqual([await codex.listSessions(), await agy.listSessions(), agy.bin()], [[], [], null]);
+    setAgents([], ['agy']); assert.deepEqual(['claude', 'codex', 'agy'].map(aiEnabled), [true, false, true]);
+  } finally { codex.setOn(true); agy.setOn(true); if (was === undefined) delete process.env.CCM_CODEX_BIN; else process.env.CCM_CODEX_BIN = was; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('connections: a linked AI joins the table, its texts cannot become markup, and it leaves again', () => {

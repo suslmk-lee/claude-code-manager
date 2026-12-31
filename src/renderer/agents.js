@@ -17,7 +17,10 @@ const AGENTS = {
 const BUILTIN = Object.keys(AGENTS);
 const agentEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // 연결한 꾸러미 → 등록표. run 은 innerHTML 로 들어가므로 꾸러미의 글은 모두 막는다
-function setAgents(list) {
+let AI_ON = new Set(); // Codex · agy 가운데 설정 › AI 연결 에서 켠 것
+const aiEnabled = (k) => k === 'claude' || !BUILTIN.includes(k) || AI_ON.has(k);
+function setAgents(list, on = []) {
+  AI_ON = new Set(on);
   for (const k of Object.keys(AGENTS)) if (!BUILTIN.includes(k)) delete AGENTS[k];
   for (const c of list) {
     if (BUILTIN.includes(c.id)) continue;
@@ -34,5 +37,5 @@ const agentFill = (args, v) => (args || []).map((a) => a.replace(/\{(\w+)\}/g, (
 // 새 대화 · 이어가기의 인자. 값은 언제나 인자 하나로 들어간다 (셸을 거치지 않음)
 const agentStart = (k, { model, prompt, ask } = {}) => { const a = AGENTS[k]; return [...(a.start.base || []), ...(a.permissions[ask ? 'ask' : 'auto'] || []), ...(model && a.start.model ? agentFill(a.start.model, { model }) : []), ...(prompt ? agentFill(a.start.prompt, { prompt }) : [])]; };
 const agentResume = (k, id) => agentFill(AGENTS[k].resume, { id });
-if (typeof api !== 'undefined') setAgents(api.connections || []);
-if (typeof module !== 'undefined') module.exports = { AGENTS, setAgents, isCli, isProfileAi, agentIcon, agentStart, agentResume };
+if (typeof api !== 'undefined') setAgents(api.connections || [], api.aiOn);
+if (typeof module !== 'undefined') module.exports = { AGENTS, setAgents, aiEnabled, isCli, isProfileAi, agentIcon, agentStart, agentResume };

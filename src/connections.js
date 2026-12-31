@@ -59,8 +59,13 @@ const summary = (c) => (c.kind === 'cli'
   ? [`실행하는 프로그램: ${c.bin}`, `시작: ${[c.bin, ...c.start.base, ...c.start.prompt].join(' ')}`, ...(c.permissions.auto ? [`묻지 않고 실행: ${[c.bin, ...c.permissions.auto].join(' ')}`] : []), `이어가기: ${[c.bin, ...c.resume].join(' ')}`, `대화를 읽는 곳: ${c.home}/sessions · ${c.home}/run`]
   : [`실행하는 프로그램: claude-${c.id} (없으면 claude)`, `설정 · 대화 폴더: ~/.claude-${c.id}`]).join('\n');
 
-let dir = null, all = [];
+// CCM 에 든 Codex · agy :: 처음에는 꺼져 있고 설정 › AI 연결 에서 켠다 (<userData>/ai.json). Claude 는 늘 켜짐
+const BUILTINS = ['codex', 'agy'];
+let dir = null, all = [], aiFile = null, on = new Set();
+const enabled = (id) => !BUILTINS.includes(id) || on.has(id);
+function toggle(id, yes) { if (!BUILTINS.includes(id)) return; if (yes) on.add(id); else on.delete(id); fs.writeFileSync(aiFile, JSON.stringify([...on])); }
 function init(userData) {
+  aiFile = path.join(userData, 'ai.json'); on = new Set(); try { on = new Set(JSON.parse(fs.readFileSync(aiFile, 'utf8')).filter((x) => BUILTINS.includes(x))); } catch { /* 켠 적 없음 */ }
   dir = path.join(userData, 'connections'); all = [];
   let names = []; try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort(); } catch { /* 아직 없음 */ }
   for (const n of names) { try { const c = check(fs.readFileSync(path.join(dir, n), 'utf8')); if (`${c.id}.json` === n) all.push(c); } catch (e) { console.warn(`AI 연결 ${n}: ${e.message}`); } } // 틀린 것만 뺀다
@@ -72,4 +77,4 @@ function add(c) {
   all = [...all.filter((x) => x.id !== c.id), c]; return all;
 }
 function remove(id) { if (all.some((x) => x.id === id)) { fs.rmSync(path.join(dir, `${id}.json`), { force: true }); all = all.filter((x) => x.id !== id); } return all; }
-module.exports = { check, summary, init, add, remove, list: () => all, get: (id) => all.find((c) => c.id === id) || null };
+module.exports = { BUILTINS, enabled, toggle, enabledList: () => [...on], check, summary, init, add, remove, list: () => all, get: (id) => all.find((c) => c.id === id) || null };

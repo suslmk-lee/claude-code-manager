@@ -7,7 +7,9 @@ const { lockWatch, appended, clip, findBin } = require('./codex');
 const HOME = process.env.AGY_HOME || path.join(os.homedir(), '.gemini', 'antigravity-cli');
 const BRAIN = path.join(HOME, 'brain'), PRESENCE = path.join(HOME, 'presence'), INDEX = 'conversation_summaries.db';
 // agy 실행 파일 :: 설치 자리를 먼저, 없으면 PATH (설치 스크립트는 ~/.local/bin)
-const bin = () => findBin('agy', 'CCM_AGY_BIN', [path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']);
+let on = true; // codex.js 와 같음
+const setOn = (v) => { on = v; }, bin = () => (on ? found() : null);
+const found = () => findBin('agy', 'CCM_AGY_BIN', [path.join(os.homedir(), '.local', 'bin', 'agy'), '/opt/homebrew/bin/agy', '/usr/local/bin/agy']);
 // 계정 한도 :: `agy usage --json` 의 묶음 (같은 한도를 나눠 쓰는 모델들) 별 남은 비율 → 사용률. 앱이 한도 띠에 1분마다 부른다
 function usage() {
   const exe = bin();
@@ -86,6 +88,7 @@ async function fileInfo(file, st) {
   return i;
 }
 async function listSessions() {
+  if (!on) return [];
   const [rows, live, dirs] = await Promise.all([summaries(), liveIds(), logDirs()]);
   const out = await Promise.all(rows.filter((r) => r.id && !r.parent).map(async (r) => { // parent :: agy 가 띄운 하위 에이전트
     try {
@@ -146,4 +149,4 @@ function ingest(line, s, addUsage, bucket, localDay) {
 const changed = (n) => /^(conversation_summaries\.db(?!-shm)|jetbox_summaries_proto\.pb)/.test(n || '');
 // agy's folder trust: the folders it was told to trust (settings.json trustedWorkspaces, written by agy on 「Yes, I trust this folder」)
 function trusts(dir) { try { return (JSON.parse(fs.readFileSync(path.join(HOME, 'settings.json'), 'utf8')).trustedWorkspaces || []).includes(path.resolve(dir)); } catch { return false; } }
-module.exports = { HOME, PRESENCE, INDEX, bin, usage, changed, isAgy, owns: isAgy, listSessions, find, ingestTurn, ingest, trusts };
+module.exports = { HOME, PRESENCE, INDEX, bin, found, setOn, usage, changed, isAgy, owns: isAgy, listSessions, find, ingestTurn, ingest, trusts };

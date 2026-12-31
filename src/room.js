@@ -83,7 +83,7 @@ async function ask(room, p, { blind, mode, diff } = {}, deps, signal) {
       return out.trim();
     }
     if (p.cli === 'codex') {
-      if (!deps.bins.codex) throw new Error('이 PC 에 Codex 가 없습니다');
+      if (!deps.bins.codex) throw new Error('Codex 가 이 PC 에 없거나 설정 › AI 연결 에서 꺼져 있습니다');
       const last = path.join(tmp, 'last.txt');
       const r = await run(deps.bins.codex, ['exec', '--ephemeral', '--skip-git-repo-check', '-s', write ? 'workspace-write' : 'read-only', '-C', room.cwd || tmp, ...(p.model ? ['-m', p.model] : []), '-o', last, `${sys}\n\n${text}`], { cwd: tmp, env: deps.env(), signal, timeout: write ? 1200000 : 300000 });
       const out = fs.existsSync(last) ? fs.readFileSync(last, 'utf8').trim() : '';
@@ -91,7 +91,7 @@ async function ask(room, p, { blind, mode, diff } = {}, deps, signal) {
       return out;
     }
     if (p.cli === 'agy') {
-      if (!deps.bins.agy) throw new Error('이 PC 에 agy 가 없습니다');
+      if (!deps.bins.agy) throw new Error('agy 가 이 PC 에 없거나 설정 › AI 연결 에서 꺼져 있습니다');
       const r = await run(deps.bins.agy, ['-p', `${sys}\n\n${text}`, '--output-format', 'text', '--print-timeout', '240s', ...(p.model ? ['--model', p.model] : [])], { cwd: tmp, env: deps.env(), signal, stop: (s) => /Authentication required/i.test(s) });
       if (/Authentication required/i.test(r.out + r.err)) throw new Error('이 PC 의 agy 는 로그인이 필요합니다. 터미널에서 agy 를 한 번 실행해 로그인해 주세요');
       if (!r.out.trim()) throw new Error(clip(r.err.trim().split('\n').slice(-3).join(' '), 300) || 'agy 가 답하지 않았습니다');

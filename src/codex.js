@@ -69,7 +69,9 @@ function findBin(name, envVar, posix, win = []) {
   for (const ext of ['.exe', '.cmd']) for (const d of dirs) { const f = path.join(d, name + ext); if (fs.existsSync(f)) return f; } // .exe 먼저: .cmd 는 셸을 거쳐야 실행된다
   return null;
 }
-const bin = () => findBin('codex', 'CCM_CODEX_BIN', [path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')],
+let on = true; // 설정 › AI 연결 에서 끄면 프로그램도 대화도 없는 것으로 (main.js useBuiltins)
+const setOn = (v) => { on = v; }, bin = () => (on ? found() : null);
+const found = () => findBin('codex', 'CCM_CODEX_BIN', [path.join(os.homedir(), '.local', 'bin', 'codex'), '/opt/homebrew/bin/codex', '/usr/local/bin/codex', path.join(os.homedir(), '.npm-global', 'bin', 'codex')],
   [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin')]); // Windows 설치 프로그램 자리
 
 // 실행 중 :: Codex 는 쓰는 중인 대화마다 thread-writer-locks/<id>.lock 을 열어 둔다 (agy 는 presence/<id>.lock, src/agy.js).
@@ -140,6 +142,7 @@ async function readInfo(file, st) {
   return info;
 }
 async function listSessions() {
+  if (!on) return [];
   const [files, names, live] = await Promise.all([walk(SESSIONS), threadNames(), liveIds()]);
   const out = await Promise.all(files.map(async (file) => {
     try {
@@ -268,4 +271,4 @@ async function remove(sessionId, { exe = bin(), args = ['delete', '--force'], li
   await new Promise((res, rej) => require('child_process').execFile(cmd ? `"${exe}"` : exe, [...args, sessionId], { timeout: 30000, shell: cmd }, (e, out, err) => (e ? rej(new Error(`${label} 삭제 실패: ${String(err || out || e.message).trim().slice(-300)}`)) : res())));
   return true;
 }
-module.exports = { HOME, SESSIONS, LOCKS, remove, bin, findBin, skillDescArgs, trustArgs, models, account, isCodex, owns: isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
+module.exports = { HOME, SESSIONS, LOCKS, remove, bin, found, setOn, findBin, skillDescArgs, trustArgs, models, account, isCodex, owns: isCodex, streamLines, listSessions, find, ingestTurn, ingest, userText, lockWatch, appended, clip };
