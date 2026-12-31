@@ -1908,3 +1908,8 @@ html #dlg-sched :is(.sc-chips, .sc-opts) button[aria-pressed="true"] { border-co
 .sc-safe { display:grid; grid-template-columns:1fr 1fr; gap:7px 12px; align-items:center; font-size:12.5px; color:var(--dim); } .sc-safe select { width:auto; padding:3px 28px 3px 8px; font-size:12.5px; }
 .sc-run .bt { display:flex; gap:6px; justify-content:flex-end; min-width:62px; } .sc-tpl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:14px; } .sc-tpl small { margin-right:4px; } .sc-tpl button { padding:4px 10px; font-size:12.5px; }
 html #dlg-sched .sc-tpl button[aria-pressed="true"] { border-color:var(--acc); }
+/* 새 세션 › 원격 PC 의 폴더 (pcdir.js) */
+#dlg-pcdir { width:min(520px, 92vw); } .pcd-at { display:flex; align-items:center; gap:10px; margin:0 0 8px; } .pcd-at .mono { overflow-wrap:anywhere; font-size:12px; }
+#pcd-list { height:min(340px, 50vh); overflow:auto; border:1px solid var(--line); border-radius:10px; padding:6px; margin-bottom:12px; } #pcd-list h6 { margin:8px 8px 4px; font-size:11px; font-weight:600; color:var(--dim); } #pcd-list .hint { margin:10px; }
+.pcd-row { display:flex; align-items:center; justify-content:flex-start; gap:9px; width:100%; padding:6px 8px; border:0; border-radius:7px; background:none; box-shadow:none; text-align:left; font-size:13px; } .pcd-row:hover, .pcd-row:focus-visible { background:var(--hover); }
+.pcd-row svg { width:15px; height:15px; flex:none; opacity:.65; } .pcd-row b { font-weight:500; white-space:nowrap; } .pcd-row small { color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; }

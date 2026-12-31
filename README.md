@@ -644,6 +644,9 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   The page also checks this PC for being registered (Remote Login, node, claude, daemon service), shows its address and
   public key, and adds another PC's public key to `~/.ssh/authorized_keys`. Global stats, memory and the folder tree stay
   local; a folder the remote has not trusted must be opened there once.
+  새 세션 with such a PC chosen (`renderer/pcdir.js`): the folder field belongs to one PC at a time (another PC → the project of the
+  same name among its recent folders, else empty) and may be typed into; 「선택…」 lists that PC's recent folders and goes through its
+  folders (`host.js` `dirs`: names only, no hidden ones). A folder it does not have stops the start with a message.
 - **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 설정 › CCMy › 기억. `notes.md`:
   지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder (이어서 진행
   included); saved from the conversation only after a 저장 click, never from an 이어서 진행 decision, and they cannot lift

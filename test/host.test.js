@@ -19,7 +19,10 @@ test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everythin
       { id: 5, fn: 'watch', args: ['not-a-uuid'] },
       { id: 6, fn: 'putShot', args: ['../../my shot.png', Buffer.from('PNG').toString('base64')] }, // a screenshot pasted on the other PC
       { id: 7, fn: 'putShot', args: ['evil.sh', 'eA=='] },
+      { id: 8, fn: 'dirs', args: ['~/pick/'] }, { id: 9, fn: 'dirs', args: ['~/nope'] }, { id: 10, fn: 'dirs', args: ['pick'] }, { id: 11, fn: 'dirs', args: [''] }, // 새 세션 › 폴더 고르기
     ];
+    for (const d of ['b', 'a 가', '.hid']) fs.mkdirSync(path.join(dir, 'pick', d), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pick', 'file'), '');
     const old = path.join(dir, '.ccm-host', 'shots', 'old.png'); // a day old: cleared on the next one
     fs.mkdirSync(path.dirname(old), { recursive: true }); fs.writeFileSync(old, 'x'); fs.utimesSync(old, new Date(Date.now() - 2 * 86400000), new Date(Date.now() - 2 * 86400000));
     p.stdin.write(reqs.map((r) => JSON.stringify(r)).join('\n') + '\nnot json\n');
@@ -33,6 +36,9 @@ test('원격 PC host: JSON-lines RPC answers allowed calls and refuses everythin
     assert.match(got.get(6).result, new RegExp(`^${path.join(dir, '.ccm-host', 'shots')}/\\d+-my_shot\\.png$`)); // its folder only, the name cleaned
     assert.equal(fs.readFileSync(got.get(6).result, 'utf8'), 'PNG'); assert.ok(!fs.existsSync(old));
     assert.match(got.get(7).error, /not an image/);
+    const pick = path.join(dir, 'pick');
+    assert.deepEqual(got.get(8).result, { dir: pick, home: dir, up: dir, list: [{ name: 'a 가', dir: path.join(pick, 'a 가') }, { name: 'b', dir: path.join(pick, 'b') }] }); // folders only, no hidden ones
+    assert.equal(got.get(9).result.missing, true); assert.equal(got.get(10).result.missing, true); assert.equal(got.get(11).result.dir, dir);
     const code = await new Promise((r) => { p.on('exit', r); p.stdin.end(); }); // the ssh side closed: host ends
     assert.equal(code, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

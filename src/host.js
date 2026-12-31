@@ -207,7 +207,16 @@ function showServer() {
 
 // 다른 PC 가 부를 수 있는 것 :: 이 목록 밖의 data.js 함수 (메모리 쓰기 · 폴더 옮기기 …) 는 막는다
 const DATA_FNS = new Set(['listSessions', 'transcript', 'tailTurns', 'sessionStats', 'setPinned', 'renameSession', 'deleteTranscript', 'agentAction', 'endSession', 'newSession', 'resumeInBackground', 'sessionOpts', 'cliVersion', 'repoDiff']);
-const HOST_FNS = { info, setConnections: (list) => { data.setConnections(list); return Object.fromEntries(data.linked().map((c) => [c.id, c.bin()])); }, // 붙은 CCM 의 AI 연결 → 그 프로그램이 이 PC 의 어디에 있는지
+// 새 세션 › 폴더 고르기 (renderer/pcdir.js): the folders in one folder of this PC, names only. '' = home
+async function dirs(dir) {
+  const home = os.homedir(), at = String(dir || '').trim().replace(/^~(?=$|[\\/])/, home) || home;
+  if (!path.isAbsolute(at)) return { dir: at, home, missing: true };
+  const d = path.resolve(at), up = path.dirname(d);
+  let all; try { all = await fs.promises.readdir(d, { withFileTypes: true }); } catch (e) { return ['ENOENT', 'ENOTDIR'].includes(e.code) ? { dir: d, home, missing: true } : { dir: d, home, up, list: [], denied: true }; }
+  const list = await Promise.all(all.filter((x) => !x.name.startsWith('.')).map(async (x) => ((x.isDirectory() || (x.isSymbolicLink() && await fs.promises.stat(path.join(d, x.name)).then((s) => s.isDirectory(), () => false))) ? { name: x.name, dir: path.join(d, x.name) } : null)));
+  return { dir: d, home, up: up === d ? null : up, list: list.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)) };
+}
+const HOST_FNS = { info, dirs, setConnections: (list) => { data.setConnections(list); return Object.fromEntries(data.linked().map((c) => [c.id, c.bin()])); }, // 붙은 CCM 의 AI 연결 → 그 프로그램이 이 PC 의 어디에 있는지
   setupDaemon, watch, unwatch, msgDone, inbox: ccmsend.post, inboxCli: ccmsend.postCli, putShot, // + 스킬 보관함 (skillstore.js): 이 PC 의 스킬 자리
   skillScan: () => skills.scan(), skillRead: (id, name) => skills.read(id, name), skillWrite: (id, name, fl, expect) => skills.write(id, name, fl, expect), skillRemove: (id, name, expect) => skills.remove(id, name, expect) }; // inbox: a message for a terminal session here (main.js sendFromSession) · putShot: a screenshot pasted on the other PC
 async function handle(fn, args) {

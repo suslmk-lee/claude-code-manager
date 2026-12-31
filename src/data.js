@@ -1222,6 +1222,7 @@ function sessionFlags({ name, model, effort, permissionMode, agent, appendSystem
 async function newSession(opts) {
   const h = awayP(opts.profile); if (h) return h.call('newSession', [{ ...opts, profile: h.profile }]);
   const { cwd, prompt } = opts;
+  if (cwd && !fs.existsSync(cwd)) return { ok: false, output: `이 폴더가 없습니다 (${os.hostname().replace(/\.local$/, '')}): ${cwd}` }; // spawn would only say "claude ENOENT"
   const args = ['--bg', ...sessionFlags(opts)];
   if (prompt) args.push('--', prompt); // after --: list flags (--allowedTools, --mcp-config) would take it as one more value, and a prompt starting with - stays a prompt
   const r = await claude(args, { cwd, profile: opts.profile, launch: true });

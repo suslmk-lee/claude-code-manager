@@ -217,6 +217,7 @@ ipcMain.on('app:badge', (_e, n) => {
 });
 ipcMain.on('win:focus', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 ipcMain.on('win:zoom', (_e, d) => { const wc = win && !win.isDestroyed() && win.webContents; if (wc) wc.setZoomLevel(d ? wc.getZoomLevel() + d * 0.5 : 0); }); // the app page itself (view menu)
+ipcMain.handle('pc:dirs', (_e, profile, dir) => { const h = machines.byProfile(profile); if (!h) throw new Error('등록되지 않은 원격 PC 입니다'); return h.call('dirs', [dir]); });
 ipcMain.handle('dialog:pickDir', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];

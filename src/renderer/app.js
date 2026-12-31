@@ -1513,7 +1513,7 @@ function teamFields() {
   $('#new-bg-hint').hidden = m !== 'bg';
   $('#new-adv').hidden = !!AGENTS[m]?.modelInTui; // agy: 이름 · 첫 프롬프트만
   if (on && !$('#new-persona').value.trim()) $('#new-persona').value = PERSONAS.lead.text;
-  drawTeam(); nsSummary();
+  newPcDir(); drawTeam(); nsSummary();
 }
 // 프로필 · 원격 PC: 알약 묶음, 고를 게 둘 이상일 때만. 연결한 프로필은 여기 없이 누구로 의 카드로 (select 는 값만 쥔다)
 function drawProfiles(who) {
@@ -1550,7 +1550,8 @@ $('#dlg-new .ic-lead').replaceWith(svgIcon(ICON.crown)); $('#dlg-new .ic-team').
 for (const [c, d] of Object.entries({ plus: ICON.plus, lock: ICON.lock, gear: ICON.gear, down: ICON.down })) $(`#dlg-new .ic-${c}`)?.replaceWith(svgIcon(d)); // ?. :: 아이콘 자리를 html 에서 빼도 이후 초기화(세션 목록 …)가 멈추지 않게
 function readOpts() { const o = {}; for (const [k, sel] of Object.entries(OPTS)) o[k] = $(sel).value.trim(); return o; }
 $('#btn-new').onclick = () => openNewSession();
-function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the workspace view's "여기서 새 세션"); addDirs: more folders it may read (--add-dir, 업무 건)
+function openNewSession(cwd, { addDirs = [] } = {}) {
+  dlg.__pc = isAbs(cwd) ? '' : pcOf(cur()?.profile); dlg.__dirs = {}; // whose folder the field starts with (pcdir.js) // cwd: preset folder (the workspace view's "여기서 새 세션"); addDirs: more folders it may read (--add-dir, 업무 건)
   $('#new-cwd').value = isAbs(cwd) ? cwd : isAbs(cur()?.cwd) ? cur().cwd : '';
   newAddDirs(addDirs.filter(isAbs));
   const ps = $('#new-profile');
@@ -1559,6 +1560,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   let last = {};
   try { last = JSON.parse(localStorage.getItem('newSessionOpts') || '{}'); for (const [k, sel] of Object.entries(OPTS)) $(sel).value = last[k] || ''; } catch { /* no saved options */ }
   if (cur()?.profile && cur().profile !== 'default') ps.value = cur().profile; // follow the session you are looking at
+  if (isAbs(cwd) && ps.value.startsWith('@')) ps.value = ''; // a folder of this PC was asked for
   // a remembered model must not leak into another profile: `--model` would override that profile's own model
   if ((last.profile || '') !== ps.value) $('#new-model').value = '';
   modelHint();
@@ -1575,7 +1577,7 @@ function openNewSession(cwd, { addDirs = [] } = {}) { // cwd: preset folder (the
   teamFields();
   dlg.showModal();
 };
-$('#new-pick').onclick = async () => { const d = await api.pickDir(); if (d) { $('#new-cwd').value = d; nsSummary(); } };
+$('#new-pick').onclick = async () => { const d = await (dlg.__pc ? pickPcDir(dlg.__pc, $('#new-cwd').value) : api.pickDir()); if (d) { $('#new-cwd').value = d; nsSummary(); } };
 // 함께 여는 폴더 (--add-dir): a line under 작업 폴더, each with × — 백그라운드 세션만 (다른 실행 방식은 이 폴더 없이 시작)
 function newAddDirs(list) {
   dlg.__addDirs = list; const box = $('#new-adddirs'); box.hidden = !list.length;
@@ -1602,8 +1604,6 @@ const isAnthropicModel = (m) => !!m && (/^claude-/.test(m) || ($('#new-model')._
 const baseProfile = (id) => id.replace(/^@[^/]+\/?/, '') || 'default'; // '@pc' = 그 PC 의 기본 프로필, '@pc/x' = 그 PC 의 x
 function modelHint() {
   const id = $('#new-profile').value || 'default', p = S.profiles.find((x) => x.id === id), other = baseProfile(id) !== 'default';
-  $('#new-pick').disabled = id.startsWith('@'); // 폴더 고르기 창은 이 PC 의 폴더만: 원격 PC 는 경로를 직접 적는다
-  $('#new-pick').title = id.startsWith('@') ? '원격 PC 의 폴더는 경로를 직접 적어 주세요' : '';
   $('#new-model').placeholder = other ? `비워 두면 프로파일 모델 (${p?.model || '설정값'})` : '기본값 (settings.json)';
   applyModelOptions();
   // effort is an Anthropic-model setting (thinking budget): meaningless for a gateway profile's model, so it is left off
@@ -1614,8 +1614,13 @@ function modelHint() {
 $('#new-profile').onchange = () => { $('#new-model').value = ''; modelHint(); };
 dlg.onclose = async () => {
   if (dlg.returnValue !== 'ok') return;
-  const cwd = $('#new-cwd').value, name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
+  let cwd = $('#new-cwd').value.trim(); const name = $('#new-name').value.trim(), prompt = $('#new-prompt').value.trim();
   if (!cwd) return alert('작업 폴더를 선택하세요');
+  if (dlg.__pc) { // typed by hand, on a PC whose folders only that PC knows: asked before anything starts, and the form comes back as it was
+    const d = await api.pcDirs(dlg.__pc, cwd).catch((e) => ({ error: String(e.message).replace(/^.*?Error: /, '') }));
+    if (d.error || d.missing) { alert(d.error || `${dlg.__pc.slice(1)} 에 이 폴더가 없습니다.\n${d.dir}`); dlg.returnValue = ''; dlg.showModal(); return; }
+    cwd = d.dir;
+  }
   const { mode, persona, memberModel, codexYolo, ...opts } = readOpts();
   const addDirs = dlg.__addDirs || []; // 함께 여는 폴더 (업무 건): 백그라운드 · 연결한 프로필의 claude 에 --add-dir
   try { localStorage.setItem('newSessionOpts', JSON.stringify({ ...opts, mode, persona, memberModel, codexYolo })); } catch { /* fine */ }

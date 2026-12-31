@@ -170,6 +170,12 @@
       <div class="row right"><button value="cancel">취소</button><button value="ok">변경</button></div>
     </form>
   </dialog>
+  <dialog id="dlg-pcdir" class="glass">
+    <h3 id="pcd-title"></h3>
+    <div class="pcd-at"><button type="button" id="pcd-up">위로</button><span class="mono" id="pcd-path"></span></div>
+    <div id="pcd-list"></div>
+    <div class="row right"><button type="button" id="pcd-no">취소</button><button type="button" id="pcd-ok">이 폴더로</button></div>
+  </dialog>
   <dialog id="dlg-cd" class="glass">
     <form method="dialog">
       <h3>작업 폴더 바꾸기</h3>
@@ -277,6 +283,7 @@
   <script src="only.js"></script>
   <script src="room.js"></script>
   <script src="sched.js"></script>
+  <script src="pcdir.js"></script>
   <script src="onboard.js"></script>
 </body>
 </html>
