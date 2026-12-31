@@ -956,6 +956,17 @@ async function cdSession({ sessionId, dir }) {
   if (root && !await askTrust(root, `「${s.name}」 세션을 이 폴더로 옮깁니다`)) return { error: '신뢰하지 않은 폴더라 옮기지 않았습니다.' };
   if (root && !await trustFolder(dir)) return { error: 'Claude Code 의 폴더 신뢰 질문에 답하지 못했습니다. 새 세션(+)으로 이 폴더를 한 번 열어 주세요.' };
   if (!s.live) { const w = await data.agentAction('respawn', s.short, s.profile); if (!w.ok) return { error: `꺼진 세션을 다시 켜지 못했습니다: ${w.output}` }; }
+  // its memories go along, and it is told where to save from now on: the talk still names the old folder's, and it would go on writing there
+  const carry = async () => {
+    try {
+      const m = await data.carryMemory({ sessionId, from: s.cwd, to: dir }); if (!m) return '';
+      const list = (l) => l.map((n) => `\`${n}\``).join(' · ');
+      await sendToSession({ short: s.short, cwd: dir, profile: s.profile, text: `(알림) [CCM → ${s.name}] 사용자가 이 세션의 작업 폴더를 ${dir} 로 바꿨습니다. 앞으로 메모리는 \`${m.dir}\` 에 저장하고 색인도 그곳의 MEMORY.md 를 고치세요. 앞의 대화나 지침에 나오는 이전 메모리 폴더 \`${m.old}\` 에는 쓰지 마세요.${m.copied.length ? ` 이 세션의 메모리 ${m.copied.length}개는 새 폴더로 복사해 두었습니다: ${list(m.copied)}.` : ''}${m.kept.length ? ` 새 폴더에 같은 이름이 있어 복사하지 않은 것: ${list(m.kept)}.` : ''} 지금은 다른 일을 하지 말고 '확인' 이라고만 답하세요.` });
+      await sleep(s.live ? 500 : 3000);
+      if (!s.live) for (const t0 = Date.now(); Date.now() - t0 < 60000 && (await find())?.status === 'busy'; await sleep(1000)); // it goes off again below: after it has read this
+      return '';
+    } catch (e) { return `폴더는 옮겼지만 메모리를 이어 주지 못했습니다: ${e.message}`; }
+  };
   let id = attachPtys.get(s.short), out = '', mine = !ptys.has(id);
   try {
     for (let i = 0; mine; i++) { // a worker just respawned may refuse attach for a moment
@@ -969,7 +980,7 @@ async function cdSession({ sessionId, dir }) {
     if (draft == null) return { error: '입력 칸이 보이지 않습니다. 터미널에서 열린 메뉴나 질문을 닫은 뒤 다시 해 주세요.' };
     if (draft) return { error: '입력 칸에 쓰던 글이 있습니다. 보내거나 지운 뒤 다시 해 주세요.' };
     const p = ptys.get(id); p.write(`/cd ${dir}`); await sleep(1200); p.write('\r'); // the path suggestions come up first
-    for (const t0 = Date.now(); Date.now() - t0 < 20000; await sleep(700)) if (there(await find())) return { ok: true };
+    for (const t0 = Date.now(); Date.now() - t0 < 20000; await sleep(700)) if (there(await find())) return { ok: true, warn: await carry() };
     return { error: '옮겨졌는지 확인하지 못했습니다. 세션의 터미널에서 결과를 봐 주세요.' };
   } finally {
     if (mine) try { ptys.get(id)?.kill(); } catch { /* gone */ }

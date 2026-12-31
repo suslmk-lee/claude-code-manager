@@ -1853,7 +1853,7 @@ function renameFlow(s, free) {
 function cdFlow(s) {
   const d = $('#dlg-cd'), inp = $('#cd-dir'), ok = $('#cd-ok'), hint = $('#cd-hint'), no = $('#cd-no'); let busy = false;
   const say = (t, bad) => { hint.textContent = t; hint.style.color = bad ? 'var(--bad)' : ''; };
-  const info = '대화를 그대로 이어 가면서 일하는 폴더만 바꿉니다. 파일은 옮기지 않습니다.' + (s.live ? '' : ' 꺼진 세션이라 잠깐 켰다가 다시 끕니다.');
+  const info = '대화를 그대로 이어 가면서 일하는 폴더만 바꿉니다. 파일은 옮기지 않습니다. 이 세션이 쓰던 메모리는 새 폴더로 복사하고, 앞으로도 그곳에 저장하게 합니다.' + (s.live ? '' : ' 꺼진 세션이라 잠깐 켰다가 다시 끕니다.');
   const lock = (on) => { busy = on; inp.disabled = no.disabled = $('#cd-pick').disabled = on; ok.disabled = on || !inp.value.trim(); ok.textContent = on ? '옮기는 중…' : '옮기기'; };
   $('#cd-from').textContent = shortPath(s.cwd); inp.value = ''; say(info); lock(false);
   $('#cd-dirs').replaceChildren(...[...new Set([...S.sessions].sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0)).filter((x) => !isAway(x) && x.cwd && x.cwd !== s.cwd && !/[\\/]\.claude[\\/]worktrees[\\/]/.test(x.cwd)).map((x) => x.cwd))].slice(0, 20).map((c) => el('option', { value: shortPath(c) })));
@@ -1866,6 +1866,7 @@ function cdFlow(s) {
     const r = await api.cdSession({ sessionId: s.sessionId, dir: plHome(inp.value.trim()) }).catch((x) => ({ error: String(x.message).replace(/^.*?Error: /, '') }));
     lock(false); if (r.error) return say(r.error, true);
     d.close(); await loadSessions();
+    if (r.warn) alert(r.warn);
   };
   d.showModal(); inp.focus();
 }

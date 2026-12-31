@@ -4,6 +4,7 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const readline = require('readline');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
 const codex = require('./codex');
@@ -937,6 +938,37 @@ async function copyMemory({ src, destProjectDir, destProfile, overwrite = false 
   return { dest };
 }
 
+// the project folder whose memory Claude Code uses for a session there: a repository's main folder, also from a sub-folder or a worktree
+async function memoryProject(cwd) {
+  const at = (() => { try { return fs.realpathSync(cwd); } catch { return cwd; } })();
+  const out = await new Promise((res) => execFile('git', ['-C', at, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], { env: env(), timeout: 4000, windowsHide: true }, (e, o) => res(e ? null : String(o).trim().split('\n'))));
+  return encodeProject(!out ? at : path.resolve(path.basename(out[1]) === '.git' ? path.dirname(out[1]) : out[0]));
+}
+// 작업 폴더 바꾸기 (main.js cdSession): the memories this session wrote or opened in the folders it worked in, and who the user is, copied to the
+// new folder's. The old ones stay (other sessions there use them). A note of the same name stays as it is unless it is an older copy of this one.
+// → null when both folders share one memory
+async function carryMemory({ sessionId, from, to }) {
+  const dest = await memoryProject(to), last = await memoryProject(from); if (dest === last) return null;
+  const file = await findTranscript(sessionId), used = new Set(), cwds = new Set([from]);
+  if (file) for await (const line of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
+    const c = /"cwd":("(?:[^"\\]|\\.)*")/.exec(line); if (c) try { cwds.add(JSON.parse(c[1])); } catch { /* cut line */ }
+    if (line.includes('"type":"assistant"')) for (const m of line.matchAll(/projects[\\/]+([A-Za-z0-9-]+)[\\/]+memory[\\/]+([^\\/"'`\s]+\.md)/g)) used.add(`${m[1]}/${m[2]}`);
+  }
+  const olds = new Set(await Promise.all([...cwds].map(memoryProject))), all = await listMemory(), copied = [], kept = [], done = new Set();
+  for (const m of [...all].sort((x, y) => (y.projectDir === last) - (x.projectDir === last))) { // moved more than once: the folder it leaves now has the current copy
+    if (m.profile !== 'default' || m.projectDir === dest || !olds.has(m.projectDir)) continue;
+    if (m.originSessionId !== sessionId && !used.has(`${m.projectDir}/${m.base}`) && !(m.type === 'user' && m.projectDir === last)) continue;
+    if (done.has(m.base)) continue; done.add(m.base);
+    const there = all.find((x) => x.profile === 'default' && x.projectDir === dest && x.base === m.base);
+    const same = there && m.mtime > there.mtime && (there.copiedFrom === `${m.projectDir}/memory/${m.base}` || m.copiedFrom === `${dest}/memory/${m.base}`);
+    const r = await copyMemory({ src: m.file, destProjectDir: dest, destProfile: 'default', overwrite: !!same });
+    (r.exists ? kept : copied).push(m.base);
+  }
+  const dir = (d) => pdir(profile('default'), 'projects', d, 'memory');
+  await fsp.mkdir(dir(dest), { recursive: true });
+  return { dir: dir(dest), old: dir(last), copied, kept };
+}
+
 // memory/MEMORY.md keeps one `- [title](file) — hook` line per file. 'ensure' appends if missing,
 // 'update' rewrites (or appends), 'remove' drops it. The hook is the frontmatter description.
 async function syncIndexLine(dir, base, meta, mode) {
@@ -1198,7 +1230,7 @@ async function newSession(opts) {
 
 module.exports = { untrusted, setConnections, linked, linkedCli,
   IS_WIN, HOME, PROJECTS, env, loginPath, findClaude, claude, profiles: listProfiles, launcher, encodeProject, parseFrontmatter, ingest, emptyStats,
-  listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
+  listSessions, listAgents, endSession, turnReader, sessionStats, fileStats, globalStats, readPins, setPinned, listProjects, transcript, tailTurns, searchTranscripts, findTranscript, streamLines, ingestTurn, readTailTitle, usage, gitInfo, account, listMemory, readMemory, copyMemory, carryMemory, writeMemory, deleteMemory, createMemory, MEMORY_TYPES,
   repoDiff, diffFiles, testSum, scanWorkspace, agentAction, newSession, sessionFlags, trusts, resumeInBackground, forkSession, sessionOpts, cliVersion, liveVersions, sdkLive, shellWaits, agentsCached, respawnAll, EFFORTS, PERMISSION_MODES, renameSession, setCredReader: (f) => { credReader = f; }, resetCli: () => { authCache = { at: 0, v: null }; cliVersionCache = { at: 0, v: null }; }, // after an install or a sign-in (setup.js)
   deleteTranscript, setCacheDir: (d) => { CACHE = d; }, setRemote: (a) => { away = a; }, setClaudeJson: (p) => { CLAUDE_JSON = p; }, setUsageFetcher: (f) => { usageFetcher = f || fetchUsage; Object.assign(own, { at: 0, body: null, fails: 0, retryAt: 0, inflight: null }); },
 };
