@@ -69,7 +69,7 @@ function notifyTab() {
     setRow('작업이 끝나면', '10초 넘게 일한 세션이 멈췄을 때. 입력 대기는 항상 알립니다.', lookSwitch('doneNotify', true), '소리와 함께 알립니다. 지금 보고 있는 세션은 알리지 않습니다.'),
     setRow('막힌 세션 · 사용량 감시', '아래 두 기준을 넘으면 알립니다.', lookSwitch('ccmyWatch', true)),
     setRow('진전 없음 기준', '일하는 세션이 이 시간 동안 아무것도 쓰지 않을 때.', [lookNum('ccmyStall', 15, 3, 120, 1), unit('분')], '멈춘 명령이나 끝나지 않는 반복을 찾습니다.'),
-    setRow('사용량 기준', '5시간 · 7일 사용량이 이 비율을 넘을 때 한 번씩.', [lookNum('ccmyUsagePct', 90, 50, 99, 1), unit('%')], '5시간 사용량이 95%를 넘으면 이어서 진행은 스스로 답하지 않습니다.'),
+    setRow('사용량 기준', '5시간 · 7일 사용량이 이 비율을 넘을 때 한 번씩.', [lookNum('ccmyUsagePct', 90, 50, 99, 1), unit('%')], '5시간 사용량이 95%를 넘으면 맡겨 둔 일은 정리하고 끝냅니다.'),
     setHead('어떻게 알릴까요'),
     setRow('CCMy 알림 소리', '켜면 시스템 알림 소리 대신 이 소리만 냅니다.', lookSwitch('ccmySound', true, (on) => on && ccmyRing()), '입력 대기 · 작업 완료 알림이 오면 버블이 커졌다 돌아오면서 소리를 냅니다. 끄면 버블만 움직입니다.'),
     setRow('자리를 비웠을 때 웹훅으로 보내기', 'Slack 수신 웹훅 주소. 비워 두면 보내지 않습니다.', [url, el('button', { text: '시험 전송', onclick: test })],
@@ -82,21 +82,13 @@ function ccmyTab() {
     setRow('화면에 CCMy 표시', '구석에 떠서 세션을 확인하고 지시를 전달합니다.', lookSwitch('ccmy', true, () => ccmyApplyLook()), '세션 상태를 묻거나 세션에 시킬 일을 말하면 대신 확인하고 전달합니다. 끌어서 옮길 수 있습니다.'),
     setRow('알림이 오면 세션을 읽고 요약', '알림마다 토큰을 조금 씁니다.', lookSwitch('ccmyBrief', true), '입력 대기 · 작업 완료가 생기면 CCMy가 그 세션의 최근 대화를 읽고 무슨 일인지 알려 줍니다. 꺼도 대화는 할 수 있습니다.'),
     setRow('대화 모델', '바꾸면 CCMy와의 대화가 새로 시작됩니다.', modelPick(ccmyModel(), (m) => { LOOK.ccmyModel = m; applyLook(); ccmyApplyLook(true); }), '기본은 haiku 입니다. sonnet · opus · fable 은 판단이 낫지만 알림 요약마다 드는 토큰이 늘어납니다.'),
+    LAB_ON.has('lead') ? setRow('조율 모델', '조율 협업에서 다음 지시를 정합니다. sonnet 이상을 권합니다.', modelPick(ccmyAutoModel(), (m) => { LOOK.ccmyAutoModel = m; applyLook(); api.ccmyClose('lead'); })) : null,
     setHead('캐릭터'),
     ccmyCharPick());
 }
 // CCMy's character, picked at once (설정 › CCMy and 처음 설정)
 function ccmyCharPick() {
   return el('div', { class: 'ccmy-pick' }, ...Object.entries(CCMY_CHARS).map(([id, name]) => { const b = el('button', { type: 'button', class: id === ccmyChar() ? 'sel' : '', 'aria-pressed': String(id === ccmyChar()), 'data-id': id, onclick: () => { LOOK.ccmyChar = id; applyLook(); ccmyApplyLook(); for (const x of b.parentNode.children) { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', String(x === b)); } } }, el('span', { text: name })); b.insertAdjacentHTML('afterbegin', ccmyCharSvg(id)); return b; }));
-}
-function autoTab() {
-  return el('div', {},
-    el('p', { class: 'st-p', text: '세션 탭을 우클릭해 「CCMy 이어서 진행…」을 켜면, 세션이 멈출 때마다 CCMy가 목표 안에서 답을 보내 작업을 이어 갑니다. 여기서는 그 기본값을 정합니다.' }),
-    setRow('결정 모델', '보낼지, 사용자에게 넘길지를 판단합니다. sonnet 이상을 권합니다.', modelPick(ccmyAutoModel(), (m) => { LOOK.ccmyAutoModel = m; applyLook(); api.ccmyClose('auto'); }), '기본은 sonnet 이고, 대화 모델과 따로 둡니다. 판단이 틀리면 세션이 엉뚱한 방향으로 갑니다.'),
-    setRow('자동 전송 횟수', '다 쓰면 꺼지고 알림으로 돌아갑니다.', [lookNum('ccmyAutoMax', 5, 1, 30, 1), unit('회')], '한 세션에 CCMy가 스스로 보낼 수 있는 답의 수입니다 (1 ~ 30). 켤 때마다 세션별로 바꿀 수 있습니다.'),
-    setRow('시간', '켠 뒤 이 시간이 지나면 꺼집니다.', [lookNum('ccmyAutoHours', 2, 0.25, 24, 0.25), unit('시간')], '0.25 ~ 24 시간. 켤 때마다 세션별로 바꿀 수 있고, 앱을 다시 켜도 남은 횟수 · 시간과 함께 이어집니다.'),
-    setHead('바꿀 수 없는 것'),
-    el('p', { class: 'st-p', text: '머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송에 관한 질문과 권한 승인 메뉴에는 답하지 않고 항상 알림으로 넘깁니다.' }));
 }
 function memTab() { // CCMy's memory folder (src/ccmymem.js): the notes it follows, and the work journal switch
   const list = el('div', { class: 'ccmy-notes' }), where = el('small', {});
@@ -109,7 +101,7 @@ function memTab() { // CCMy's memory folder (src/ccmymem.js): the notes it follo
   const folder = setRow('기억 폴더', '', el('button', { text: '폴더 열기', onclick: () => api.ccmyOpenHome() }), 'CCMy가 앱을 다시 켜도 기억하는 것들이 일반 글 파일로 들어 있어 직접 열어 고칠 수 있습니다.');
   folder.querySelector('.st-n').after(where);
   return el('div', {},
-    setHead('지침', '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때(이어서 진행 포함) 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 이어서 진행의 금지 항목은 풀리지 않습니다.'),
+    setHead('지침', '「전체」 지침은 항상, 폴더 지침은 그 폴더의 세션을 다룰 때 따릅니다. 대화에서 저장할 때는 저장 버튼을 눌러야 들어갑니다. 지침으로도 조율의 금지 항목은 풀리지 않습니다.'),
     list, el('div', { class: 'ccmy-note-add' }, scope, text),
     setHead('기록'),
     setRow('작업 일지 쓰기', '세션이 멈출 때마다 한 일을 한 줄로 적습니다. 한 줄마다 haiku 를 한 번 부릅니다.', lookSwitch('ccmyJournal', true), '10초 넘게 작업한 세션이 멈출 때마다 날짜별 파일(journal 폴더)에 적습니다. CCMy에게 "어제 뭐 했지", "이번 주 한 일 정리해줘"라고 물으면 이 일지로 답합니다.'),
@@ -202,8 +194,8 @@ function setPages() {
     () => [el('b', { text: nameOf(APP_THEMES, LOOK.app) }), ` · ${nameOf(SURFACES, LOOK.surface)} · 터미널은 ${nameOf(TERM_THEMES, LOOK.theme)}, ${LOOK.size}px`]],
     ['알림', 'notify', [['notify', '알림', notifyTab]],
       () => ['작업 완료 ', onOff(LOOK.doneNotify !== 'off'), ' · 소리 ', onOff(LOOK.ccmySound !== 'off'), ' · 자리 비움 전송 ', onOff(!!LOOK.ccmyHook)]],
-    ['CCMy', 'ccmy', [['ccmy', '기본', ccmyTab], ['ccmyAuto', '이어서 진행', autoTab], ['ccmyMem', '기억', memTab]],
-      () => [onOff(LOOK.ccmy !== 'off'), ` · 대화 ${ccmyModel()} · 이어서 진행 ${ccmyAutoModel()}, ${LOOK.ccmyAutoMax || 5}회 · ${LOOK.ccmyAutoHours || 2}시간`]],
+    ['CCMy', 'ccmy', [['ccmy', '기본', ccmyTab], ['ccmyMem', '기억', memTab]],
+      () => [onOff(LOOK.ccmy !== 'off'), ` · 대화 ${ccmyModel()}`]],
     ...(send ? [['세션', 'send', [['send', '하위 세션', sendTab]], () => ['모델 고르기 ', onOff(LOOK.sendPickModels !== 'off'), ' · 정리 ', el('b', { text: (LOOK.sendArchiveHours ?? 1) ? `${LOOK.sendArchiveHours ?? 1}시간 뒤` : '꺼짐' })]]] : []),
     ['연결', 'link', [
       ...(LAB_ON.has('remote') ? [['machines', '원격 PC', machinesPage, '다른 PC 등록 원격 로그인 ssh 공개키 주소 tailscale']] : []),

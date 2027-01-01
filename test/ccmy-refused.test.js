@@ -5,9 +5,9 @@ const src = fs.readFileSync(path.join(__dirname, '../src/renderer/ccmy.js'), 'ut
 const cut = src.slice(src.indexOf('const ccmyRefusal ='), src.indexOf('async function ccmyAsk('));
 const AUP = "API Error: Sonnet 5.6's safeguards flagged this message (https://www.anthropic.com/legal/aup). …";
 function make() {
-  const log = [], CCMY = { turns: [], msgs: [], closing: {}, links: new Map(), auto: new Map(), eventN: 3, status: '' };
+  const log = [], CCMY = { turns: [], msgs: [], closing: {}, links: new Map(), eventN: 3, status: '' };
   const c = vm.createContext({ CCMY, Date, api: { ccmyClose: (k) => log.push(`close ${k}`), ccmySend: async (t, m, k) => { log.push(`send ${k} ${t}`); } },
-    ccmyAutoModel: () => 'sonnet', ccmyModel: () => 'haiku', ccmyThreadRender() {}, ccmyLeadFree: (id) => log.push(`free ${id}`), ccmyAutoOff: (id) => log.push(`off ${id}`) });
+    ccmyAutoModel: () => 'sonnet', ccmyModel: () => 'haiku', ccmyThreadRender() {}, ccmyLeadFree: (id) => log.push(`free ${id}`) });
   vm.runInContext(`${cut}\nthis.f = { ccmyRefusal, ccmyRefused, ccmyPrompt };`, c);
   return { ...c.f, CCMY, log, refuse: (k) => { const i = CCMY.turns.findIndex((t) => t.conv === k); c.f.ccmyRefused(k, CCMY.turns.splice(i, 1)[0]); } };
 }
@@ -23,10 +23,8 @@ test('알림 요약: starts over, asks again once with what waited behind it, th
   x.refuse('event');
   assert.equal(x.CCMY.msgs.length, 1); assert.equal(x.CCMY.msgs[0].sessionId, 'a'); assert.deepEqual(x.CCMY.turns.map((t) => t.text), ['B']);
 });
-test('이어서 진행: refused twice → off · already sent → never asked again', () => {
-  const x = make(); x.CCMY.auto.set('a', { count: 1 }); x.ccmyPrompt('A', { kind: 'auto', sessionId: 'a' }); x.refuse('auto'); x.refuse('auto');
-  assert.equal(x.log.at(-1), 'off a'); assert.equal(x.CCMY.turns.length, 0);
-  const y = make(); y.CCMY.auto.set('a', { count: 1 }); y.ccmyPrompt('A', { kind: 'auto', sessionId: 'a' }); y.CCMY.auto.get('a').count++; y.log.length = 0; y.refuse('auto');
-  assert.deepEqual(y.log, ['close auto']);
+test('조율: already sent → never asked again, the link is free', () => {
+  const y = make(); y.CCMY.links.set('l', { count: 1 }); y.ccmyPrompt('A', { lead: true, link: 'l' }); y.CCMY.links.get('l').count++; y.log.length = 0; y.refuse('lead');
+  assert.deepEqual(y.log, ['close lead', 'free l']);
 });
 test('the chat is not thrown away', () => { const x = make(); x.ccmyPrompt('A'); x.log.length = 0; x.refuse('chat'); assert.deepEqual(x.log, []); assert.equal(x.CCMY.msgs[0].who, 'error'); });

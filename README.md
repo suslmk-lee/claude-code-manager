@@ -201,7 +201,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   the full-width bottom shell panel is for a single session.
   Shortcuts: ⌘\\ toggle, ⌘⌥← / ⌘⌥→ previous / next pane, ⌘⇧\\ active pane to first, ⌘⌥\\ layout. Remembered with the tabs.
 - **설정** — 「⚙ 설정」 at the right of the toolbar (or ⌘,) opens one large window, pages grouped as 화면 (앱 테마 · 카드 스타일 ·
-  터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 이어서 진행 · 기억) · 연결 (원격 PC) · 앱 (단축키 · 정보 · 업데이트 · 기능).
+  터미널 테마 · 글꼴 · 투명도) · 알림 · CCMy (알림 · CCMy · 기억) · 연결 (원격 PC) · 앱 (단축키 · 정보 · 업데이트 · 기능).
   Changes apply and save at once. 통계 and 메모리 are the icons beside 폴더 트리.
 - **첫 화면** — with no tab open: the sessions waiting for an answer, the working ones and the eight last touched (`homeView` in app.js).
 - **설정** (⌘,) — `src/renderer/settings.js`: seven pages (화면 · 알림 · CCMy · 세션 · 연결 · 플러그인 · 앱), their tabs as pills, one
@@ -242,8 +242,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   panel opens on a click only). A question of its own with two to four answers comes as buttons (`[[선택: …]]` at the end of
   the reply, one marked 추천; a click says that answer, typing one still works). The cards for a new or resumed session
   offer 시작만 (a tab only) and 시작하고 열기 (goes to it, unless the user typed or moved to another tab or screen meanwhile);
-  once done they keep 세션 열기 · 엿보기. ⤢ in the head makes the panel large (kept). Its face (설정 › CCMy › 캐릭터: 씨미 by default, 미엘 · 보라 · 설이 · 비니 · 포모 · 타니) follows the sessions: resting, working, an answer needed, done (`ccmyMood`; `ccmy-faces/<id>-*.png`). 이어서 진행 (tab menu, with a goal): CCMy answers a stopped session by itself — at most
-  5 sends / 2 h, never merge · push · deploy · delete · payment · outward messages, never a permission menu.
+  once done they keep 세션 열기 · 엿보기. ⤢ in the head makes the panel large (kept). Its face (설정 › CCMy › 캐릭터: 씨미 by default, 미엘 · 보라 · 설이 · 비니 · 포모 · 타니) follows the sessions: resting, working, an answer needed, done (`ccmyMood`; `ccmy-faces/<id>-*.png`).
   Its box starts as one line and grows as the words need more (`pickFlow`, the same in CCMy 모드's 새 일, sessions and 토론); `@` picks the session they are for (its id goes along), quick questions
   sit over the box with how many sessions wait or have finished, and a draft is kept across a restart (not its pictures).
   The list icon in the head, or the strip under it (답을 기다리는 세션 N개, shown only while something waits or has just finished), opens the session list. Answers are plain text; only what needs a reply is a card. Drag to move; 설정 › CCMy hides it or turns the briefing off.
@@ -343,12 +342,22 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   for an item with no session: the same check (`workmap.unplan` · `unregister`; any file in its 문서 or `sandbox/` folder
   refuses it), a dialog listing what goes, and the plan is made again on the click.
 - **CCMy 감시** — no model call (설정 › 알림): a session that reads as working but wrote nothing for 15 min rings once
-  (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window 이어서 진행
-  stops answering by itself. `usage` tool for "사용량 얼마나 남았어".
+  (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window
+  맡겨 두기 wraps up and 조율 stops. `usage` tool for "사용량 얼마나 남았어".
+- **맡겨 두기** — `src/away.js` · `renderer/away.js` (tab menu, or CCMy: 「3시간 동안 맡아 줘」 opens the window filled in). One
+  running background session repeats 검토 → 개선 → 시험 for a set time; no extra model call. Each reply ends with a
+  `[회차 보고]` block; when the session stops CCM records the round and types the next one with the time left. Whether tests ran is
+  read from the transcript (`data.js` `TEST_CMD`), not from the report: none found → 「시험 안 함」 and the next round tests
+  first. Ends after two rounds with nothing to fix, in the last 15 minutes, or at 95 % of the 5 h window: one wrap-up turn, then
+  the report. Sub-sessions within the chosen number start without the 편성표; an untrusted folder or Fable is kept there
+  for the user. 참고할 것: skills of this PC and other source folders (read only, told so). Text is never typed into a
+  permission or choice menu: it is reported and waited for. "No push · deploy · delete" is an instruction, not a block: at the
+  end git is read and commits, pushes and changed reference folders are shown. Kept in `away.json` across restarts; system sleep is
+  held off while one runs (a closed lid still sleeps).
 - **CCMy 연결 · 유지 · 자리 비움** — `when_done` (card) + `relay`: "when A finishes, give B this"; the agent reads A and
   sends the instruction plus A's result to B without asking again (one shot, 24 h; words from the forbidden list that
   were not in the approved instruction go back to a confirm card). `send_to_session` takes `also` for several sessions
-  on one card. 이어서 진행 and 연결 are kept in localStorage `ccmyState` and picked up after a restart. Handoff memo:
+  on one card. 연결 and 협업 are kept in localStorage `ccmyState` and picked up after a restart. Handoff memo:
   the journal call also writes 한 일 / 남은 일 / 막힌 점 to `handoff/<folder>.md` (last 5), appended to the first
   prompt of a session CCMy starts there. 설정 › 알림 › 자리 비움 알림: alerts as `{ text }` to a webhook, only after N
   idle minutes (`powerMonitor`); session name only unless the body option is on.
@@ -360,16 +369,16 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **CCMy 다듬기** — session cards redraw only when they change and keep their scroll; the thread follows the bottom only
   while the user is there and is kept across restarts (`ccmyMsgs`, screen only); alerts within 2.5 s get one chime and one
   briefing, and briefings run in their own conversation (`event`, restarted every 8) with the last few handed to the
-  chat; usage past its reset time neither warns nor stops 이어서 진행; `list_tasks` / `end_task` switch 이어서 진행 ·
-  연결 · 협업 off by voice; restored 이어서 진행 waits a minute before acting; one journal line per piece of work
+  chat; usage past its reset time neither warns nor stops 조율; `list_tasks` / `end_task` switch 맡겨 두기 ·
+  연결 · 협업 off by voice; restored 연결 · 조율 wait a minute before acting; one journal line per piece of work
   (10 min merge); phone commands (`src/remote.js`) are refused when they touch the forbidden list.
 - **CCMy 조율 협업** — `coordinate_sessions` (card): a link with `lead: true`. The two sessions do not talk to each
-  other; a coordinator conversation (`lead`, the 이어서 진행 decision model) is called whenever one of them stops, reads
+  other; a coordinator conversation (`lead`, its own model: 설정 › CCMy › 조율 모델) is called whenever one of them stops, reads
   both (`read_session`, `check_repo`) and gives the next piece of work with `direct` — no confirmation, within a
   directive count (12), a time limit, the usage limit, only to a running idle session, never on the forbidden list —
   or hands over with `lead_ask`, or ends with `lead_done`. Every directive and its reason goes into the link record.
-  The forbidden-word check (조율 · 이어서 진행, `forbidden`) skips a word under a "not" — 「머지 · 푸시는 하지 마세요」 stalled the
-  first run, and sessions that end every reply 「푸시는 하지 않았습니다」 made 이어서 진행 refuse every time — only that span:
+  The forbidden-word check (조율 · 연결, `forbidden`) skips a word under a "not" — 「머지 · 푸시는 하지 마세요」 stalled the
+  first run, and sessions that end every reply 「푸시는 하지 않았습니다」 made it refuse every time — only that span:
   「배포는 안 했습니다. 배포할까요?」 still stops. Every automatic send carries `SAFE_NOTE` (don't merge · push · deploy · delete,
   ask instead), so a bare 「진행할까요?」 that meant such work comes back as a plain question. A `lead_ask` question also goes to the chat's 최근 알림, so the
   user answers in the chat and it goes on to the session with a 보내기 card; once that session stops the coordinator looks again.
@@ -655,8 +664,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   same name among its recent folders, else empty) and may be typed into; 「선택…」 lists that PC's recent folders and goes through its
   folders (`host.js` `dirs`: names only, no hidden ones). A folder it does not have stops the start with a message.
 - **CCMy 기억** — plain files in `~/.claude/ccmy` (`src/ccmymem.js`), editable by hand and under 설정 › CCMy › 기억. `notes.md`:
-  지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder (이어서 진행
-  included); saved from the conversation only after a 저장 click, never from an 이어서 진행 decision, and they cannot lift
+  지침 CCMy follows after a restart, `# 전체` for everything and `# <folder>` for sessions in that folder;
+  saved from the conversation only after a 저장 click, never from a 조율 decision, and they cannot lift
   the forbidden list. `journal/YYYY-MM-DD.md`: one line per finished piece of work (10 s or more; a one-shot haiku call
   summarises the last turns), which answers "어제 뭐 했지" / "이번 주 한 일".
 - **폰 원격 (QuantumMate 모바일)** — 설정 › 연결 › 폰 (off by default, `src/remote.js`). Every 15 s the session list
@@ -827,7 +836,7 @@ owns (new, or resumed non-live ones) — a live background session keeps its sin
 | `src/preload.js` | the `window.api` bridge |
 | `src/renderer/` | vanilla HTML/CSS/JS + xterm.js, no bundler |
 
-Dev aid: `CCM_DEV_AUTO=1 npm start` lets the dev copy send on its own (이어서 진행 · 연결 · 협업 · 조율) while keeping its own
+Dev aid: `CCM_DEV_AUTO=1 npm start` lets the dev copy send on its own (맡겨 두기 · 연결 · 협업 · 조율) while keeping its own
 folders — `CCM_DEV=0` would run it as the installed app, its folders and skills included. `CCM_SCREENSHOT=out.png CCM_VIEW='tab=terminal&sel=<short id>' npm start` captures a screenshot and quits (`view=memory` for the memory page, `flyout=1` to open the session menu).
 
 Sessions spawned by the app (terminal, chat, CLI calls) get a cleaned environment: the markers a parent

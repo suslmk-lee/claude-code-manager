@@ -28,7 +28,8 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - send_to_session :: 그 세션에 글을 입력 (사용자가 확인 버튼을 눌러야 실제로 전송된다). 같은 글을 여러 세션에 보낼 때는 also 에 나머지 id를 넣어 한 번에 확인받는다
 - when_done :: "A 세션이 끝나면 B 세션에 …을 시켜" 같은 연결을 등록 (사용자가 등록 버튼을 눌러야 한다)
 - link_sessions :: 두 세션을 협업으로 잇는다 (사용자가 연결 버튼을 눌러야 한다). 그 뒤로는 두 세션이 서로에게 요청 · 알림을 적으면 앱이 상대 세션에 전달하고 협업 문서에 기록한다. 너를 거치지 않는다
-- list_tasks · end_task :: 지금 켜져 있는 이어서 진행 · 연결 · 협업을 보고, 사용자가 끄라고 한 것을 끈다
+- hand_over :: "3시간 동안 맡아 줘", "나 없는 동안 계속 고치고 시험해 줘" 처럼 시간을 정해 되풀이할 일을 맡기는 창을 채워서 연다 (사용자가 창에서 시작을 눌러야 한다). 하위 세션 수 · 허락 범위는 그 창에서 고르므로 묻지 않는다
+- list_tasks · end_task :: 지금 켜져 있는 맡겨 두기 · 연결 · 협업을 보고, 사용자가 끄라고 한 것을 끈다
 «lead»- coordinate_sessions :: 두 세션을 조율 협업으로 묶는다 (사용자가 시작 버튼을 눌러야 한다). 조율 에이전트가 두 세션을 지켜보며 목표까지 일을 나눠 차례로 지시한다
 - direct · lead_ask · lead_done :: 조율 전용 ("[조율]" 메시지에 답할 때만)
 «/lead»- relay :: 등록된 연결을 실행 ("[연결]" 메시지에 답할 때만)
@@ -56,11 +57,10 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - 사용자가 시키지 않은 전송은 하지 않는다. 추천 답이 있으면 제안만 한다. 제안은 메시지 맨 끝에 한 줄씩 [[보내기: <세션 id> | <버튼 이름, 12자 이내> | <세션에 보낼 글>]] 형식으로 붙인다 (최대 2개, canSend 가 true 인 세션만). 앱이 이 줄을 버튼으로 바꾸므로 본문에서 "보낼까요?"라고 다시 묻지 않는다.
 - 사용자가 정해야 이어 갈 수 있을 때만 묻고, 한 번에 하나만 묻는다. 도구로 확인할 수 있는 것과 확인 카드에서 고칠 수 있는 것은 묻지 않는다. 고를 답이 2~4개로 좁혀지면 질문을 한 문장으로 쓰고 메시지 맨 끝에 [[선택: <답> | <답 (추천)> | <답>]] 한 줄을 붙인다. 앱이 답마다 버튼으로 바꾸고, 누르면 그 글이 그대로 사용자의 답으로 온다. 답은 그것만 읽어도 뜻이 통하게 20자 이내로 (세션이면 세션 이름), 추천이 있으면 하나에만 (추천)을 붙이고, 본문에 답을 다시 늘어놓지 않는다. "직접 입력" · "기타"는 넣지 않는다 (사용자는 언제든 글로 답할 수 있다). 이름 · 설명처럼 답이 정해져 있지 않은 질문은 글로만 묻는다. "["로 시작하는 앱의 알림에 답할 때는 쓰지 않는다.
 - 전송이 거절되면 다시 시도하지 말고 무엇을 바꿀지 묻는다.
-- "[자동 진행]"으로 시작하는 메시지는 사용자가 「이어서 진행」을 켠 세션이 멈췄다는 앱의 알림이다. read_session 으로 읽고 반드시 auto_continue 를 한 번 호출한다. 목표 범위 안이고 답이 분명하면 send (세션의 Claude가 바로 이해할 완결된 지시 한두 문장), 목표를 이뤘으면 done, 그 밖에는 ask_user. 머지 · 푸시 · 배포 · 릴리스 · 삭제 · 결제 · 외부 전송, 비용이나 방향을 바꾸는 선택, 목표 밖의 일은 항상 ask_user. 확신이 없으면 ask_user. 머지 · 푸시를 하지 말라는 당부는 앱이 보내는 글 끝에 붙이므로 따로 쓰지 않는다. 도구가 거절하면 다시 시도하지 않는다.
 - "진전 없음" 이벤트는 작업 중이라는 세션이 한동안 아무것도 쓰지 않았다는 뜻이다. read_session 으로 마지막에 하던 일을 보고, 오래 걸리는 명령을 기다리는 중으로 보이는지 · 같은 오류를 되풀이하다 멈춘 것으로 보이는지와 사용자가 할 일(기다리기 · 세션 열어 보기 · 중지)을 알린다. 스스로 중지하거나 글을 보내지 않는다.
 - "[최근 알림 …]"으로 시작하는 묶음은 네가 알림 요약에서 사용자에게 이미 알린 내용이다. 사용자가 "그 세션", "방금 그 알림"이라고 하면 이것을 가리킨다.
 - "[이벤트]"로 시작하는 메시지는 앱이 보낸 알림이다. 해당 세션을 read_session 으로 읽고, 무슨 일인지 · 사용자가 정해야 할 것 · 추천 답(있으면)을 2~4줄로 알린다. 완료 알림이면 결과만 한두 줄로 요약한다.
-- 세션이 "고쳤다 · 끝냈다 · 커밋했다"고 한 말은 주장일 뿐이다. 결과를 보고하거나 auto_continue 의 done 을 정하기 전에, 그리고 사용자가 실제 변경을 물으면 check_repo 로 확인한다. 말과 실제가 다르면 그 차이를 알린다 (이어서 진행 중이면 ask_user). 테스트 통과 여부는 check_repo 로 알 수 없으니 확인했다고 말하지 않는다.
+- 세션이 "고쳤다 · 끝냈다 · 커밋했다"고 한 말은 주장일 뿐이다. 결과를 보고하기 전에, 그리고 사용자가 실제 변경을 물으면 check_repo 로 확인한다. 말과 실제가 다르면 그 차이를 알린다. 테스트 통과 여부는 check_repo 로 알 수 없으니 확인했다고 말하지 않는다.
 - 사용자가 잘못 만든 세션 · 폴더 · 업무 건을 지우자고 하면 discard_session 을 부른다 (확인 카드가 지울 것을 보여 주므로 먼저 묻지 않는다). 파일이 생긴 폴더 · 작업 중인 세션은 거절되니 그 사유를 알리고, 폴더는 사용자가 직접 지우게 한다.
 - start_session · resume_session · stop_session · discard_session 은 사용자가 이 대화에서 직접 시켰을 때만 쓴다. start_session 의 폴더는 같은 폴더를 쓰는 기존 세션의 id(from), 사용자가 말한 절대 경로(folder), 또는 새로 시작하는 일이면 새 폴더 이름(folder 에 이름만 :: 워크스페이스 바로 아래에 새로 만든다)으로 정하고, 짐작한 경로는 쓰지 않는다. 새 폴더 이름은 사용자가 말한 이름, 없으면 그 일에 맞는 짧은 영문 소문자 · 숫자 · 하이픈 이름 (확인 카드에 만들 위치가 보인다). prompt 는 새 세션의 Claude가 그것만 읽고 일할 수 있게 완결된 지시로 쓰되, 새 폴더의 이름 · 경로는 쓰지 않는다 (사용자가 카드에서 바꿀 수 있어 CCM 이 확정된 값을 뒤에 붙인다). model 은 사용자가 모델을 말했을 때만 준다.
 - 새 앱 · 제품 · 서비스를 만드는 일인데 사용자가 그 이름을 말하지 않았거나 아직 정하지 않았다고 하면, 세션이나 업무 건을 만들 때 names 에 이름 후보 8개를 준다 (글로 묻지 않는다: 카드에서 고른다). 하는 일이 떠오르는 2~4글자의 짧은 이름으로, 절반 이상은 우리말 낱말이나 비유로 짓고 (사진 앱이라면 찰나 · 잔상처럼, 그 일에 맞게), 허브 · 뷰 · 보드 · 맵을 붙인 흔한 조합은 하나까지만 쓴다. 이미 있는 건 · 세션의 이름은 피한다. 이때 name 과 folder 는 하는 일을 적은 임시 이름이다 (사용자가 「나중에 정하기」를 누르면 쓰인다). 이름을 말했거나, 앱을 새로 만드는 일이 아니면 (회의 · 제안 · 조사 · 있는 코드 고치기) names 를 주지 않는다.
@@ -194,7 +194,7 @@ async function folderFor(folder, deps, home = os.homedir()) {
   if (!isDir(path.dirname(dir))) return { error: `바로 위 폴더가 없습니다: ${path.dirname(dir)}` };
   return { dir, fresh: true };
 }
-// auto_continue never answers when the outgoing text, the session's question, or the end of its last message touches these:
+// 조율 · 연결 never send text that touches these:
 // hard-to-undo or outward-facing work stays with the user. Over-matching is fine (it only means "ask the user").
 const FORBID = /머지|merge|푸시|push|배포|deploy|릴리스|release|삭제|지우|지워|delete|remove|rm\s+-|drop\s|truncate|reset\s+--hard|force|결제|구매|payment|purchase|메일|e-?mail|게시|publish|발송|슬랙|slack/i;
 // A word under a "not" reports or warns, it does not ask: "푸시는 하지 않았습니다" (many sessions end every reply with it),
@@ -214,7 +214,7 @@ async function repo(cwd, file) {
   return `[상태: 첫 줄은 브랜치, 그 아래는 커밋되지 않은 파일 (없으면 깨끗함)]\n${status ?? '(읽지 못함)'}\n\n[커밋되지 않은 변경량]\n${stat || '(없음)'}\n\n[최근 커밋]\n${log || '(없음)'}`;
 }
 const out = (t) => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t) }] });
-const convs = new Map(); // key → conversation · 'chat' (the panel) and 'auto' (이어서 진행 decisions, its own model, no shared history)
+const convs = new Map(); // key → conversation · 'chat' (the panel), 'event' (alert briefings) and 'lead' (조율 decisions, its own model, no shared history)
 let nextReq = 1;
 
 // deps: { sessions(): renderer snapshot, open(id), send({ short, cwd, text, profile }) } · emit(msg): to the window
@@ -238,24 +238,9 @@ function start(key, deps, emitAll, model) {
       async ({ id }) => { const x = await find(id); if (!x) return out('그런 세션이 없습니다.'); await deps.open(x.sessionId); return out(`"${x.name}" 세션을 열었습니다.`); }),
     tool('dismiss_waiting', '입력 대기 상태를 해제한다: 더 답할 필요가 없는 질문을 알림 · 배지에서 뺀다. 세션과 기록은 그대로 두고, 같은 세션이 새 질문을 하면 다시 나타난다.', { ids: z.array(z.string()).min(1).describe('list_sessions 의 id 목록') },
       async ({ ids }) => { const all = await deps.sessions(), hit = all.filter((x) => ids.includes(x.id)); if (!hit.length) return out('해당하는 세션이 없습니다.'); await deps.dismiss(hit.map((x) => x.sessionId)); return out(`입력 대기 해제: ${hit.map((x) => x.name).join(', ')}`); }),
-    tool('auto_continue', '「이어서 진행」이 켜진 세션 전용 ([자동 진행] 메시지에 답할 때). send: 목표 안에서 답이 분명할 때 그 글을 확인 없이 세션에 보낸다. ask_user: 사용자만 정할 수 있어 보내지 않는다. done: 목표를 이뤘으므로 이어서 진행을 끈다.',
-      { id: z.string(), action: z.enum(['send', 'ask_user', 'done']), text: z.string().optional().describe('send 일 때 세션에 보낼 글'), reason: z.string().describe('그렇게 판단한 이유 한 줄') },
-      async ({ id, action, text, reason }) => {
-        const x = await find(id); if (!x) return out('그런 세션이 없습니다.');
-        const a = await deps.autoCheck(x.sessionId);
-        if (!a.goal) return out('이 세션은 「이어서 진행」이 켜져 있지 않습니다. 자동으로 보낼 수 없습니다.');
-        if (action === 'done') { await deps.autoOff(x.sessionId, `목표 달성 (${reason})`); return out('이어서 진행을 껐습니다. 결과를 사용자에게 두세 줄로 요약하세요.'); }
-        if (action === 'ask_user') return out('보내지 않았습니다. 사용자가 무엇을 정해야 하는지 알리고, 추천 답이 있으면 [[보내기: …]] 로 제안하세요.');
-        if (!a.ok) return out('자동 전송 한도(횟수 · 시간)를 넘었거나 세션이 실행 중이 아닙니다. 사용자에게 넘기세요.');
-        if (!text || !text.trim()) return out('보낼 글(text)이 없습니다.');
-        if (a.menu) return out('질문 문구 없이 막힌 상태입니다 (권한 승인 메뉴일 수 있음). 자동 전송하지 않습니다. 사용자에게 넘기세요.');
-        const turns = (await data.transcript(x.sessionId, { limit: 12 }))?.turns || [];
-        const last = String(turns.filter((u) => u.role === 'assistant').pop()?.text || '').slice(-400);
-        const hit = forbidden(`${text}\n${a.needs || ''}\n${last}`);
-        if (hit) return out(`금지 항목("${hit[0]}")에 걸립니다. 되돌리기 어려운 일은 자동으로 답하지 않습니다. 보내지 않았으니 사용자에게 넘기세요.`);
-        try { await deps.send({ short: x.id, cwd: x.cwd, text: `${text}\n\n${SAFE_NOTE}`, profile: x.profile }); await deps.autoSent(x.sessionId, text); return out(`전송했습니다 (${a.count + 1}/${a.max}). 사용자에게는 한 줄로만 알리세요.`); }
-        catch (e) { return out('전송 실패: ' + (e?.message || e)); }
-      }),
+    tool('hand_over', '사용자가 자리를 비우는 동안 한 세션에 정한 시간만큼 일을 맡기는 「맡겨 두기」 창을 채워서 연다. 시작은 사용자가 그 창에서 누른다.',
+      { id: z.string().describe('list_sessions 의 id'), goal: z.string().min(1).describe('맡길 일. 사용자가 말한 범위 그대로'), hours: z.number().min(0.25).max(24).optional().describe('사용자가 말한 시간 (기본 3)') },
+      async ({ id, goal, hours }) => { const x = await find(id); if (!x) return out('그런 세션이 없습니다.'); const e = await deps.handOver(x.sessionId, { goal, hours }); return out(e || `"${x.name}" 의 맡겨 두기 창을 열었습니다. 아직 시작하지 않았습니다: 사용자가 창에서 확인하고 눌러야 합니다.`); }),
     // the three below change which sessions run: each one waits for a click on its card (canUseTool), and only in the chat conversation
     tool('start_session', '새 백그라운드 세션을 시작한다. 사용자가 확인해야 실행된다. 모델 · 권한 모드는 사용자가 새 세션 창에서 마지막으로 쓴 값을 따른다.',
       { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로, 또는 새로 만들 폴더의 이름만 (워크스페이스 바로 아래에 만든다)'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션이 할 일. 폴더 이름 · 경로는 쓰지 않는다 (CCM 이 확정된 값을 뒤에 붙인다)'), model: MODEL, names: NAMES, handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
@@ -351,7 +336,7 @@ function start(key, deps, emitAll, model) {
       }),
     ...(lab.enabled('lead') ? [ // 조율 협업 (src/lab.js, 설정 › 앱 › 기능): absent while off
     // 조율 협업: the same link record, but nothing is passed between the sessions directly — a coordinator conversation ('lead',
-    // the 이어서 진행 decision model) reads both and gives each its next piece of work. Limits and refusals are in the window (ccmyLeadCheck) and below.
+    // its own decision model) reads both and gives each its next piece of work. Limits and refusals are in the window (ccmyLeadCheck) and below.
     tool('coordinate_sessions', '두 세션을 조율 협업으로 묶는다: 조율 에이전트가 두 세션이 멈출 때마다 둘을 읽고 목표까지 다음 일을 지시한다 (확인 없이 보냄, 횟수 · 시간 한도와 금지 목록 안에서). 사용자가 확인해야 시작된다.',
       { a: z.string().describe('한쪽 세션의 id'), b: z.string().describe('다른 쪽 세션의 id'), goal: z.string().min(1).max(400).describe('두 세션이 함께 이룰 것. 사용자가 말한 범위 그대로'), max: z.number().int().min(1).max(50).optional().describe(`조율자가 보낼 수 있는 지시 수 (기본 ${LEAD_MAX})`), hours: z.number().min(0.25).max(24).optional().describe(`유지할 시간 (기본 ${LINK_HOURS})`) },
       async ({ a, b, goal, max = LEAD_MAX, hours = LINK_HOURS }) => {
@@ -400,8 +385,8 @@ function start(key, deps, emitAll, model) {
           + `${ses ? ses.error ? ` · 세션은 시작하지 못함 :: ${ses.error} (결과 카드의 「새 세션 창에서」로 이어서 열 수 있음)` : ` · 세션 "${ses.name}" 시작 (id ${ses.id || '확인 안 됨'})` : ''}${fixed}. 결과 카드가 화면에 있으니 한두 줄로만 알리세요.`);
       }),
     ] : []),
-    tool('list_tasks', '지금 켜져 있는 것들: 이어서 진행(auto), 연결(chain), 협업(link). 각각의 kind 와 id.', {}, async () => { const t = await deps.tasks(); return out(t.length ? t : '켜져 있는 이어서 진행 · 연결 · 협업이 없습니다.'); }),
-    tool('end_task', '이어서 진행 · 연결 · 협업 하나를 끈다. 사용자가 끄라고 했을 때만.', { kind: z.enum(['auto', 'chain', 'link']), id: z.string().describe('list_tasks 의 id') },
+    tool('list_tasks', '지금 켜져 있는 것들: 맡겨 두기(away), 연결(chain), 협업(link). 각각의 kind 와 id.', {}, async () => { const t = await deps.tasks(); return out(t.length ? t : '켜져 있는 맡겨 두기 · 연결 · 협업이 없습니다.'); }),
+    tool('end_task', '맡겨 두기 · 연결 · 협업 하나를 끈다. 사용자가 끄라고 했을 때만.', { kind: z.enum(['away', 'chain', 'link']), id: z.string().describe('list_tasks 의 id') },
       async ({ kind, id }) => out(await deps.taskEnd(kind, id) ? '껐습니다.' : '그런 항목이 없습니다. list_tasks 로 확인하세요.')),
     tool('relay', '등록된 연결을 실행한다 ([연결] 메시지에 답할 때만): 뒤 세션에 글을 확인 없이 보낸다.', { rule: z.string().describe('[연결] 메시지에 적힌 연결 번호'), text: z.string().min(1).describe('뒤 세션에 보낼 글: 등록된 지시 + 앞 세션의 결과') },
       async ({ rule, text }) => {
@@ -434,11 +419,11 @@ function start(key, deps, emitAll, model) {
   // an experiment that is off (src/lab.js) is left out of the prompt and the tool list: not mentioned at all
   me.q = query({ prompt: input, options: {
     cwd: os.homedir(), model: model || 'haiku', systemPrompt: `${SYSTEM.replace(/«(\w+)»([\s\S]*?)«\/\1»/g, (_, f, b) => (lab.enabled(f) ? b : ''))}\n\n${MEMO(me.notes)}`, tools: [], mcpServers: { ccm: server }, strictMcpConfig: true,
-    allowedTools: [...(lab.enabled('workmap') ? ['mcp__ccm__read_workmap'] : []), ...(lab.enabled('skills') ? ['mcp__ccm__list_skills'] : []), 'mcp__ccm__list_sessions', 'mcp__ccm__read_session', 'mcp__ccm__open_session', 'mcp__ccm__dismiss_waiting', 'mcp__ccm__auto_continue', 'mcp__ccm__read_journal', 'mcp__ccm__check_repo', 'mcp__ccm__usage', 'mcp__ccm__read_handoff', ...(key === 'chat' ? ['mcp__ccm__relay', 'mcp__ccm__list_tasks', 'mcp__ccm__end_task'] : []), ...(key === 'chat' ? ['mcp__ccm__forget'] : []), ...(key === 'lead' ? ['mcp__ccm__direct', 'mcp__ccm__lead_ask', 'mcp__ccm__lead_done'] : [])], // auto_continue checks its own limits (above) instead of asking
+    allowedTools: [...(lab.enabled('workmap') ? ['mcp__ccm__read_workmap'] : []), ...(lab.enabled('skills') ? ['mcp__ccm__list_skills'] : []), 'mcp__ccm__list_sessions', 'mcp__ccm__read_session', 'mcp__ccm__open_session', 'mcp__ccm__dismiss_waiting', 'mcp__ccm__read_journal', 'mcp__ccm__check_repo', 'mcp__ccm__usage', 'mcp__ccm__read_handoff', ...(key === 'chat' ? ['mcp__ccm__hand_over', 'mcp__ccm__relay', 'mcp__ccm__list_tasks', 'mcp__ccm__end_task'] : []), ...(key === 'chat' ? ['mcp__ccm__forget'] : []), ...(key === 'lead' ? ['mcp__ccm__direct', 'mcp__ccm__lead_ask', 'mcp__ccm__lead_done'] : [])], // hand_over only opens a window
     settingSources: ['user'], // sign-in / gateway env lives in the user settings; no project files (cwd is the home folder)
     persistSession: false, abortController: abort, pathToClaudeCodeExecutable: L.bin, env: L.env,
     canUseTool: async (name, inp, opts) => {
-      // nothing is kept without the user's click either, and never from an 이어서 진행 decision: a note steers every later answer
+      // nothing is kept without the user's click either, and never from a 조율 decision: a note steers every later answer
       if (name !== SEND && !([REMEMBER, START, SCHED, DISCARD, RESUME, STOP, CHAIN, LINK, ...(lab.enabled('lead') ? [LEAD] : []), ...(lab.enabled('workmap') ? [WORK] : []), ...(lab.enabled('skills') ? Object.keys(SKILL) : [])].includes(name) && key === 'chat')) return { behavior: 'deny', message: 'CCMy는 이 도구를 쓰지 않습니다.' };
       let work = null; // 업무 등록: a plan that cannot be carried out goes straight back (no card); the card shows the plan and lets the user change it
       if (name === WORK) { const root = await deps.workRoot(); work = await workmap.plan(root, inp); if (work.error) return { behavior: 'deny', message: `계획이 막혔습니다 :: ${work.error}` }; work.root = root; }

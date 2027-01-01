@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, Notification, globalShortcut, clipboard, ClipboardItem, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, webContents, powerMonitor, powerSaveBlocker, Notification, globalShortcut, clipboard, ClipboardItem, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -15,13 +15,13 @@ const ccmylink = require('./ccmylink');
 const lab = require('./lab');
 // the dev copy (npm start) runs next to the installed app on the same sessions: it keeps its own CCMy folder and never sends on its own.
 // CCM_DEV=0 runs it as the installed app (its folders and skills too: not beside a running installed app); CCM_DEV_AUTO=1 only
-// lifts the send block, folders stay the dev copy's — for trying 이어서 진행 · 연결 · 협업 · 조율.
+// lifts the send block, folders stay the dev copy's — for trying 맡겨 두기 · 연결 · 협업 · 조율.
 const DEV = !app.isPackaged && process.env.CCM_DEV !== '0', NO_AUTO = DEV && process.env.CCM_DEV_AUTO !== '1';
 process.env.CCM_DEV = DEV ? '1' : '0'; // read by the preload
 // `electron .` takes its name from package.json, so it would share the installed app's profile (settings, open tabs, caches)
 if (DEV && app.getName() !== 'Electron') app.setPath('userData', path.join(app.getPath('appData'), 'Claude Code Manager DEV'));
 if (DEV && !process.env.CCMY_HOME) process.env.CCMY_HOME = path.join(app.getPath('userData'), 'ccmy');
-const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(이어서 진행 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
+const DEV_NO_AUTO = '개발용 앱(DEV)에서는 자동 전송(맡겨 두기 · 연결 · 협업 · 조율)을 막았습니다. 설치된 앱에서 하세요.';
 lab.init(app.getPath('userData')); // 실험 기능: which ones this computer has switched on
 const skillstore = require('./skillstore'); // 스킬 보관함 (실험 기능 'skills'): CCMy 의 스킬 도구
 skillstore.init(app.getPath('userData'));
@@ -457,9 +457,7 @@ const ccmyDeps = {
   sessions: () => win.webContents.executeJavaScript('ccmySnapshot()'),
   open: (sessionId) => win.webContents.executeJavaScript(`openSession(${JSON.stringify(sessionId)})`),
   send: sendToSession,
-  autoCheck: (id) => win.webContents.executeJavaScript(`ccmyAutoCheck(${JSON.stringify(id)})`),
-  autoSent: (id, text) => win.webContents.executeJavaScript(`ccmyAutoSent(${JSON.stringify(id)}, ${JSON.stringify(text)})`),
-  autoOff: (id, why) => win.webContents.executeJavaScript(`ccmyAutoOff(${JSON.stringify(id)}, ${JSON.stringify(why)})`),
+  handOver: (id, fill) => win.webContents.executeJavaScript(`awayStart(${JSON.stringify(id)}, ${JSON.stringify(fill)})`),
   usage: () => win.webContents.executeJavaScript('getUsage()'),
   tasks: () => win.webContents.executeJavaScript('ccmyTasks()'),
   taskEnd: (kind, id) => win.webContents.executeJavaScript(`ccmyTaskEnd(${JSON.stringify(kind)}, ${JSON.stringify(id)})`),
@@ -490,7 +488,7 @@ const ccmyDeps = {
   skills: () => [{ name: '', call: (fn, ...a) => require('./skills')[fn](...a) }, // 스킬 보관함 :: 이 PC 와 연결된 원격 PC 의 스킬 자리 (그 PC 의 host.js)
     ...machines.list().filter((m) => m.status === 'online').map((m) => ({ name: m.name, call: (fn, ...a) => machines.call(m.name, `skill${fn[0].toUpperCase()}${fn.slice(1)}`, a) }))],
 };
-ipcMain.handle('ccmy:send', (_e, { text, model, conv, images }) => ccmy.send(['auto', 'event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model, images));
+ipcMain.handle('ccmy:send', (_e, { text, model, conv, images }) => ccmy.send(['event', 'lead'].includes(conv) ? conv : 'chat', text, ccmyDeps, (msg) => send('ccmy:event', msg), model, images));
 ipcMain.handle('ccmy:startPlan', (_e, { folder, handoff }) => ccmy.startPlan({ folder, handoff }, null, ccmyDeps)); // 새 세션 카드에서 폴더를 고칠 때마다
 ipcMain.handle('ccmy:confirm', (_e, { id, ok, edit }) => ccmy.confirm(id, ok, edit));
 ipcMain.handle('ccmy:interrupt', (_e, key) => ccmy.interrupt(key));
@@ -615,7 +613,10 @@ async function sendFromSession(me, { to, text, list, cwd, model, why, cli, act, 
   const all = withOwners(await allSessions());
   const r = ccmsend.resolve(all, me, { to, text, list, cwd, model, cli, act, solo, tabs: tabProfiles() });
   if (r.act) return haltFromSession(r);
-  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); if (extra?.cli && !solo) watchNewCli(r, short); };
+  const own = (short, extra) => { owns()[ccmsend.ownKey({ machine: r.machine, short })] = { owner: r.from, child: short, machine: r.machine, name: r.create.name, created: Date.now(), ...extra, ...(solo && { solo: Date.now() }), ...(role && { role }) }; saveOwns(); if (extra?.cli && !solo) watchNewCli(r, short); away.made(me); };
+  const gate = r.create && !okd && away.gate(me, [r.create], all); // 맡겨 두기: as many as the user allowed, and nobody is there to answer a folder question
+  if (gate?.no) return { error: gate.no };
+  if (gate && !r.machine && await data.untrusted(r.create.cwd)) return { error: `처음 여는 폴더라 사용자 확인이 필요합니다 (${r.create.cwd}). 편성안 (ccm-send plan) 으로 내면 사용자가 돌아와 확인하도록 모아 둡니다. 그동안 다른 일을 계속하세요.` };
   if (r.create?.cli) return r.create.cli === 'agy' ? trustGate('agy', r, () => newCliFromSession(r.create, r.text, own)) : newCliFromSession(r.create, r.text, own);
   if (r.create?.tab) return trustGate(r.create.profile, r, () => newProfileTab(r.create, r.text, own));
   if (r.create) { // ccm-send new: started like the 새 세션 dialog does, then it takes messages like any other
@@ -667,10 +668,21 @@ async function planFromSession(me, input) {
   if (!pickModels) for (const x of c.plan.sessions) if (x.modelWhy) { x.model = ''; delete x.modelWhy; } // 항상 기본 모델
   if (!win || win.isDestroyed()) return { error: 'CCM 창이 닫혀 있어 편성표를 띄울 수 없습니다. 창을 연 뒤 다시 내세요.' };
   const lead = (await allSessions().catch(() => [])).find((s) => s.sessionId === me) || {}, name = lead.name || String(me).slice(0, 8), n = c.plan.sessions.length;
-  const id = `plan-${Date.now().toString(36)}`;
+  const id = `plan-${Date.now().toString(36)}`, gate = away.gate(me, c.plan.sessions, withOwners(await allSessions()));
+  if (gate?.no && !gate.ask) return { error: gate.no };
+  const fresh = gate ? await planTrust(c.plan.sessions.filter((x) => x.cli === 'claude').map((x) => x.dir)) : [], ask = gate?.no || (fresh.length ? `처음 여는 폴더 (${fresh.join(', ')})` : '');
+  if (gate && !ask) { // 맡겨 두기: within what the user allowed when handing over
+    const { out, bad } = await planStart(me, c.plan.sessions, [], lead.machine);
+    send('away:alert', { id: me, name, kind: 'kids', title: `하위 세션 ${n - bad}개를 시작했습니다${bad ? ` (${bad}개 실패)` : ''}`, text: `${c.plan.sessions.map((x) => x.name).join(' · ')} — 맡길 때 허락한 범위 안이라 묻지 않았습니다` });
+    return { text: `맡길 때 허락받은 범위 안이라 사용자 확인 없이 바로 시작했습니다${bad ? ` (${bad}개 실패)` : ''}. 회신을 모아 이어 가세요.\n${out.join('\n')}` };
+  }
   const show = { id, lead: { sessionId: me, name, cwd: lead.cwd || '', cli: lead.provider === 'codex' || lead.provider === 'agy' ? lead.provider : tabProfile(lead.profile) ? lead.profile : 'claude' }, roles: Object.keys(ccmsend.PLAN_ROLES), ...c.plan };
   PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '', at: Date.now(), show }); savePlans();
   send('plan:show', show);
+  if (ask) {
+    send('away:alert', { id: me, name, kind: 'plan', title: '확인이 필요한 편성 1개를 모아 두었습니다', text: `${ask}\n시작하지 않고, 다른 일을 계속합니다` });
+    return { text: `사용자 확인이 필요해 시작하지 않고 모아 두었습니다 (${ask}). 사용자가 돌아와 확인하면 (알림) 으로 알립니다. 기다리지 말고 다른 일을 계속하세요.` };
+  }
   if (!win.isFocused()) notify('ccm-send :: 편성 확인', `${name} 가 하위 세션 ${n}개를 맡기려 합니다 — CCM 창의 편성표에서 확인해 주세요`);
   return { text: `편성안 (하위 세션 ${n}개) 을 CCM 창의 편성표에 띄웠습니다. 사용자가 확인하면 CCM 이 만들어 시작하고 그 세션들의 짧은 id 를 (알림) 으로 알립니다 — 그동안 같은 일로 new · plan 을 다시 하지 말고 기다리세요.` };
 }
@@ -678,6 +690,17 @@ ipcMain.handle('plan:list', () => [...PLANS.values()].map((p) => p.show));
 // the folders among these Claude Code would ask about (the 편성표 shows them, and starting says yes to them)
 const planTrust = async (dirs) => [...new Set((await Promise.all([...new Set(dirs)].map((d) => data.untrusted(d)))).filter(Boolean))];
 ipcMain.handle('plan:trust', (_e, { id, dirs }) => (PLANS.get(id)?.machine ? [] : planTrust(dirs.map(String))));
+// the rows started one by one, each as ccm-send new would
+async function planStart(me, rows, trust, machine) {
+  const out = []; let bad = 0;
+  for (const [i, r] of rows.entries()) {
+    const x = !machine && !fs.existsSync(r.dir) ? { error: `폴더가 없습니다: ${r.dir}` }
+      : await sendFromSession(me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }, r.role, new Set(trust)).catch((e) => ({ error: e.message }));
+    if (x.error) bad++;
+    out.push(`${'①②③④⑤⑥⑦⑧'[i]} ${x.text || `실패 — ${x.error}`}`);
+  }
+  return { out, bad };
+}
 ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel, trust = [] }) => {
   const p = PLANS.get(id); if (!p) return { error: '이미 답한 편성안입니다 (또는 CCM 을 다시 켜서 사라졌습니다).' };
   const tell = async (text) => { const o = (await allSessions().catch(() => [])).find((s) => s.sessionId === p.me); return o ? deliver(o, text, '').catch((e) => ({ error: e.message })) : { error: `${p.name} 세션을 찾지 못했습니다` }; };
@@ -690,14 +713,8 @@ ipcMain.handle('plan:answer', async (_e, { id, rows, memo, cancel, trust = [] })
   const c = ccmsend.planCheck({ sessions: rows }, tabProfiles()); if (c.error) return c; // the window's edits, checked like the command's
   if (!p.machine && (await planTrust(c.plan.sessions.filter((r) => r.cli === 'claude').map((r) => r.dir))).some((d) => !trust.includes(d))) return { error: '처음 여는 폴더가 있습니다. 아래에서 확인한 뒤 다시 시작해 주세요.' };
   PLANS.delete(id); savePlans();
-  const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 })), out = [];
-  let bad = 0;
-  for (const [i, r] of got.entries()) {
-    const x = !p.machine && !fs.existsSync(r.dir) ? { error: `폴더가 없습니다: ${r.dir}` }
-      : await sendFromSession(p.me, { to: r.name, cwd: r.dir, model: r.model || undefined, cli: r.cli === 'claude' ? undefined : r.cli, text: ccmsend.planText(r) }, r.role, new Set(trust)).catch((e) => ({ error: e.message }));
-    if (x.error) bad++;
-    out.push(`${'①②③④⑤⑥⑦⑧'[i]} ${x.text || `실패 — ${x.error}`}`);
-  }
+  const got = c.plan.sessions.map((r, i) => ({ ...r, apart: !!rows[i].apart, from: Number.isInteger(rows[i].from) ? rows[i].from : -1 }));
+  const { out, bad } = await planStart(p.me, got, trust, p.machine);
   const ch = ccmsend.planDiff(p.plan.sessions, got);
   await tell(`(알림) [CCM → ${p.name}] 사용자가 편성안을 확인해 하위 세션 ${got.length}개를 시작했습니다${bad ? ` (${bad}개 실패)` : ''}.\n${out.join('\n')}\n${ch.length ? `사용자가 고친 점: ${ch.join(' · ')}` : '편성안 그대로입니다.'}`);
   return { text: `${got.length - bad}개 시작${bad ? ` · ${bad}개 실패 (자세한 내용은 ${p.name} 에게 알림)` : ''}`, bad };
@@ -797,6 +814,15 @@ async function schedSave(x) {
 ipcMain.handle('sched:save', (_e, x) => schedSave(x));
 for (const f of ['set', 'remove', 'run']) ipcMain.handle(`sched:${f}`, (_e, ...a) => sched[f](...a));
 app.whenReady().then(() => { const go = () => sched.tick().catch(() => {}); setInterval(go, 20000); powerMonitor.on('resume', () => setTimeout(go, 15000)); });
+// 맡겨 두기 (src/away.js) :: DEV 는 막음 (자동으로 보내는 기능)
+let noSleep = null;
+const away = require('./away').create({ file: path.join(app.getPath('userData'), 'away.json'), usage: data.usage, changed: () => send('away:changed'), alert: (x) => send('away:alert', { id: x.a.id, name: x.a.name, kind: x.kind, text: x.text }),
+  sessions: async () => withOwners(await data.listSessions()), turns: async (id) => (await data.transcript(id, { limit: 3000 }))?.turns, send: (s, text) => deliver(s, text, ''),
+  awake: (on) => { if (on && noSleep == null) noSleep = powerSaveBlocker.start('prevent-app-suspension'); else if (!on && noSleep != null) { powerSaveBlocker.stop(noSleep); noSleep = null; } } });
+ipcMain.handle('away:list', () => away.list());
+ipcMain.handle('away:start', (_e, x) => (NO_AUTO ? { error: DEV_NO_AUTO } : away.start(x)));
+ipcMain.handle('away:end', (_e, id, soft) => away.end(id, soft));
+if (!NO_AUTO) app.whenReady().then(() => { away.wake(); setInterval(() => away.tick().catch(() => {}), 10000); });
 const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };
 // what the window and ccm-send see of the records: fork (madeById without madeBy: under its source, nobody's 하위 세션), madeBy (the 보관 menu) and archived (보관함, out of every other view)
 function withOwners(list) {

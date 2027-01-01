@@ -207,9 +207,8 @@ function trackDone() {
     // CCMy 작업 일지: work of 10 s or more that ended, or stopped on a question (a bare wait may be a permission menu mid-work)
     if (!foreign(s) && Date.now() - since >= 10000 && (a !== 'blocked' || s.job?.needs) && !(typeof LOOK !== 'undefined' && LOOK.ccmyJournal === 'off')) api.ccmyJournal({ sessionId: id, name: s.name, cwd: s.cwd, fallback: s.job?.detail || s.lastPrompt || '' }).catch(() => {});
     if (a === 'blocked') continue;
+    if (awayOn(id)) continue; // 맡겨 둔 세션: a stop is the end of a round, its end is told by away.js
     if (typeof ccmyChainFire === 'function' && !foreign(s)) ccmyChainFire(s); // CCMy 연결: "when this one finishes, give that one …"
-    // CCMy 이어서 진행: every stop counts, short turns and the session on screen included; it answers instead of notifying
-    if (typeof ccmyAutoOn === 'function' && !foreign(s) && ccmyAutoOn(id)) { if (ccmyAutoStep(s, '작업을 멈춤')) continue; }
     if (Date.now() - since < 10000) continue;
     if (onScreen(id) || (!ONLY.on && document.hasFocus() && S.view === 'sessions' && groupShown() && curG().ids.includes(id))) continue;
     freshDone.add(id);
@@ -243,6 +242,7 @@ function renderSessBtn(needs = S.sessions.filter(needsInput).length) {
   b.replaceChildren(b.querySelector('svg'), needs || done ? el('span', { class: 'cnt' }, needs ? el('i', { text: String(needs) }) : '', done ? el('i', { class: 'ok', text: String(done) }) : '') : '');
 }
 function notifyNeedsInput(s) {
+  if (awayOn(s.sessionId)) return; // 맡겨 둔 세션: away.js tells when it really waits
   S.unseen.add(s.sessionId);
   // a 원격 PC's session gets no tab here: that PC's own CCM opens it there, and a tab here comes back at every reconnect (S.held)
   if (!s.machine && !s.sched && !S.tabs.includes(s.sessionId)) S.tabs.push(s.sessionId); // 예약 실행 :: 예약 창의 「답하기」 로
@@ -300,6 +300,7 @@ function renderTabs() {
       el('span', { class: 'label' }, el('span', { class: 'txt', text: forkName.get(s.sessionId) || s.name })), // inner span: the marquee moves it with transform, so the tab's width never follows
       !isAway(s) && cliKey(s) === 'claude' ? profileBadge(s) : null, // Claude 의 다른 프로필은 그 이름도 // a remote session: just '@' before the name (CSS); the '@PC' badge left no room for the name in a narrow tab
       typeof brDriving === 'function' && brDriving(s.sessionId) && !(brSeen(s.sessionId) && BR.get(s.sessionId)?.open) ? el('span', { class: 'pill ag', text: '▸ 브라우저', 'data-tip': `${agentName(s)} 가 이 세션의 브라우저를 조작하는 중` }) : null, // browser.js
+      awayPill(s.sessionId),
       S.unseen.has(s.sessionId) ? el('span', { class: 'pill', text: '입력' }) : fresh(s) ? el('span', { class: 'pill ok', text: '완료' }) : null,
       fam.has(s.sessionId) ? famRing(s, fam.get(s.sessionId)) : null,
       el('span', { class: 'x', text: '×', 'data-tip': '탭 닫기 (세션은 계속 실행)', onclick: (e) => { e.stopPropagation(); closeTab(s.sessionId); } }));
@@ -1787,7 +1788,7 @@ function showCtx(e, s) {
     s.local ? null : ctxItem(ICON.pen, '이름 변경…', () => renameFlow(s)),
     s.profile === 'default' && !s.local ? ctxItem(ICON.folder, '작업 폴더 바꾸기…', () => cdFlow(s), '대화는 그대로') : null,
     forkItem(s), free,
-    bg && s.live && typeof ccmyAutoOn === 'function' ? (ccmyAutoOn(id) ? ctxItem(ICON.spark, 'CCMy 이어서 진행 끄기', () => ccmyAutoOff(id, '사용자가 껐습니다')) : ctxItem(ICON.spark, 'CCMy 이어서 진행…', () => ccmyAutoStart(s))) : null,
+    awayItem(s),
     needsInput(s) ? ctxItem(ICON.bell, '입력 대기 해제', () => setNeedsOff([id]), '답할 필요 없음') : id in needsOff ? ctxItem(ICON.bell, '입력 대기 다시 표시', () => setNeedsOff([id], false)) : null,
     s.job ? ctxItem(ICON.pin, s.pinned ? '핀 해제' : '핀 고정', () => api.setPinned(s.short, !s.pinned, s.profile).then(loadSessions), s.pinned ? null : '맨 위로') : null,
     bg && s.live ? ctxItem(ICON.stop, '중지', () => act('stop', s)) : termRun(s) && !(t?.ptyId && t.direct) ? ctxItem(ICON.stop, '터미널 세션 끝내기', () => endTerminal(s, false)) : null, // a tab's own Claude: 끝내기 above

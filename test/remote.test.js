@@ -257,7 +257,7 @@ test('remote forbid: phone list is narrower than CCMy auto-continue (merge · pu
     assert.ok(FORBID.test(no), no);
     assert.ok(ccmy.test(no), `CCMy 도 막아야 함 :: ${no}`);
   }
-  assert.ok(ccmy.test('PR 머지해')); // CCMy 이어서 진행은 그대로 막는다
+  assert.ok(ccmy.test('PR 머지해')); // CCMy 조율은 그대로 막는다
 });
 
 test('remote: lastAsk :: 마지막 답이 질문으로 끝날 때만, 보기 목록 포함 · 비밀값 가림 · 600자', () => {

@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld('api', {
   planList: () => ipcRenderer.invoke('plan:list'),
   schedList: () => ipcRenderer.invoke('sched:list'), schedSave: (x) => ipcRenderer.invoke('sched:save', x), schedSet: (id, on) => ipcRenderer.invoke('sched:set', id, on), schedRemove: (id) => ipcRenderer.invoke('sched:remove', id), schedRun: (id) => ipcRenderer.invoke('sched:run', id), // 예약 (src/schedule.js)
   onSchedChanged: on('sched:changed'), onSchedAlert: on('sched:alert'),
+  awayList: () => ipcRenderer.invoke('away:list'), awayBegin: (x) => ipcRenderer.invoke('away:start', x), awayEnd: (id, soft) => ipcRenderer.invoke('away:end', id, soft), onAwayChanged: on('away:changed'), onAwayAlert: on('away:alert'), // 맡겨 두기 (src/away.js)
   planAsk: (id, goal) => ipcRenderer.invoke('plan:ask', { id, goal }),
   onShortcut: on('shortcut'),
   chatStart: (req) => ipcRenderer.invoke('chat:start', req),
