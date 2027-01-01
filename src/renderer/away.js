@@ -1,5 +1,5 @@
 'use strict';
-/* global $, el, S, api, ICON, ctxItem, shortPath, askConfirm, openSession, isAway, foreign, cliKey, agentIcon, activity, planOpen, PL, CCMY, CCMY_AUTO_USAGE, ccmyThreadRender, ccmyRender, ccmyPeek, ccmyRing, ccmyAway, ccmyChainFire, ccmyUsageLive, renderTabs */
+/* global $, el, S, api, ICON, ctxItem, shortPath, askConfirm, openSession, isAway, foreign, cliKey, agentIcon, activity, termRun, resumeHere, planOpen, PL, CCMY, CCMY_AUTO_USAGE, ccmyThreadRender, ccmyRender, ccmyPeek, ccmyRing, ccmyAway, ccmyChainFire, ccmyUsageLive, renderTabs */
 // 맡겨 두기 :: 시작 · 참고 고르기 · 진행 · 보고 (한 dialog 안에서 바뀐다). 되풀이는 본체가 한다 (src/away.js)
 const AW = { list: [], view: 'start', id: null, ed: null, diff: null };
 const AW_ST = { ok: ['ok', '통과'], back: ['skip', '되돌림'], fail: ['fail', '실패'], none: ['skip', '고칠 것 없음'], no: ['wait', '시험 안 함'] };
@@ -16,16 +16,18 @@ const awayTold = (r) => (r.seen?.pass != null ? `시험 ${r.seen.pass}개 통과
 const awayKeep = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* this run only */ } return null; };
 const awayPill = (id) => { const a = awayRuns().find((x) => x.id === id); if (!a) return null; const m = Math.max(0, Math.round((a.until - Date.now()) / 60000)); // 탭의 남은 시간
   return el('span', { class: 'pill aw' + (a.stuck ? ' stuck' : ''), text: a.stuck ? '허락 대기' : a.phase === 'wrap' ? '정리 중' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} 남음`, 'data-tip': '맡겨 둔 세션 · 우클릭 › 맡긴 일 보기' }); };
+// a Claude running in a tab of this app ends with it: handed over, it goes on in the background first (Claude's own profile; a linked one has no service for that)
+const awayTab = (s) => { const t = S.terms.get(s.sessionId); return s.profile === 'default' && termRun(s) && !!(t?.ptyId && t.direct); };
 const awayItem = (s) => { const a = AW.list.find((x) => x.id === s.sessionId);
   if (a && a.phase !== 'done') return ctxItem(ICON.spark, '맡긴 일 보기', () => awayOpen(s.sessionId), `${awayLeft(a)} 남음`);
-  return s.kind === 'background' && s.live && !isAway(s) ? ctxItem(ICON.spark, '맡겨 두기…', () => awayStart(s.sessionId), '시간을 정해 반복') : null; };
+  return (s.kind === 'background' && s.live && !isAway(s)) || awayTab(s) ? ctxItem(ICON.spark, '맡겨 두기…', () => awayStart(s.sessionId), '시간을 정해 반복') : null; };
 
 function awayShow(view) { const d = $('#dlg-away'); AW.view = view; if (!d.open) d.showModal(); awayDraw(); d.querySelector('.sc-body').scrollTop = 0; }
 function awayOpen(id) { const a = AW.list.find((x) => x.id === id); if (!a) return; AW.id = id; AW.diff = null; awayShow(a.phase === 'done' ? 'report' : 'run'); }
 // fill: what CCMy heard ({ goal, hours }). Returns why not, for CCMy
 function awayStart(id, fill = {}) {
   const s = S.sessions.find((x) => x.sessionId === id), no = (t) => { askConfirm(t, { title: '맡겨 두기', notice: true }); return t; };
-  if (!s || isAway(s) || s.kind !== 'background' || !s.live) return no('이 PC 에서 실행 중인 백그라운드 세션에만 맡길 수 있습니다.');
+  if (!s || isAway(s) || !((s.kind === 'background' && s.live) || awayTab(s))) return no('이 PC 에서 실행 중인 Claude 세션에만 맡길 수 있습니다 (백그라운드 세션, 또는 CCM 탭에서 실행한 세션).');
   if (awayOn(id)) { awayOpen(id); return '이미 맡겨 둔 세션이라 진행 창을 열었습니다.'; }
   const last = AW.list.find((a) => a.id === id), refs = (awayKeep('awayRefs') || {})[s.cwd] || [];
   AW.id = id; AW.ed = { goal: fill.goal || last?.goal || '', hours: fill.hours || 3, kids: 3, perm: 'test', refs };
@@ -34,6 +36,12 @@ function awayStart(id, fill = {}) {
 const awayPick = (list, now, fn, cls) => { const box = el('div', { class: cls, role: 'group' }, ...list.map(([v, ...x]) => el('button', { type: 'button', 'aria-pressed': String(v === now), onclick: (ev) => { for (const b of box.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); fn(v); } }, ...x))); return box; };
 const awayRefName = (r) => (r.skill ? [r.skill, '스킬'] : [r.dir.split(/[\\/]/).filter(Boolean).pop() || r.dir, [shortPath(r.dir), r.what].filter(Boolean).join(' · ')]);
 
+async function awayMove(id) { // a tab's Claude → the background, the same conversation. Returns why not
+  const now = () => S.sessions.find((x) => x.sessionId === id), s = now(); if (!s || !awayTab(s)) return ''; // already there: away.js checks the rest
+  const r = await api.endSession(id, s.profile).catch((e) => ({ ok: false, output: e.message })); if (!r.ok) return r.output || '탭의 Claude 를 끝내지 못했습니다.';
+  await resumeHere(s);
+  const x = now(); return x?.live && x.kind === 'background' ? '' : '백그라운드로 옮기지 못했습니다. 대화는 그대로이니 세션을 열어 확인해 주세요.';
+}
 function awayStartView() {
   const e = AW.ed, s = S.sessions.find((x) => x.sessionId === AW.id) || {}, preset = [1, 2, 3, 6], err = el('div', { class: 'pl-err', role: 'alert', hidden: '' });
   const end = el('span', { class: 'sc-calc' }), kid = el('span', { class: 'sc-calc' });
@@ -50,11 +58,12 @@ function awayStartView() {
       el('label', { text: '하위 세션' }), el('div', { class: 'sc-line' }, awayPick([[0, '안 씀'], [2, '2개'], [3, '3개'], [5, '5개']], e.kids, (v) => { e.kids = v; say(); }, 'sc-chips'), el('span', { class: 'g' }), kid),
       el('label', { text: '어디까지 허락할까요' }), awayPick([['test', el('b', { text: AW_PERM.test }), el('small', { text: '커밋하지 않고 바뀐 채로 둡니다' })], ['commit', el('b', { text: AW_PERM.commit }), el('small', { text: '회차마다 커밋 · 올리기(push)는 안 함' })]], e.perm, (v) => { e.perm = v; }, 'sc-opts two'),
       el('div', { class: 'aw-box' }, el('b', { text: '하지 않고 모아 두었다가 여쭙니다' }), el('small', { text: '머지 · 푸시 · 배포 · 삭제 · 결제 · 외부 전송 · 처음 여는 폴더 · Fable 모델' })),
+      awayTab(s) ? el('div', { class: 'aw-box' + (activity(s) === 'working' ? ' warn' : '') }, el('b', { text: '시작하면 이 세션을 백그라운드로 옮깁니다' }), el('small', { text: activity(s) === 'working' ? '지금 일하는 중이라, 이번에 하던 것의 진행분은 잃습니다. 끝난 뒤에 시작하는 것이 좋습니다.' : '대화는 그대로 이어지고, CCM 을 닫아도 계속 돕니다.' })) : null,
       asks ? el('div', { class: 'aw-box warn' }, el('b', { text: s.permissionMode === 'acceptEdits' ? '이 세션은 명령을 실행할 때 허락을 묻습니다' : '이 세션은 일하다가 허락을 물을 수 있습니다' }), el('small', { text: '자리를 비우면 거기서 멈춥니다. 세션에서 Shift+Tab 으로 권한 모드를 auto 로 바꾼 뒤 시작해 주세요.' }))
         : s.permissionMode === 'auto' && e.refs.some((r) => r.dir) ? el('div', { class: 'aw-box' }, el('small', { text: '참고 폴더가 이 세션의 폴더 밖이라 읽을 때 허락을 물을 수 있습니다. 걱정되면 시작 직후 한 번 지켜봐 주세요.' })) : null, err),
     el('div', { class: 'sc-ft' }, el('small', { text: '끝날 때까지 이 PC 가 저절로 잠들지 않게 합니다 (덮개를 닫으면 잠듭니다)' }), el('span', { class: 'g' }), el('button', { text: '취소', onclick: () => $('#dlg-away').close() }),
       el('button', { class: 'primary', text: '맡기고 시작', onclick: async (ev) => { const b = ev.currentTarget; err.hidden = true; b.disabled = true;
-        const r = await api.awayBegin({ id: AW.id, ...e }).catch((x) => ({ error: x.message })); b.disabled = false;
+        const moved = await awayMove(AW.id), r = moved ? { error: moved } : await api.awayBegin({ id: AW.id, ...e }).catch((x) => ({ error: x.message })); b.disabled = false;
         if (r.error) { err.hidden = false; err.textContent = r.error; err.scrollIntoView({ block: 'nearest' }); return; }
         const all = awayKeep('awayRefs') || {}; all[s.cwd] = e.refs; awayKeep('awayRefs', all);
         awayKeep('awayRecent', [...new Map([...e.refs.filter((x) => x.dir), ...(awayKeep('awayRecent') || [])].map((x) => [x.dir, x])).values()].slice(0, 5));

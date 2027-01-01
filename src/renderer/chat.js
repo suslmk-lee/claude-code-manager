@@ -347,7 +347,8 @@ async function resumeHere(s) {
   const sessionId = s.sessionId;
   // a session that already has a daemon job record keeps its saved options: any flag would make the daemon start a copy
   const name = s.job || /^[0-9a-f]{8}$/.test(s.name) ? '' : s.name;
-  const r = await api.resumeBg({ sessionId, cwd: s.cwd, name, profile: s.profile }).catch((e) => ({ ok: false, output: e.message }));
+  const permissionMode = !s.job && ['auto', 'acceptEdits', 'plan', 'dontAsk', 'bypassPermissions'].includes(s.permissionMode) ? s.permissionMode : ''; // the one it was in (Shift+Tab), not the default again
+  const r = await api.resumeBg({ sessionId, cwd: s.cwd, name, profile: s.profile, permissionMode }).catch((e) => ({ ok: false, output: e.message }));
   if (!r.ok && r.untrusted) { // the daemon refuses untrusted folders: open the session in a local terminal instead (the trust prompt shows there)
     await until(async () => { await loadSessions(); return !S.sessions.find((v) => v.sessionId === sessionId)?.live; });
     TR.delete(sessionId); S.tab = 'terminal'; openSession(sessionId);

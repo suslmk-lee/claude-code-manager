@@ -345,7 +345,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window
   맡겨 두기 wraps up and 조율 stops. `usage` tool for "사용량 얼마나 남았어".
 - **맡겨 두기** — `src/away.js` · `renderer/away.js` (tab menu, or CCMy: 「3시간 동안 맡아 줘」 opens the window filled in). One
-  running background session repeats 검토 → 개선 → 시험 for a set time; no extra model call. Each reply ends with a
+  running background session (one running in a CCM tab is moved to the background at the start) repeats 검토 → 개선 → 시험 for a set time; no extra model call. Each reply ends with a
   `[회차 보고]` block; when the session stops CCM records the round and types the next one with the time left. Whether tests ran is
   read from the transcript (`data.js` `TEST_CMD`), not from the report: none found → 「시험 안 함」 and the next round tests
   first. Ends after two rounds with nothing to fix, in the last 15 minutes, or at 95 % of the 5 h window: one wrap-up turn, then
