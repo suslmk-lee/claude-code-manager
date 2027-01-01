@@ -484,6 +484,8 @@ async function listProfileSessions(p) {
   }
   const out = [];
   for (const s of byId.values()) {
+    // a background session continued in a terminal leaves its job file as it was: the question in it was answered there, so it is not waiting
+    if (s.job && (s.live ? s.kind === 'interactive' : s.lastTs > Date.parse(s.job.updatedAt) + 60000)) { s.job = { ...s.job, needs: null, detail: '' }; if (s.state === 'blocked') s.state = null; }
     const h = history.get(s.sessionId);
     if (!s.cwd && s.projectDir) s.cwd = [h?.project, s.relocated, s.workCwd].find((d) => d && encodeProject(d) === s.projectDir); // --resume finds it only from the folder its record lies under
     if (h) Object.assign(s, { cwd: s.cwd || h.project, launchDir: h.launch, prompts: h.prompts, firstPrompt: h.firstPrompt, lastPrompt: h.lastPrompt, historyLastTs: h.lastTs });

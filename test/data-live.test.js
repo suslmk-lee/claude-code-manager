@@ -29,6 +29,17 @@ test('live: 예전 백그라운드 기록이 뒤에 와도 실행 중인 터미�
   assert.equal(s.kind, 'interactive');
 });
 
+test('a question left in the job file is over once the session goes on in a terminal, and after it ends there', async () => {
+  const job = path.join(tmp, 'jobs', '22222222', 'state.json'), off = '33333333-aaaa-bbbb-cccc-000000000000', dir = path.join(tmp, 'projects', '-tmp-x'), at = Date.parse('2026-12-31T00:00:00Z');
+  const put = (id, last) => { fs.mkdirSync(path.join(tmp, 'jobs', id.slice(0, 8)), { recursive: true }); fs.writeFileSync(path.join(tmp, 'jobs', id.slice(0, 8), 'state.json'), JSON.stringify({ state: 'blocked', needs: '어느 쪽으로 할까요?', detail: 'd', name: '내 이름', nameSource: 'user', updatedAt: new Date(at).toISOString() }));
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${id}.jsonl`), JSON.stringify({ type: 'user', timestamp: new Date(last).toISOString(), message: { role: 'user', content: '네' } }) + '\n'); };
+  const get = async (id) => (await data.listSessions()).find((x) => x.sessionId === id);
+  put(sid, at - 1000); const s = await get(sid);
+  assert.equal(s.kind, 'interactive'); assert.equal(s.job.needs, null); assert.equal(s.name, '내 이름'); assert.ok(fs.readFileSync(job, 'utf8').includes('어느 쪽'), 'the file is not touched');
+  put(off, at - 1000); assert.equal((await get(off)).job.needs, '어느 쪽으로 할까요?'); // ended while it still asks
+  put(off, at + 3600e3); assert.equal((await get(off)).job.needs, null); // talked on after the question
+});
+
 test('folder trust: Claude Code counts a folder or one above it (up); another profile keeps its own .claude.json', () => {
   const j = path.join(tmp, 'trust-claude.json');
   fs.writeFileSync(j, JSON.stringify({ projects: { '/w': { hasTrustDialogAccepted: true }, '/w/x/y': { hasTrustDialogAccepted: false }, '/v': {} } }));
