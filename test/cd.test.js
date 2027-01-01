@@ -3,12 +3,16 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../src/renderer/app.js'), 'utf8').match(/^function termDraft[\s\S]*?^}/m)[0];
 const termDraft = new Function(`${src}; return termDraft;`)();
-const term = (...rows) => ({ rows: rows.length, buffer: { active: { baseY: 0, getLine: (i) => { const cells = [...rows[i]].map((c) => ({ c: c === '·' ? 'x' : c, dim: c === '·' })); return { length: cells.length, translateToString: () => cells.map((x) => x.c).join(''), getCell: (x) => ({ getChars: () => cells[x].c, isDim: () => cells[x].dim }) }; } } } });
+const term = (...rows) => ({ rows: rows.length, buffer: { active: { baseY: 0, getLine: (i) => { const cells = [...rows[i]].map((c) => ({ c: c === '·' ? 'x' : c === '▮' ? 'S' : c, dim: c === '·', inv: c === '▮' })); return { length: cells.length, translateToString: () => cells.map((x) => x.c).join(''), getCell: (x) => cells[x] && ({ getChars: () => cells[x].c, isDim: () => cells[x].dim, isInverse: () => cells[x].inv, getWidth: () => 1 }) }; } } } });
 test('termDraft: the last ❯ line, without the dim suggestion; null when no input box is on screen', () => {
   assert.equal(termDraft(term('❯ an earlier message', '● reply', '❯ ', '─ auto mode')), '');
   assert.equal(termDraft(term('❯ earlier', '❯ 쓰던 글', '─')), '쓰던 글');
   assert.equal(termDraft(term('❯ ····', '─')), '');
+  assert.equal(termDraft(term('❯ ▮···', '─')), ''); // the cursor on the suggestion's first letter
+  assert.equal(termDraft(term('❯ 쓰던 글▮', '─')), '쓰던 글S'); // on a typed letter it counts
   assert.equal(termDraft(term('● reply', '─')), null);
+  assert.equal(termDraft(term('❯ ', '  둘째 줄에 쓴 글', '────', '  auto mode')), '둘째 줄에 쓴 글'); // Shift+Enter first
+  assert.equal(termDraft(term('❯ ', '  auto mode')), ''); // no lower edge in sight: that line only
 });
 test('carryMemory: what the session wrote or opened and who the user is go along; the same name stays unless it is an older copy', async () => {
   const os = require('os'), { execFileSync } = require('child_process'), home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-cd-')));

@@ -58,6 +58,8 @@ test('remote: sync uploads sessions, types commands only into live bg sessions, 
     });
   }
 
+  await remote.alert('done', { id: 'aaaa1111', name: 'A', body: '결정할 것: token=abcdef123456 을 바꿀까요', via: 'background' }); calls.shift(); assert.doesNotMatch(calls.shift().body.body, /abcdef/); // 맡긴 일 보고도 비밀값을 가린다
+
   // 되돌리기 어려운 일은 폰에서 시작하지 않는다 (폰 전용 목록 :: 머지 · push 는 허용, 배포 · 삭제 등은 막음)
   commands = [{ id: 4, session: 'aaaa1111', body: '운영에 배포해줘' }, { id: 5, session: 'aaaa1111', body: 'PR 머지하고 푸시해줘' }];
   sent.length = 0; await remote.tick(); calls.shift();

@@ -343,17 +343,23 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
   refuses it), a dialog listing what goes, and the plan is made again on the click.
 - **CCMy 감시** — no model call (설정 › 알림): a session that reads as working but wrote nothing for 15 min rings once
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window
-  맡겨 두기 wraps up and 조율 stops. `usage` tool for "사용량 얼마나 남았어".
+  맡겨 두기 rests until the reset (or wraps up, as chosen) and 조율 stops. `usage` tool for "사용량 얼마나 남았어".
 - **맡겨 두기** — `src/away.js` · `renderer/away.js` (tab menu, or CCMy: 「3시간 동안 맡아 줘」 opens the window filled in). One
   running background session (one running in a CCM tab is moved to the background at the start) repeats 검토 → 개선 → 시험 for a set time; no extra model call. Each reply ends with a
   `[회차 보고]` block; when the session stops CCM records the round and types the next one with the time left. Whether tests ran is
-  read from the transcript (`data.js` `TEST_CMD`), not from the report: none found → 「시험 안 함」 and the next round tests
-  first. Ends after two rounds with nothing to fix, in the last 15 minutes, or at 95 % of the 5 h window: one wrap-up turn, then
+  read from the transcript (`data.js` `TEST_CMD`), not from the report: none found → 「시험 기록 없음」 and the next round tests
+  first. Ends after two rounds with nothing to fix or in the last 15 minutes: one wrap-up turn, then
   the report. Sub-sessions within the chosen number start without the 편성표; an untrusted folder or Fable is kept there
   for the user. 참고할 것: skills of this PC and other source folders (read only, told so). Text is never typed into a
   permission or choice menu: it is reported and waited for. "No push · deploy · delete" is an instruction, not a block: at the
   end git is read and commits, pushes and changed reference folders are shown. Kept in `away.json` across restarts; system sleep is
   held off while one runs (a closed lid still sleeps).
+  At 95 % of the 5 h window (99 % of the week), or when Claude Code says the limit is hit, it rests instead: nothing is sent until
+  the reset, the end moves back by as long as it rested, then it goes on (a reset more than 6 h away, or 「정리하고 끝내기」
+  chosen: wrap up). With no known reset it tries every 30 min, at most 12 times; a lost login rests the same way; a Claude API error is
+  tried again after a minute, then every 5 min, for an hour. A linked account
+  (no background service) stays in its tab: typed into only while the input box is empty, and it ends with the tab. With 폰 원격 on,
+  the rest, a stop for an answer and the final report (`brief`, secrets masked) also go to the phone as alerts.
 - **CCMy 연결 · 유지 · 자리 비움** — `when_done` (card) + `relay`: "when A finishes, give B this"; the agent reads A and
   sends the instruction plus A's result to B without asking again (one shot, 24 h; words from the forbidden list that
   were not in the approved instruction go back to a confirm card). `send_to_session` takes `also` for several sessions

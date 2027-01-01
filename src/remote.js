@@ -372,7 +372,7 @@ function alert(kind, s) {
   if (!timer || !s?.id || !['background', 'tab', 'chat'].includes(s.via)) return null;
   return (async () => {
     await syncNow();
-    return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: String(s.body || '').slice(0, 1500) }).catch(() => null);
+    return post('/ccm/alert', { kind, session: s.id, name: s.name || '', body: mask(s.body).slice(0, 1500) }).catch(() => null);
   })();
 }
 

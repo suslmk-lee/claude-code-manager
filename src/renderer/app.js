@@ -1710,7 +1710,9 @@ function termDraft(t) {
   const b = t.buffer.active;
   for (let i = b.baseY + t.rows - 1; i >= b.baseY; i--) {
     const l = b.getLine(i); if (!/^\s*❯/.test(l?.translateToString(true) || '')) continue;
-    let s = ''; for (let x = 0; x < l.length; x++) { const c = l.getCell(x); if (!c.isDim()) s += c.getChars(); }
+    let end = i + 1; while (end < b.baseY + t.rows && !/^\s*─/.test(b.getLine(end)?.translateToString(true) || '')) end++;
+    if (end === b.baseY + t.rows) end = i + 1; // no lower edge in sight: this line only
+    let s = ''; for (let y = i; y < end; y++) { const r = b.getLine(y); for (let x = 0; x < r.length; x++) { const c = r.getCell(x); if (!c.isDim() && !(c.isInverse() && r.getCell(x + c.getWidth())?.isDim())) s += c.getChars(); } } // the cursor stands on the suggestion's first letter: not dim
     return s.replace('❯', '').trim();
   }
   return null;

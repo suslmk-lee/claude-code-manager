@@ -680,7 +680,7 @@ async function planFromSession(me, input) {
   PLANS.set(id, { me, plan: c.plan, name, machine: lead.machine || '', at: Date.now(), show }); savePlans();
   send('plan:show', show);
   if (ask) {
-    send('away:alert', { id: me, name, kind: 'plan', title: '확인이 필요한 편성 1개를 모아 두었습니다', text: `${ask}\n시작하지 않고, 다른 일을 계속합니다` });
+    send('away:alert', { id: me, name, kind: 'plan', title: '확인이 필요한 편성 1개를 모아 두었습니다', text: `${ask}\n시작하지 않고, 다른 일을 계속합니다` }); awayPhone('plan', away.get(me), `확인이 필요한 하위 세션 편성을 모아 두었습니다: ${ask}. PC 에서 확인해 주세요. 다른 일은 계속합니다.`);
     return { text: `사용자 확인이 필요해 시작하지 않고 모아 두었습니다 (${ask}). 사용자가 돌아와 확인하면 (알림) 으로 알립니다. 기다리지 말고 다른 일을 계속하세요.` };
   }
   if (!win.isFocused()) notify('ccm-send :: 편성 확인', `${name} 가 하위 세션 ${n}개를 맡기려 합니다 — CCM 창의 편성표에서 확인해 주세요`);
@@ -814,10 +814,14 @@ async function schedSave(x) {
 ipcMain.handle('sched:save', (_e, x) => schedSave(x));
 for (const f of ['set', 'remove', 'run']) ipcMain.handle(`sched:${f}`, (_e, ...a) => sched[f](...a));
 app.whenReady().then(() => { const go = () => sched.tick().catch(() => {}); setInterval(go, 20000); powerMonitor.on('resume', () => setTimeout(go, 15000)); });
+const awayTab = async (fn, s, ...a) => Promise.race([win.webContents.executeJavaScript(`Date.now() > ${Date.now() + 29000} ? { error: '늦음' } : awayTab${fn}(${[s.sessionId, ...a].map((x) => JSON.stringify(x)).join(', ')})`), sleep(30000).then(() => { throw new Error('탭이 답하지 않습니다.'); })]); // a session in a terminal tab (renderer/away.js). A window that was blocked runs what waited all at once: too late, dropped
+const awayPhone = (kind, a, body) => { if (kind !== 'kids') remote.alert(kind === 'done' || kind === 'wait' ? 'done' : 'needs', { id: a.short, name: `맡겨 두기 · ${a.name}`, via: 'background', body }); }; // 폰 원격 (켜 둔 동안만)
 // 맡겨 두기 (src/away.js) :: DEV 는 막음 (자동으로 보내는 기능)
 let noSleep = null;
-const away = require('./away').create({ file: path.join(app.getPath('userData'), 'away.json'), usage: data.usage, changed: () => send('away:changed'), alert: (x) => send('away:alert', { id: x.a.id, name: x.a.name, kind: x.kind, text: x.text }),
-  sessions: async () => withOwners(await data.listSessions()), turns: async (id) => (await data.transcript(id, { limit: 3000 }))?.turns, send: (s, text) => deliver(s, text, ''),
+const away = require('./away').create({ file: path.join(app.getPath('userData'), 'away.json'), usage: async (s) => (s.profile === 'default' ? data.usage() : null), changed: () => send('away:changed'), // a linked account's usage is not known here
+  alert: (x) => { send('away:alert', { id: x.a.id, name: x.a.name, kind: x.kind, text: x.text }); awayPhone(x.kind, x.a, x.kind === 'done' ? require('./away').brief(x.a) : x.kind === 'wait' ? `사용량이 차서 쉬는 중입니다. ${x.text}` : x.text); },
+  sessions: async () => withOwners(await data.listSessions()), turns: async (id) => (await data.transcript(id, { limit: 3000 }))?.turns, send: (s, text) => (s.kind === 'background' ? deliver(s, text, '') : awayTab('Send', s, text)),
+  inTab: (s) => awayTab('In', s), esc: (s) => (s.kind === 'background' ? sendKeyToSession({ short: s.short, cwd: s.cwd, raw: '\x1b', profile: s.profile }) : awayTab('Esc', s)).then(() => sleep(800)),
   awake: (on) => { if (on && noSleep == null) noSleep = powerSaveBlocker.start('prevent-app-suspension'); else if (!on && noSleep != null) { powerSaveBlocker.stop(noSleep); noSleep = null; } } });
 ipcMain.handle('away:list', () => away.list());
 ipcMain.handle('away:start', (_e, x) => (NO_AUTO ? { error: DEV_NO_AUTO } : away.start(x)));

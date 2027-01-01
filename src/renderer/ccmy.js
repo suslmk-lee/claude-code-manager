@@ -238,7 +238,7 @@ function ccmyWatch() {
       CCMY.usageSeen.set(label, Date.parse(w.resetsAt) || Date.now() + 5 * 3600000);
       const text = `${label} 사용량 ${w.pct}%${w.resetsAt ? ` · ${fmtUntil(w.resetsAt) || '곧'} 뒤 초기화` : ''}`;
       ccmyRing(); ccmyPeek(text, 10000); ccmyAway(text);
-      CCMY.msgs.push({ who: 'bot', text: `${text}\n\n한도에 닿으면 실행 중인 세션이 멈춥니다. 급하지 않은 세션은 미뤄 두는 것이 좋습니다.${awayRuns().length ? ` 5시간 사용량이 ${CCMY_AUTO_USAGE}%를 넘으면 맡겨 둔 일은 정리하고 끝냅니다.` : ''}`, cap: '사용량 경고', kind: 'needs', at: Date.now() });
+      CCMY.msgs.push({ who: 'bot', text: `${text}\n\n한도에 닿으면 실행 중인 세션이 멈춥니다. 급하지 않은 세션은 미뤄 두는 것이 좋습니다.${awayRuns().length ? ` 5시간 사용량이 ${CCMY_AUTO_USAGE}%를 넘으면 맡겨 둔 일은 고르신 대로 풀릴 때까지 쉬거나, 정리하고 끝냅니다.` : ''}`, cap: '사용량 경고', kind: 'needs', at: Date.now() });
       ccmyThreadRender();
     }
   }).catch(() => {});
@@ -387,7 +387,7 @@ function ccmyLinkPump() { // every poll: read what a stopped side said, deliver 
   }
 }
 // for list_tasks / end_task (src/ccmy.js): what is switched on right now, and switching one off by voice
-const ccmyTasks = () => [...awayRuns().map((a) => ({ kind: 'away', id: a.id, what: `맡겨 두기 · ${a.name} (${awayLeft(a)} 남음, ${a.rounds.length}회차 마침) :: ${a.goal.slice(0, 120)}` })),
+const ccmyTasks = () => [...awayRuns().map((a) => ({ kind: 'away', id: a.id, what: `맡겨 두기 · ${a.name} (${awayNow(a)}, ${a.rounds.length}회차 마침) :: ${a.goal.slice(0, 120)}` })),
   ...[...CCMY.chains].map(([id, c]) => ({ kind: 'chain', id, what: `연결 · ${c.watchName} 이 끝나면 ${c.targetName} 에 :: ${c.text.slice(0, 120)}` })),
   ...[...CCMY.links].map(([id, l]) => ({ kind: 'link', id, what: `${l.lead ? '조율 협업' : '협업'} · ${l.sides[0].name} ↔ ${l.sides[1].name} (${l.count}/${l.max}) :: ${l.goal}` }))];
 function ccmyTaskEnd(kind, id) {
@@ -717,7 +717,7 @@ function ccmyRender() {
   const stale = needs.filter((s) => !s.live);
   const inTab = (s) => S.tabs.includes(s.sessionId);
   // open tabs first (waiting → finished → working / recent), then waiting sessions that are not open
-  const autos = awayRuns().map((a) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: `맡겨 둠 · ${awayLeft(a)} 남음` }), el('b', { text: a.name })),
+  const autos = awayRuns().map((a) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: `맡겨 둠 · ${awayNow(a)}` }), el('b', { text: a.name })),
     el('div', { class: 'ccmy-body' }, a.goal), el('div', { class: 'ccmy-acts' }, el('button', { text: '진행 보기', onclick: () => awayOpen(a.id) }), open(a.id))));
   const chains = [...CCMY.chains].map(([id, c]) => el('div', { class: 'ccmy-card auto' }, el('div', { class: 'ccmy-card-head' }, el('span', { class: 'ccmy-tag', text: c.fired ? '연결 · 전달 중' : '연결 · 대기' }), el('b', { text: `${c.watchName} → ${c.targetName}` })),
     el('div', { class: 'ccmy-body' }, c.text), el('div', { class: 'ccmy-acts' }, el('button', { text: '취소', onclick: () => ccmyChainOff(id) }), open(c.watch))));
