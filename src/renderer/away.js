@@ -1,5 +1,5 @@
 'use strict';
-/* global $, el, S, api, ICON, ctxItem, shortPath, askConfirm, openSession, isAway, foreign, cliKey, agentIcon, activity, termRun, termDraft, resumeHere, ccmyTabSend, planOpen, PL, CCMY, CCMY_AUTO_USAGE, ccmyThreadRender, ccmyRender, ccmyPeek, ccmyRing, ccmyAway, ccmyChainFire, ccmyUsageLive, renderTabs */
+/* global LAB_ON, $, el, S, api, ICON, ctxItem, shortPath, askConfirm, openSession, isAway, foreign, cliKey, agentIcon, activity, termRun, termDraft, resumeHere, ccmyTabSend, planOpen, PL, CCMY, CCMY_AUTO_USAGE, ccmyThreadRender, ccmyRender, ccmyPeek, ccmyRing, ccmyAway, ccmyChainFire, ccmyUsageLive, renderTabs */
 // 맡겨 두기 :: 시작 · 참고 고르기 · 진행 · 보고 (한 dialog 안에서 바뀐다). 되풀이는 본체가 한다 (src/away.js)
 const AW = { list: [], view: 'start', id: null, ed: null, diff: null };
 const AW_ST = { ok: ['ok', '통과'], back: ['skip', '되돌림'], fail: ['fail', '실패'], none: ['skip', '고칠 것 없음'], no: ['wait', '시험 기록 없음'] };
@@ -30,13 +30,14 @@ async function awayTabSend(id, text) {
 }
 const awayItem = (s) => { const a = AW.list.find((x) => x.id === s.sessionId);
   if (a && a.phase !== 'done') return ctxItem(ICON.spark, '맡긴 일 보기', () => awayOpen(s.sessionId), awayNow(a));
-  return (s.kind === 'background' && s.live && !isAway(s)) || awayTab(s) ? ctxItem(ICON.spark, '맡겨 두기…', () => awayStart(s.sessionId), '시간을 정해 반복') : null; };
+  return LAB_ON.has('away') && ((s.kind === 'background' && s.live && !isAway(s)) || awayTab(s)) ? ctxItem(ICON.spark, '맡겨 두기…', () => awayStart(s.sessionId), '시간을 정해 반복') : null; };
 
 function awayShow(view) { const d = $('#dlg-away'); AW.view = view; if (!d.open) d.showModal(); awayDraw(); d.querySelector('.sc-body').scrollTop = 0; }
 function awayOpen(id) { const a = AW.list.find((x) => x.id === id); if (!a) return; AW.id = id; AW.diff = null; awayShow(a.phase === 'done' ? 'report' : 'run'); }
 // fill: what CCMy heard ({ goal, hours }). Returns why not, for CCMy
 function awayStart(id, fill = {}) {
   const s = S.sessions.find((x) => x.sessionId === id), no = (t) => { askConfirm(t, { title: '맡겨 두기', notice: true }); return t; };
+  if (!LAB_ON.has('away')) return no('맡겨 두기가 꺼져 있습니다. 설정 › 앱 › 기능에서 실험 기능 코드를 넣어 켜 주세요.'); // one already handed over goes on to its end
   if (!s || isAway(s) || !((s.kind === 'background' && s.live) || awayTab(s))) return no('이 PC 에서 실행 중인 Claude 세션에만 맡길 수 있습니다 (백그라운드 세션, 또는 CCM 탭에서 실행한 세션).');
   if (awayOn(id)) { awayOpen(id); return '이미 맡겨 둔 세션이라 진행 창을 열었습니다.'; }
   const last = AW.list.find((a) => a.id === id), refs = (awayKeep('awayRefs') || {})[s.cwd] || [];
@@ -141,7 +142,7 @@ function awayReportView(a, whole) {
       el('div', { class: 'sc-body' }, ...warn.map((t) => el('div', { class: 'aw-ask warn' }, el('b', { text: t }))), awayHead(asks.length ? `결정할 것 ${asks.length}개` : '결정할 것이 없습니다'), ...asks, ...(did.length ? [awayHead('고친 것'), awayRounds(did)] : []),
         ...(f.same?.length || f.differ?.length ? [awayHead('참고한 것과 비교'), ...f.same.map((t) => el('div', { class: 'aw-cmp' }, awayDot(['ok', '맞춤']), el('span', { text: t }))), ...f.differ.map((t) => el('div', { class: 'aw-cmp' }, awayDot(['wait', '다르게 함']), el('span', { text: t })))] : []),
         ...(f.unseen?.length ? [awayHead('확인하지 못한 것'), ...f.unseen.map((t) => el('p', { class: 'aw-say', text: t }))] : []), a.final ? null : el('p', { class: 'aw-say', text: '마지막 보고를 받지 못하고 끝났습니다. 위 내용은 그때까지의 회차 기록입니다.' }))]),
-    el('div', { class: 'sc-ft' }, whole || !a.rounds.length ? null : el('button', { text: '회차 전체 보기', onclick: () => awayShow('rounds') }), el('span', { class: 'g' }), el('button', { text: '더 맡기기…', onclick: () => awayStart(a.id) }), el('button', { text: '세션 열기', onclick: () => awayGo(a.id) }))];
+    el('div', { class: 'sc-ft' }, whole || !a.rounds.length ? null : el('button', { text: '회차 전체 보기', onclick: () => awayShow('rounds') }), el('span', { class: 'g' }), LAB_ON.has('away') ? el('button', { text: '더 맡기기…', onclick: () => awayStart(a.id) }) : null, el('button', { text: '세션 열기', onclick: () => awayGo(a.id) }))];
 }
 async function awayDiffOpen(a) { AW.diff = await api.onlyDiff({ cwd: a.cwd, since: a.at, until: a.end, profile: 'default' }).catch(() => null) || { files: [], count: 0 }; awayShow('diff'); }
 function awayDiffView(a) {

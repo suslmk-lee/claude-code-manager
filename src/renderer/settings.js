@@ -69,7 +69,7 @@ function notifyTab() {
     setRow('작업이 끝나면', '10초 넘게 일한 세션이 멈췄을 때. 입력 대기는 항상 알립니다.', lookSwitch('doneNotify', true), '소리와 함께 알립니다. 지금 보고 있는 세션은 알리지 않습니다.'),
     setRow('막힌 세션 · 사용량 감시', '아래 두 기준을 넘으면 알립니다.', lookSwitch('ccmyWatch', true)),
     setRow('진전 없음 기준', '일하는 세션이 이 시간 동안 아무것도 쓰지 않을 때.', [lookNum('ccmyStall', 15, 3, 120, 1), unit('분')], '멈춘 명령이나 끝나지 않는 반복을 찾습니다.'),
-    setRow('사용량 기준', '5시간 · 7일 사용량이 이 비율을 넘을 때 한 번씩.', [lookNum('ccmyUsagePct', 90, 50, 99, 1), unit('%')], '5시간 사용량이 95%를 넘으면 맡겨 둔 일은 정리하고 끝냅니다.'),
+    setRow('사용량 기준', '5시간 · 7일 사용량이 이 비율을 넘을 때 한 번씩.', [lookNum('ccmyUsagePct', 90, 50, 99, 1), unit('%')], LAB_ON.has('away') ? '5시간 사용량이 95%를 넘으면 맡겨 둔 일은 풀릴 때까지 쉬거나 정리하고 끝냅니다.' : undefined),
     setHead('어떻게 알릴까요'),
     setRow('CCMy 알림 소리', '켜면 시스템 알림 소리 대신 이 소리만 냅니다.', lookSwitch('ccmySound', true, (on) => on && ccmyRing()), '입력 대기 · 작업 완료 알림이 오면 버블이 커졌다 돌아오면서 소리를 냅니다. 끄면 버블만 움직입니다.'),
     setRow('자리를 비웠을 때 웹훅으로 보내기', 'Slack 수신 웹훅 주소. 비워 두면 보내지 않습니다.', [url, el('button', { text: '시험 전송', onclick: test })],
@@ -204,7 +204,7 @@ function setPages() {
       ...(LAB_ON.has('browser') ? [['accounts', '브라우저 로그인', accountsPage, '계정 비밀번호 사이트 조작 항상 열기 sso']] : [])],
     async () => { const ms = LAB_ON.has('remote') ? await api.machines().catch(() => []) : null; return [...(ms ? ['원격 PC ', el('b', { text: ms.length ? `${ms.length}대 중 ${ms.filter((m) => m.status === 'online').length}대 연결됨` : '없음' }), ' · '] : []), '폰 ', LOOK.remote === 'on' && !phoneNo.hidden ? el('b', { text: '이 PC 는 메인 PC 아님' }) : onOff(LOOK.remote === 'on')]; }],
     ['플러그인', 'plugins', [['plugins', '플러그인', pluginsPage, '설치 업데이트 둘러보기 마켓플레이스 plugin']], () => ['프로필마다 따로 설치되고, 새로 시작하는 Claude Code 세션부터 적용됩니다']],
-    ['앱', 'info', [['info', '버전', infoTab], ['keys', '단축키', keysPage], ['lab', '기능', labTab, '실험 기능 코드 협업 모드 브라우저 조작 원격 pc 업무 건 스킬 보관함 조율 협업 켜기 끄기']],
+    ['앱', 'info', [['info', '버전', infoTab], ['keys', '단축키', keysPage], ['lab', '기능', labTab, '실험 기능 코드 맡겨 두기 협업 모드 브라우저 조작 원격 pc 업무 건 스킬 보관함 조율 협업 켜기 끄기']],
       () => [el('b', { text: `v${api.appVersion}` }), UPD?.newer ? ` · 새 버전 v${UPD.version} 있음` : '', ' · 바뀐 설정은 바로 적용되고 저장됩니다']],
   ];
 }

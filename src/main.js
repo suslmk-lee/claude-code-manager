@@ -824,7 +824,7 @@ const away = require('./away').create({ file: path.join(app.getPath('userData'),
   inTab: (s) => awayTab('In', s), esc: (s) => (s.kind === 'background' ? sendKeyToSession({ short: s.short, cwd: s.cwd, raw: '\x1b', profile: s.profile }) : awayTab('Esc', s)).then(() => sleep(800)),
   awake: (on) => { if (on && noSleep == null) noSleep = powerSaveBlocker.start('prevent-app-suspension'); else if (!on && noSleep != null) { powerSaveBlocker.stop(noSleep); noSleep = null; } } });
 ipcMain.handle('away:list', () => away.list());
-ipcMain.handle('away:start', (_e, x) => (NO_AUTO ? { error: DEV_NO_AUTO } : away.start(x)));
+ipcMain.handle('away:start', (_e, x) => (!lab.enabled('away') ? { error: '맡겨 두기가 꺼져 있습니다 (설정 › 앱 › 기능 › 실험 기능 코드).' } : NO_AUTO ? { error: DEV_NO_AUTO } : away.start(x)));
 ipcMain.handle('away:end', (_e, id, soft) => away.end(id, soft));
 if (!NO_AUTO) app.whenReady().then(() => { away.wake(); setInterval(() => away.tick().catch(() => {}), 10000); });
 const reloadWin = () => { if (win && !win.isDestroyed()) win.webContents.executeJavaScript('loadSessions()').catch(() => {}); };

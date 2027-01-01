@@ -344,7 +344,7 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **CCMy 감시** — no model call (설정 › 알림): a session that reads as working but wrote nothing for 15 min rings once
   (and is briefed like any alert), 5 h / 7 d usage at 90 % rings once per window; at 95 % of the 5 h window
   맡겨 두기 rests until the reset (or wraps up, as chosen) and 조율 stops. `usage` tool for "사용량 얼마나 남았어".
-- **맡겨 두기** — `src/away.js` · `renderer/away.js` (tab menu, or CCMy: 「3시간 동안 맡아 줘」 opens the window filled in). One
+- **맡겨 두기** — `src/away.js` · `renderer/away.js` (실험 기능 `away`; tab menu, or CCMy: 「3시간 동안 맡아 줘」 opens the window filled in). One
   running background session (one running in a CCM tab is moved to the background at the start) repeats 검토 → 개선 → 시험 for a set time; no extra model call. Each reply ends with a
   `[회차 보고]` block; when the session stops CCM records the round and types the next one with the time left. Whether tests ran is
   read from the transcript (`data.js` `TEST_CMD`), not from the report: none found → 「시험 기록 없음」 and the next round tests
@@ -391,7 +391,8 @@ binary of ~230MB) are excluded from the bundle: the app always runs the Claude C
 - **기능 · 실험 기능** (설정 › 앱 › 기능) — `src/lab.js`: features that ship but stay off, kept per computer in `<userData>/lab.json`.
   Off means absent: the tools are not registered and the prompt does not mention them. Switched there without a code (`OPEN`):
   스킬 보관함 (`skills`), CCMy 조율 협업 (`lead`), 업무 건 (`workmap`) — their old codes no longer work. Still behind a code
-  (실험 기능; only the code's SHA-256 is in the source): 원격 PC (`remote`), 협업 모드 (`team`), 브라우저 조작 (`browser`).
+  (실험 기능; only the code's SHA-256 is in the source): 원격 PC (`remote`), 협업 모드 (`team`), 브라우저 조작 (`browser`),
+  맡겨 두기 (`away`; switched off, what was already handed over still runs to its end).
   Switching one either way starts CCMy's conversations over (their tool lists follow).
 - **업무 건** (설정 › 앱 › 기능 `workmap`, 워크스페이스 › 업무 건 / 폴더) — `<첫 루트>/WORKMAP.md` as cards: each table row is one work item,
   its 문서 folder (`biz/<구분>/<건>`) and sources (remote paths; local by rule at `repos/<remote path>`, `group/*` = that group;

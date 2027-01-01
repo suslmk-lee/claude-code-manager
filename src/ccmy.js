@@ -28,8 +28,8 @@ const SYSTEM = `너는 CCMy다. Claude Code Manager(여러 Claude Code 세션을
 - send_to_session :: 그 세션에 글을 입력 (사용자가 확인 버튼을 눌러야 실제로 전송된다). 같은 글을 여러 세션에 보낼 때는 also 에 나머지 id를 넣어 한 번에 확인받는다
 - when_done :: "A 세션이 끝나면 B 세션에 …을 시켜" 같은 연결을 등록 (사용자가 등록 버튼을 눌러야 한다)
 - link_sessions :: 두 세션을 협업으로 잇는다 (사용자가 연결 버튼을 눌러야 한다). 그 뒤로는 두 세션이 서로에게 요청 · 알림을 적으면 앱이 상대 세션에 전달하고 협업 문서에 기록한다. 너를 거치지 않는다
-- hand_over :: "3시간 동안 맡아 줘", "나 없는 동안 계속 고치고 시험해 줘" 처럼 시간을 정해 되풀이할 일을 맡기는 창을 채워서 연다 (사용자가 창에서 시작을 눌러야 한다). 하위 세션 수 · 허락 범위는 그 창에서 고르므로 묻지 않는다
-- list_tasks · end_task :: 지금 켜져 있는 맡겨 두기 · 연결 · 협업을 보고, 사용자가 끄라고 한 것을 끈다
+«away»- hand_over :: "3시간 동안 맡아 줘", "나 없는 동안 계속 고치고 시험해 줘" 처럼 시간을 정해 되풀이할 일을 맡기는 창을 채워서 연다 (사용자가 창에서 시작을 눌러야 한다). 하위 세션 수 · 허락 범위는 그 창에서 고르므로 묻지 않는다
+«/away»- list_tasks · end_task :: 지금 켜져 있는 «away»맡겨 두기 · «/away»연결 · 협업을 보고, 사용자가 끄라고 한 것을 끈다
 «lead»- coordinate_sessions :: 두 세션을 조율 협업으로 묶는다 (사용자가 시작 버튼을 눌러야 한다). 조율 에이전트가 두 세션을 지켜보며 목표까지 일을 나눠 차례로 지시한다
 - direct · lead_ask · lead_done :: 조율 전용 ("[조율]" 메시지에 답할 때만)
 «/lead»- relay :: 등록된 연결을 실행 ("[연결]" 메시지에 답할 때만)
@@ -238,9 +238,9 @@ function start(key, deps, emitAll, model) {
       async ({ id }) => { const x = await find(id); if (!x) return out('그런 세션이 없습니다.'); await deps.open(x.sessionId); return out(`"${x.name}" 세션을 열었습니다.`); }),
     tool('dismiss_waiting', '입력 대기 상태를 해제한다: 더 답할 필요가 없는 질문을 알림 · 배지에서 뺀다. 세션과 기록은 그대로 두고, 같은 세션이 새 질문을 하면 다시 나타난다.', { ids: z.array(z.string()).min(1).describe('list_sessions 의 id 목록') },
       async ({ ids }) => { const all = await deps.sessions(), hit = all.filter((x) => ids.includes(x.id)); if (!hit.length) return out('해당하는 세션이 없습니다.'); await deps.dismiss(hit.map((x) => x.sessionId)); return out(`입력 대기 해제: ${hit.map((x) => x.name).join(', ')}`); }),
-    tool('hand_over', '사용자가 자리를 비우는 동안 한 세션에 정한 시간만큼 일을 맡기는 「맡겨 두기」 창을 채워서 연다. 시작은 사용자가 그 창에서 누른다.',
+    ...(lab.enabled('away') ? [tool('hand_over', '사용자가 자리를 비우는 동안 한 세션에 정한 시간만큼 일을 맡기는 「맡겨 두기」 창을 채워서 연다. 시작은 사용자가 그 창에서 누른다.',
       { id: z.string().describe('list_sessions 의 id'), goal: z.string().min(1).describe('맡길 일. 사용자가 말한 범위 그대로'), hours: z.number().min(0.25).max(24).optional().describe('사용자가 말한 시간 (기본 3)') },
-      async ({ id, goal, hours }) => { const x = await find(id); if (!x) return out('그런 세션이 없습니다.'); const e = await deps.handOver(x.sessionId, { goal, hours }); return out(e || `"${x.name}" 의 맡겨 두기 창을 열었습니다. 아직 시작하지 않았습니다: 사용자가 창에서 확인하고 눌러야 합니다.`); }),
+      async ({ id, goal, hours }) => { const x = await find(id); if (!x) return out('그런 세션이 없습니다.'); const e = await deps.handOver(x.sessionId, { goal, hours }); return out(e || `"${x.name}" 의 맡겨 두기 창을 열었습니다. 아직 시작하지 않았습니다: 사용자가 창에서 확인하고 눌러야 합니다.`); })] : []), // 맡겨 두기 (실험 기능)
     // the three below change which sessions run: each one waits for a click on its card (canUseTool), and only in the chat conversation
     tool('start_session', '새 백그라운드 세션을 시작한다. 사용자가 확인해야 실행된다. 모델 · 권한 모드는 사용자가 새 세션 창에서 마지막으로 쓴 값을 따른다.',
       { from: z.string().optional().describe('같은 폴더(와 프로필)를 쓸 기존 세션의 id'), folder: z.string().optional().describe('from 이 없을 때: 작업 폴더의 절대 경로, 또는 새로 만들 폴더의 이름만 (워크스페이스 바로 아래에 만든다)'), name: z.string().min(1).max(60).describe('세션 이름'), prompt: z.string().min(1).describe('새 세션이 할 일. 폴더 이름 · 경로는 쓰지 않는다 (CCM 이 확정된 값을 뒤에 붙인다)'), model: MODEL, names: NAMES, handoff: z.boolean().optional().describe('그 폴더의 인수인계 메모를 첫 지시에 붙일지 (기본 true)') },
@@ -419,7 +419,7 @@ function start(key, deps, emitAll, model) {
   // an experiment that is off (src/lab.js) is left out of the prompt and the tool list: not mentioned at all
   me.q = query({ prompt: input, options: {
     cwd: os.homedir(), model: model || 'haiku', systemPrompt: `${SYSTEM.replace(/«(\w+)»([\s\S]*?)«\/\1»/g, (_, f, b) => (lab.enabled(f) ? b : ''))}\n\n${MEMO(me.notes)}`, tools: [], mcpServers: { ccm: server }, strictMcpConfig: true,
-    allowedTools: [...(lab.enabled('workmap') ? ['mcp__ccm__read_workmap'] : []), ...(lab.enabled('skills') ? ['mcp__ccm__list_skills'] : []), 'mcp__ccm__list_sessions', 'mcp__ccm__read_session', 'mcp__ccm__open_session', 'mcp__ccm__dismiss_waiting', 'mcp__ccm__read_journal', 'mcp__ccm__check_repo', 'mcp__ccm__usage', 'mcp__ccm__read_handoff', ...(key === 'chat' ? ['mcp__ccm__hand_over', 'mcp__ccm__relay', 'mcp__ccm__list_tasks', 'mcp__ccm__end_task'] : []), ...(key === 'chat' ? ['mcp__ccm__forget'] : []), ...(key === 'lead' ? ['mcp__ccm__direct', 'mcp__ccm__lead_ask', 'mcp__ccm__lead_done'] : [])], // hand_over only opens a window
+    allowedTools: [...(lab.enabled('workmap') ? ['mcp__ccm__read_workmap'] : []), ...(lab.enabled('skills') ? ['mcp__ccm__list_skills'] : []), 'mcp__ccm__list_sessions', 'mcp__ccm__read_session', 'mcp__ccm__open_session', 'mcp__ccm__dismiss_waiting', 'mcp__ccm__read_journal', 'mcp__ccm__check_repo', 'mcp__ccm__usage', 'mcp__ccm__read_handoff', ...(key === 'chat' && lab.enabled('away') ? ['mcp__ccm__hand_over'] : []), ...(key === 'chat' ? ['mcp__ccm__relay', 'mcp__ccm__list_tasks', 'mcp__ccm__end_task'] : []), ...(key === 'chat' ? ['mcp__ccm__forget'] : []), ...(key === 'lead' ? ['mcp__ccm__direct', 'mcp__ccm__lead_ask', 'mcp__ccm__lead_done'] : [])], // hand_over only opens a window
     settingSources: ['user'], // sign-in / gateway env lives in the user settings; no project files (cwd is the home folder)
     persistSession: false, abortController: abort, pathToClaudeCodeExecutable: L.bin, env: L.env,
     canUseTool: async (name, inp, opts) => {
